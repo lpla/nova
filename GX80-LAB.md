@@ -11,14 +11,14 @@ This branch builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0
 
 ## Run locally
 
-Use Python 3.12, a C compiler and Make. For the ARM simulator put LLVM Clang, LLD, llvm-nm and llvm-objcopy on PATH and install the Python requirements in a virtual environment. Run the following in the developer directory.
+Use Python 3.12, a C compiler and Make. For the ARM simulator put LLVM Clang, LLD, llvm-nm and llvm-objcopy on PATH and install the Python requirements in a virtual environment with `python3 -m pip install -r requirements-arm.txt`. Run the following in the developer directory.
 
 ```sh
 make all
 python3 host/desk.py --temporary
 ```
 
-The desktop simulator falls back to synthetic LUTs for a quick check. For the full test suite, supply the two local files below in the ignored directory `host/data/`. Keep the working tree free of real settings and card backups.
+The desktop simulator falls back to synthetic LUTs for a quick check. For the full test suite, create the data directory with `mkdir -p host/data` and supply the two local files below. Git ignores both files. Keep the working tree free of real settings and card backups.
 
 | File | Input for the test suite |
 | --- | --- |
