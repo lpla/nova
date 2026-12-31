@@ -41,10 +41,16 @@ int p_file_write(const char *p, const void *s, u32 l) {
 int p_file_remove(const char *p) { const char *path = map_cfg(p); return path && !getenv("LAB_READONLY") ? remove(path) : -1; }
 static FILE *strm;
 int p_fopen(const char *p) {
+    if (strm || !fs_ready) return -1;
+    u8 *data = lab_gx3_file(p);
+    if (data) {
+        strm = fmemopen(data, LAB_GX3_BYTES, "rb");
+        return strm ? 0 : -1;
+    }
     const char *path = map_cfg(p);
     if (strstr(p,"NOVALUTS")) path = getenv("LAB_LUT") ? getenv("LAB_LUT") : "out/NOVALUTS.BIN";
     if (strstr(p,"NOVALANG")) path = getenv("NOVALANG") ? getenv("NOVALANG") : "out/NOVALANG.BIN";
-    if (strm || !path || !fs_ready) return -1;
+    if (!path) return -1;
     strm = fopen(path,"rb");
     return strm ? 0 : -1;
 }

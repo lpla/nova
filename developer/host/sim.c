@@ -23,6 +23,7 @@
 #include "../src/natmenu.h"
 #include "../src/ui.h"
 #include "../src/boot.h"
+#include "card_luts.inc"
 #include "../src/i18n.h"
 void pages_lang_names(void);
 extern int nm_mock_lang, nm_mock_recording; int nm_mock_native_item(void); void nm_mock_native_exit(void); void nm_mock_set_state(int i, int which, int st);
@@ -87,39 +88,7 @@ int p_battery_bars(void) { return 2; }
 void p_state_text(int w, char *d) { static const char *v[] = {"M", "1/125", "F2.8", "+0.3", "00:01:24", "09:41"}; strcpy(d, v[w]); }
 int p_arena_free(void) { return 1; }
 u32 p_ip_calls(void) { return 1234; }
-#ifdef NOVA_LAB_ARM
-#include "arm_driver.inc"
-#else
-static int overlay;
-static void draw_overlay(const char *name)
-{
-    g_band(bb, 0, SCR_H); g_noclip(); int n = ui_hit_count(), first = 0;
-    for (int i = n - 1; i >= 0; i--) if (ui_hit_get(i)->kind & HK_MODAL) { first = i; break; }
-    for (int i = first; i < n; i++) { const uihit *t = ui_hit_get(i); int big = t->w >= 106 && t->h >= 84, ok = t->w >= 60 && t->h >= 60;
-        if (t->w >= SCR_W - 20 && t->h >= SCR_H - 20) continue;                      /* the scrim of a sheet: not a target to size */
-        if (t->kind & HK_CLIPPED) { g_rframe(t->x, t->y, t->w, t->h, 0, 1, RGB(120,120,120)); continue; }   /* a row half scrolled out */
-        u32 c = big ? RGB(60,220,90) : ok ? RGB(255,190,0) : RGB(255,50,50);
-        g_fill(t->x, t->y, t->w, t->h, ALPHA(c, 28)); g_rframe(t->x, t->y, t->w, t->h, 0, 1, c);
-        char b[32]; snprintf(b, sizeof b, "%dx%d", t->w, t->h); g_textb(&F_XS, t->x + 3, t->y + 13, b, c, 0);
-        if (!big) printf("hit-small %s id=%#x %d,%d %dx%d\n", name, t->id, t->x, t->y, t->w, t->h); }
-}
-static void save(const char *dir, const char *name, int over_lv)
-{
-    if (overlay) draw_overlay(name);
-    char path[512]; snprintf(path, sizeof path, "%s/%s.ppm", dir, name); FILE *f = fopen(path, "wb"); if (!f) { perror(path); exit(2); } fprintf(f, "P6 %d %d 255\n", SCR_W, SCR_H);
-    for (int y = 0; y < SCR_H; y++) for (int x = 0; x < SCR_W; x++) {
-        u32 c = bb[y * SCR_W + x], a = c >> 24; int r, g, b;
-        /* fake live view: soft gradient scene so transparency is visible */
-        int lr = 60 + x * 90 / SCR_W + y * 30 / SCR_H, lg = 90 + y * 70 / SCR_H, lb = 130 - x * 50 / SCR_W + y * 40 / SCR_H;
-        if (x < 40 || x >= 680) lr = lg = lb = 0;
-        if (!over_lv) lr = lg = lb = 0;
-        r = (((c >> 16) & 255) * a + lr * (255 - a)) / 255; g = (((c >> 8) & 255) * a + lg * (255 - a)) / 255; b = ((c & 255) * a + lb * (255 - a)) / 255;
-        fputc(r, f); fputc(g, f); fputc(b, f);
-    }
-    fclose(f);
-}
-/* same banding as the camera: 10 bands of 48 rows composed into the full image */
-static u32 band[SCR_W * 48];
+#include "library.inc"
 /* menu closed: the HUD elements as the camera composites them (ovl.c), at their default places, 4:3 picture */
 static u32 spr[256 * 100];
 static void blit(int x, int y, int w, int h) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { u32 c = spr[j * w + i]; if (c >> 24) bb[(y + j) * SCR_W + x + i] = c; } }
@@ -142,6 +111,53 @@ static void hud_preview(void)
       hline(l, r, t, 3, c2); hline(l, r, bo - 3, 3, c2); for (int y = t; y < bo; y++) for (int x = 0; x < 4; x++) { bb[y * SCR_W + l + x] = c2; bb[y * SCR_W + r - 4 + x] = c2; } }
     if (cfg.rec_frame2 && p_recording()) { hline(0, SCR_W, 0, 4, RGB(235,40,40)); hline(0, SCR_W, SCR_H - 4, 4, RGB(235,40,40)); for (int y = 4; y < SCR_H - 4; y++) for (int x = 0; x < 4; x++) bb[y * SCR_W + x] = bb[y * SCR_W + SCR_W - 1 - x] = RGB(235,40,40); }
 }
+
+/* Same synthetic 4:3 backdrop in both simulators. This exposes transparent
+ * controls and the HUD. It does not stand in for the camera's color pipeline. */
+static void lab_rgb_row(u8 *out, int y, int over_lv)
+{
+    for (int x = 0; x < SCR_W; ++x) {
+        u32 px = bb[y * SCR_W + x], alpha = px >> 24;
+        u32 r = 0, g = 0, b = 0;
+        if (alpha < 255 && over_lv && x >= 40 && x < 680) {
+            r = 60 + x * 90 / SCR_W + y * 30 / SCR_H;
+            g = 90 + y * 70 / SCR_H;
+            b = 130 - x * 50 / SCR_W + y * 40 / SCR_H;
+        }
+        *out++ = (u8)((((px >> 16) & 255) * alpha + r * (255 - alpha)) / 255);
+        *out++ = (u8)((((px >> 8) & 255) * alpha + g * (255 - alpha)) / 255);
+        *out++ = (u8)(((px & 255) * alpha + b * (255 - alpha)) / 255);
+    }
+}
+#ifdef NOVA_LAB_ARM
+#include "arm_driver.inc"
+#else
+static int overlay;
+static void draw_overlay(const char *name)
+{
+    g_band(bb, 0, SCR_H); g_noclip(); int n = ui_hit_count(), first = 0;
+    for (int i = n - 1; i >= 0; i--) if (ui_hit_get(i)->kind & HK_MODAL) { first = i; break; }
+    for (int i = first; i < n; i++) { const uihit *t = ui_hit_get(i); int big = t->w >= 106 && t->h >= 84, ok = t->w >= 60 && t->h >= 60;
+        if (t->w >= SCR_W - 20 && t->h >= SCR_H - 20) continue;                      /* the scrim of a sheet: not a target to size */
+        if (t->kind & HK_CLIPPED) { g_rframe(t->x, t->y, t->w, t->h, 0, 1, RGB(120,120,120)); continue; }   /* a row half scrolled out */
+        u32 c = big ? RGB(60,220,90) : ok ? RGB(255,190,0) : RGB(255,50,50);
+        g_fill(t->x, t->y, t->w, t->h, ALPHA(c, 28)); g_rframe(t->x, t->y, t->w, t->h, 0, 1, c);
+        char b[32]; snprintf(b, sizeof b, "%dx%d", t->w, t->h); g_textb(&F_XS, t->x + 3, t->y + 13, b, c, 0);
+        if (!big) printf("hit-small %s id=%#x %d,%d %dx%d\n", name, t->id, t->x, t->y, t->w, t->h); }
+}
+static void save(const char *dir, const char *name, int over_lv)
+{
+    if (overlay) draw_overlay(name);
+    char path[512]; snprintf(path, sizeof path, "%s/%s.ppm", dir, name); FILE *f = fopen(path, "wb"); if (!f) { perror(path); exit(2); } fprintf(f, "P6 %d %d 255\n", SCR_W, SCR_H);
+    u8 row[3 * SCR_W];
+    for (int y = 0; y < SCR_H; ++y) {
+        lab_rgb_row(row, y, over_lv);
+        if (fwrite(row, 1, sizeof row, f) != sizeof row) { perror(path); exit(2); }
+    }
+    fclose(f);
+}
+/* same banding as the camera: 10 bands of 48 rows composed into the full image */
+static u32 band[SCR_W * 48];
 /* S9: stand-in for a firmware screen during a hand-over (the camera would show its own screen here) */
 static void native_stub(void)
 {

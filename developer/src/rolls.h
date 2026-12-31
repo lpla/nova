@@ -1,7 +1,7 @@
 #pragma once
 #include "plat.h"
 
-enum { ROLL_N = 8, LENS_N = 4, MODEL_MAX = 32 };
+enum { LENS_N = 4, MODEL_MAX = 32 };
 typedef struct { char name[MODEL_MAX]; int wide, tele; } lens_info;
 extern int roll_auto;
 void roll_reset(void);

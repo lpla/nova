@@ -102,6 +102,9 @@ class Desk(unittest.TestCase):
         for action,args in [("drag",dict(x=100,y=100,x1=300,y1=290,ms=95000)),
                             ("drag",dict(x=100,y=100,x1=False,y1=80,ms=90)),
                             ("drag",dict(x=100,y=100,x1=300,y1=-1,ms=100)),
+                            ("browse",dict(list=True,index=0)),("browse",dict(list=-1,index=0)),
+                            ("browse",dict(list=2,index=-1)),("browse",dict(list=2,index=8)),
+                            ("browse",dict(list=4,index=0)),("browse",dict(list=1,index="1")),
                             ("touch",dict(x=-1,y=5)),("touch",dict(x=0,y=480)),
                             ("touch",dict(x="3",y="7")),("!file",{}),(":manual4",{})]:
             with self.assertRaises(HTTPError) as err: self.get(action,**args)

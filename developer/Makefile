@@ -2,7 +2,7 @@
 CC ?= cc
 CFLAGS ?= -O2 -g
 PYTHON ?= python3
-SOURCES = host/sim.c host/nm_mock.c $(addprefix src/,gfx.c menu.c pages.c feat.c rolls.c looks.c assets.c lut3d.c cube.c opengate.c ui.c can.c filmdb.c lutc.c g9menu.c s9menu.c i18n.c)
+SOURCES = host/sim.c host/nm_mock.c $(addprefix src/,gfx.c menu.c pages.c feat.c library.c rolls.c looks.c assets.c lut3d.c cube.c opengate.c ui.c can.c filmdb.c lutc.c g9menu.c s9menu.c i18n.c)
 HEADERS = $(wildcard src/*.h src/*.inc host/*.inc)
 COMMON = -std=gnu11 -DCUBE_HOST -Wno-pointer-to-int-cast -Wno-unused-parameter -Wno-comment -Wno-misleading-indentation
 .PHONY: all test check run sanitize clean arm-check arm-build arm-test
@@ -14,14 +14,15 @@ out/sim: $(SOURCES) $(HEADERS) | out
 out/fixture.bin: out/sim
 	./out/sim --fixture $@
 check:
-	$(CC) -std=c99 -pedantic -Wall -Wextra -Werror -DCUBE_HOST -fsyntax-only src/rolls.c
-	$(CC) -ffreestanding -DNOVA_FW=12 -Wno-int-to-pointer-cast -fsyntax-only src/rolls.c
-	$(CC) -ffreestanding -DNOVA_FW=13 -fsyntax-only src/rolls.c
+	$(CC) -std=c99 -pedantic -Wall -Wextra -Werror -DCUBE_HOST -fsyntax-only src/rolls.c src/library.c
+	$(CC) -ffreestanding -DNOVA_FW=12 -Wno-int-to-pointer-cast -fsyntax-only src/rolls.c src/library.c
+	$(CC) -ffreestanding -DNOVA_FW=13 -fsyntax-only src/rolls.c src/library.c
 test: all check test-reader
 	$(PYTHON) host/test_lab.py
 	$(PYTHON) host/test_desk.py
 	$(PYTHON) host/test_regressions.py
 	$(PYTHON) host/test_recipes.py
+	$(PYTHON) host/test_library.py
 arm-check:
 	$(PYTHON) host/arm_check.py
 arm-build:
@@ -35,6 +36,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_lab.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_regressions.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_recipes.py
+	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_library.py
 clean:
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
 	rm -f out/sim out/sim-asan out/fixture.bin out/arm-lab.elf out/arm-lab.bin out/arm-lab.sym
@@ -52,6 +54,7 @@ unicorn: out/arm-lab.bin
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_regressions.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_recipes.py
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_library.py
 run-arm: out/arm-lab.bin
 	$(PYTHON) host/desk.py --arm
 

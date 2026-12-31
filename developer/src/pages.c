@@ -1,3 +1,4 @@
+#include "library.h"
 #include "rolls.h"
 /* NOVA menu content. Items marked FL_RESEARCH are placeholders for features whose firmware side is still being mapped. */
 #include "s9menu.h"                                 /* S9: */
@@ -72,7 +73,15 @@ static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS]; static i
 static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
 static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
 static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
-static void pick_lut(item *it) { feat_lut_select(cfg.lut == it->min ? 0 : it->min); menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : (it->min ? "Could not load LUT" : "LUT off"), 1200); }
+static void pick_lut(item *it)
+{
+    if (!feat_try_lut(cfg.lut == it->min ? 0 : it->min)) {
+        menu_toast("Could not load LUT", 1600);
+        return;
+    }
+    library_remember(LUT_HISTORY, cfg.lut);
+    menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "LUT off", 1200);
+}
 static void look_side(const page *p, int sel, int x, int y, int w, int h) { preview_look = p->items[sel].min; curve_panel(p, sel, x, y, w, h); preview_look = -1; }
 static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? look_get(cfg.look)->name : "Off"; }
 static const char *inf_cur_lut(item *it) { (void)it; return (cfg.lut > 0 && cfg.lut <= n_luts) ? lut_name[cfg.lut - 1] : (n_luts ? "Off" : "No NOVALUTS.BIN"); }

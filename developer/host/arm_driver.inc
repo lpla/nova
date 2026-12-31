@@ -5,6 +5,7 @@ extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
 u32 lab_state[52];
+u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[6];
 char lab_selector[64];
 static int mounted, zoom=18;
 static const lens_info optics[]={
@@ -59,6 +60,8 @@ int lab_input(int action,int a,int b) {
         if(a<1 || b<a || b>2000 || lab_selector[MODEL_MAX-1]) return -1;
         p_memcpy(sim_lens.name,lab_selector,MODEL_MAX);
         sim_lens.wide=a; sim_lens.tele=b; break;
+    case 22: return menu_test_browse(a, b);
+    case 23: lab_mount_gx3(a); break;
     default: return -1;
     }
     return 0;
@@ -69,10 +72,9 @@ void lab_render(void) {
         g_band(stripe,y,48); menu_draw();
         p_memcpy(bb+y*SCR_W,stripe,sizeof stripe);
     }
-    for(int i=0;i<SCR_W*SCR_H;i++){
-        u32 px=bb[i], a=px>>24;
-        for(int k=0;k<3;k++) lab_rgb[3*i+k]=(u8)((((px>>(16-8*k))&255)*a+21*(255-a))/255);
-    }
+    if (!menu_is_open()) hud_preview();
+    for (int y = 0; y < SCR_H; ++y)
+        lab_rgb_row(lab_rgb + 3 * y * SCR_W, y, 1);
 }
 void lab_report(void) {
     u8 t[2187];
@@ -82,6 +84,19 @@ void lab_report(void) {
         feat_hw_table(t),feat_film_lut_index(cfg.look,cfg.film_var),cfg.look_strength,cfg.grain,film_wb_on,
         wb_shift_ab,wb_shift_gm,cfg.film_var,roll_saved(&cfg.look),roll_count()};
     p_memcpy(lab_state,fields,sizeof fields);
+    lab_focus[0] = (u32)focus_name();
+    lab_focus[1] = (u32)lut_title(cfg.lut);
+    lab_focus[2] = focus_starred();
+    lab_focus[3] = menu_test_list();
+    lab_focus[4] = menu_test_is_lut();
+    lab_focus[5] = library_hidden(FILM_HISTORY);
+    for (int i = 0; i < 3; ++i) {
+        int kind = lab_kinds[i], n = library_count(kind);
+        lab_lists[i][0] = n;
+        lab_lists[i][1] = library_hidden(kind);
+        for (int j = 0; j < n; ++j)
+            lab_lists[i][j+2] = (u32)item_title(kind, library_at(kind, j));
+    }
     extern int lab_pending(void);
     lab_state[37]=!fs_ready;
     lab_state[38]=lab_pending();

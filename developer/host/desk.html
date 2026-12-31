@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NOVA · Laboratorio GX80 · Recetas</title><link rel="icon" href="data:,">
+<title>NOVA · Laboratorio GX80 · Favoritos</title><link rel="icon" href="data:,">
 <style>
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#141516;--bg2:#1d1e20;--gray:#a7a9ac;--slate:#36383b;--line:#313335;--gold:#ffba51;--paper:#f4f2eb;--mint:#9edcb4}
 body{margin:0;color:var(--paper);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg)}
@@ -40,9 +40,23 @@ input[type=checkbox]:before{content:"";width:12px;height:12px;border-radius:100%
 input[type=checkbox]:checked{background:var(--gold)}input[type=checkbox]:checked:before{left:17px;background:#30210a}
 #film{font-size:29px;font-weight:600;letter-spacing:-.9px;line-height:1.2;margin:16px 0 4px;overflow-wrap:anywhere}
 #info{font-size:13px;color:#babdc0}.opts{margin-top:16px}.opts button{flex:1;padding-inline:5px}
-#status{color:var(--mint);font-size:13px}.recent{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
-.recent li{background:#202224;border-radius:5px;padding:6px 9px;border:1px solid #313437;font-size:13px;max-width:100%;overflow-wrap:anywhere}
-.recent li span{color:var(--gray);font:11px monospace;margin-right:8px}.recent li:first-child span{color:var(--gold)}
+#status{color:var(--mint);font-size:13px}
+.library{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.library h2{color:var(--paper);font-size:13px;font-weight:550;letter-spacing:0;text-transform:none}
+.library small{font-size:12px;color:var(--gray);font-variant-numeric:tabular-nums}
+.collection{min-width:0;padding:13px 0 0;border-top:1px solid var(--slate)}
+.collection.current{border-color:var(--gold)}
+.collection.current h2{color:var(--gold)}
+.recent{padding:0 3px 4px;list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:9px -3px 0;max-height:166px;overflow:auto}
+.recent li{max-width:100%;font-size:13px;color:var(--gray)}
+.recent button{overflow-wrap:anywhere;white-space:normal;text-align:left;padding:6px 10px 6px 8px;font-size:13px}
+.recent button span{font:11px ui-monospace,Menlo,monospace;color:var(--gray);padding-right:7px}
+.recent button[aria-current=true]{border-color:var(--gold);color:var(--gold)}
+.recent button:focus-visible{outline-offset:0}
+.now{margin-top:16px;flex-wrap:wrap;gap:8px 14px}
+.now button{text-align:left;overflow-wrap:anywhere}
+.now small{color:var(--mint);overflow-wrap:anywhere}
+@media(max-width:620px){.library{grid-template-columns:1fr;gap:10px}.screenhead button{font-size:12px;padding:8px 7px}.screenhead .ribbon{flex-wrap:wrap}.now button{flex:1 0 100%;text-align:center}}
 #io,#notice{font-size:13px;color:#babdc0}#notice{color:var(--gold);min-height:18px;margin-top:8px}
 details{border-top:1px solid var(--line);padding:16px 0 6px;margin-top:21px;font-size:14px}
 summary{cursor:pointer}pre{font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#b1ccbf}
@@ -65,17 +79,31 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 </style>
 <main>
 <header>
-<div class="title"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#ffba51" stroke-width="2.6"><path d="M17 2 29 10 27 24 14 30 3 21 5 8Z"/><circle cx="16" cy="16" r="5" stroke-width="2"/></svg><span class="word">NOVA</span><h1>Recetas GX80</h1></div>
+<div class="title"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#ffba51" stroke-width="2.6"><path d="M17 2 29 10 27 24 14 30 3 21 5 8Z"/><circle cx="16" cy="16" r="5" stroke-width="2"/></svg><span class="word">NOVA</span><h1>Favoritos GX80</h1></div>
 <div class="ribbon"><span id="signal">Local</span><button data-a="restart" title="Guarda, termina el proceso y arranca otro desde la tarjeta virtual">↻ Reiniciar</button></div></header>
 <div class="grid">
 <div>
-<div class="row screenhead"><span class="caption">Pantalla táctil</span><div class="ribbon"><button class="subtle" data-a="home">Inicio</button><button class="subtle" data-a="shelf">Películas</button><button class="subtle" data-a="tune">Ajuste fino</button></div></div>
+<div class="row screenhead"><span class="caption">Pantalla táctil</span><div class="ribbon"><button class="subtle" data-a="home">Inicio</button><button class="subtle" data-a="shelf">Películas</button><button class="subtle" data-a="luts">Live LUT</button><button class="subtle" data-a="tune">Ajuste fino</button></div></div>
 <div class="frame"><img draggable="false" id="display" width="720" height="480" alt="Pantalla del simulador de NOVA"></div>
-<div class="keys"><button data-a="back">Atrás</button><button class="arw" data-a="left" aria-label="Izquierda">←</button><button class="arw" data-a="up" aria-label="Arriba">↑</button><button class="set" data-a="set">SET</button><button class="arw" data-a="down" aria-label="Abajo">↓</button><button class="arw" data-a="right" aria-label="Derecha">→</button><button data-a="detail">Detalles</button><button data-a="save" title="Cierra el menú, deja que NOVA guarde y vuelve a la estantería">Cerrar y guardar</button></div>
-<p class="hint">Desliza para cambiar de carrete y pulsa D para probarlo. Intro o el centro de la franja lo confirman. Esc o un toque fuera de la franja cancelan.</p>
+<div class="keys"><button data-a="back">Atrás</button><button class="arw" data-a="left" aria-label="Izquierda">←</button><button class="arw" data-a="up" aria-label="Arriba">↑</button><button class="set" data-a="set">SET</button><button class="arw" data-a="down" aria-label="Abajo">↓</button><button class="arw" data-a="right" aria-label="Derecha">→</button><button data-a="disp">DISP</button><button data-a="detail">Detalles</button><button data-a="save" title="Cierra el menú, deja que NOVA guarde y vuelve a la estantería">Cerrar y guardar</button></div>
+<div class="row now">
+<button data-a="star" id="star" aria-keyshortcuts="F" title="Marcar o quitar de Favoritos (F)">☆ Marcar</button>
+<small id="active" aria-live="polite"></small>
+</div>
+<p id="guide">Pulsa F para marcar. Elige un nombre para situar el cursor. DISP permite probar, SET confirma y Atrás cancela.</p>
+<div class="library" role="group" aria-label="Favoritos y recientes">
+<div class="collection"><div class="row"><h2>Películas favoritas</h2><small id="films_count"></small></div>
+<ol id="films" aria-label="Películas favoritas" class="recent"></ol></div>
+<div class="collection"><div class="row"><h2>LUT favoritas</h2><small id="luts_count"></small></div>
+<ol id="luts" aria-label="LUT favoritas" class="recent"></ol></div>
+<div class="collection"><div class="row"><h2>Películas recientes</h2><small id="recent_count"></small></div>
+<ol id="recent" aria-label="Películas recientes" class="recent"></ol></div>
+<div class="collection"><div class="row"><h2>LUT recientes</h2><small id="lut_recent_count"></small></div>
+<ol id="lut_recent" aria-label="LUT recientes" class="recent"></ol></div>
+</div>
 <details><summary>Cómo probar las recetas</summary>
 <p>La primera sesión monta el fijo y luego el zoom. Cambia al fijo de 25 mm y comprueba la película activa. Vuelve al zoom y pulsa «Probar a 25 mm». El modelo del zoom sigue siendo el mismo.</p>
-<p>En Películas, elige otro carrete con las flechas y pulsa SET. Si ya era el activo, se descargará. En «Probar en directo» se conserva solo la película confirmada. El cambio manual dura hasta el siguiente cambio de objetivo. «Guardar receta» vincula los ajustes visibles al objetivo y escribe la tarjeta virtual. «Cerrar y guardar» guarda los ajustes generales y las reglas ya vinculadas. Las pruebas temporales dejan intacta la receta asignada.</p>
+<p>En Películas, elige otro carrete con las flechas y pulsa SET. Si ya era el activo, se descargará. DISP permite probar un carrete antes de confirmarlo. El cambio manual dura hasta el siguiente cambio de objetivo. «Guardar receta» vincula los ajustes visibles al objetivo y escribe la tarjeta virtual. «Cerrar y guardar» guarda los ajustes generales y las reglas ya vinculadas. Las pruebas temporales dejan intacta la receta asignada.</p>
 <p>Prueba el fijo al 70 % y con calidez +1. Cambia al zoom y vuelve al fijo sin guardar la receta. Después repite pulsando «Guardar receta» antes de cambiar. Reinicia para comparar los dos resultados.</p>
 <p>Con dos o más recientes, activa «Memoria reducida» y observa los carretes laterales. Reinicia y consulta los datos de la tarjeta al arrancar. La carga automática puede cambiar el orden después de leerla.</p>
 <p>La pantalla procede del simulador en C. Los controles exteriores simulan el objetivo, el tiempo y la memoria. El tiempo virtual avanza con cada acción.</p>
@@ -86,7 +114,7 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 <p>Reiniciar espera al guardado. El apagado inmediato descarta los cambios pendientes y arranca con la última configuración escrita. Ambas opciones utilizan solo el simulador.</p>
 <button data-a="cut">Apagar sin guardar y arrancar</button>
 </details>
-<details><summary>Estado del simulador</summary><pre id="debug"></pre><div class="ribbon"><button data-a="close">Cerrar menú</button><button data-a="more">Avanzar 1,5 s</button><button data-a="disp">DISP</button></div></details>
+<details><summary>Estado del simulador</summary><pre id="debug"></pre><div class="ribbon"><button data-a="close">Cerrar menú</button><button data-a="more">Avanzar 1,5 s</button></div></details>
 </div>
 <aside>
 <section><div class="row"><h2>Objetivo simulado</h2><span id="focal"></span></div>
@@ -110,8 +138,7 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 <div class="row opts"><button data-a="recipe" title="Sustituye la receta del objetivo simulado y guarda la tarjeta virtual">Guardar receta</button><button data-a="forget">Desvincular</button></div>
 <div id="notice" role="status"></div>
 </section>
-<section><div class="row"><h2>Recientes</h2><span id="count" class="caption"></span></div>
-<ol id="recent" class="recent"></ol>
+<section><div class="row"><h2>Tarjeta virtual</h2><span id="count" class="caption"></span></div>
 <div id="pending" role="status"></div><div id="io"></div><p id="restore"></p>
 <label><input id="low" type="checkbox">Memoria reducida</label>
 </section>
@@ -123,6 +150,45 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 const $=id=>document.getElementById(id);
 const tr={"Applied":"Automática","Manual":"Manual","Off":"Desactivada","Waiting":"En espera","No lens":"Sin objetivo","Unassigned":"Sin asociación","Live LUT active":"Live LUT activa","Film unavailable":"No disponible","Linked":"Asociada"};
 let state,chain=Promise.resolve();
+function updateLibrary(s){
+ const star=$('star');
+ const available=s.focus!=='-'&&!s.preview;
+ star.disabled=!available;
+ star.setAttribute('aria-pressed',String(!!s.starred));
+ star.textContent=available?(s.starred?'★ Quitar · ':'☆ Marcar · ')+s.focus:'☆ Marcar favorito';
+ const live=s.live?s.live_name:'desactivada';
+ $('active').textContent=(s.preview?'Prueba · ':'')+(s.look?s.film:'Sin película')+' · Live LUT '+live;
+ document.querySelector('[data-a=detail]').textContent=s.lut_screen?'Cambiar lista':'Detalles';
+ $('count').textContent=s.pending?'Pendiente':'';
+ const empty=['Marca un carrete con ☆','Marca una LUT con ☆','Carga un carrete con SET','Aplica una LUT con SET'];
+ ['films','luts','recent','lut_recent'].forEach((key,list)=>{
+  const box=$(key),labels=s[key],hidden=s[key+'_hidden'];
+  $(key+'_count').textContent=(labels.length+hidden)+' de '+(list<2?48:8)+(hidden?' · '+hidden+' sin localizar':'');
+  box.parentElement.classList.toggle('current',s.list===list);
+  const old=box.scrollTop;
+  const previous=box.contains(document.activeElement)?document.activeElement.dataset.index:null;
+  box.replaceChildren();
+  if(!labels.length){
+   const li=document.createElement('li');
+   li.textContent=hidden?'Sin coincidencias en el catálogo actual':empty[list];
+   box.append(li);
+  }
+  labels.forEach((v,index)=>{
+   const li=document.createElement('li'),button=document.createElement('button'),n=document.createElement('span');
+   n.textContent=String(index+1).padStart(2,'0');
+   button.append(n,document.createTextNode(v));
+   button.dataset.index=index;
+   button.disabled=!!s.preview;
+   button.title='Ir a '+v+' sin aplicar';
+   button.setAttribute('aria-current',String(s.list===list&&s.focus===v));
+   button.onclick=()=>send('browse',{list,index});
+   li.append(button);
+   box.append(li);
+   if(previous===String(index))button.focus({preventScroll:true});
+  });
+  box.scrollTop=old;
+ });
+}
 function update(s,a){
  const {image,...data}=s;state=data;
  $('display').src="data:image/png;base64,"+image;
@@ -154,8 +220,7 @@ function update(s,a){
  const blocked=!!s.preview||!!s.busy||!!s.save_issue||!s.active||s.name==='-';
  document.querySelector('[data-a=recipe]').disabled=blocked||unavailable||full;
  document.querySelector('[data-a=forget]').disabled=blocked||!assigned;
- $('count').textContent=s.recent.length+' de 8';$('recent').replaceChildren();
- s.recent.forEach((v,i)=>{const li=document.createElement('li'),n=document.createElement('span');n.textContent='0'+(i+1);li.append(n,document.createTextNode(v));$('recent').append(li)});
+ updateLibrary(s);
  $('busy').checked=!!s.busy;
  document.querySelector('[data-a="restart"]').disabled=!!s.busy;
  $('pending').textContent=s.save_issue?'Escritura suspendida':(s.busy?'Tarjeta bloqueada · ':'')+(s.preview?'Vista previa temporal':s.pending?'Escritura pendiente':'Tarjeta virtual al día');
@@ -219,7 +284,8 @@ $('low').onchange=e=>send(e.target.checked?'low':'normal');
 $('auto').onchange=e=>send(e.target.checked?'on':'off');
 $('extra').onchange=e=>send(e.target.value);
 $('zoom').onclick=()=>send(state.mm===25?'zoom18':'zoom25');
-document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','SUMMARY','BUTTON'].includes(e.target.tagName))return;
- const k={ArrowRight:'right',ArrowLeft:'left',ArrowUp:'up',ArrowDown:'down',Enter:'set',Escape:'back',d:'disp',D:'disp'}[e.key];if(k){e.preventDefault();send(k)}});
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','SUMMARY'].includes(e.target.tagName))return;
+ if(e.target.tagName==='BUTTON'&&e.key==='Enter')return;
+ const k={ArrowRight:'right',ArrowLeft:'left',ArrowUp:'up',ArrowDown:'down',Enter:'set',Escape:'back',d:'disp',D:'disp',f:'star',F:'star'}[e.key];if(k){e.preventDefault();if(k!=='star'||(!e.repeat&&!$('star').disabled))send(k)}});
 send();
 </script></html>

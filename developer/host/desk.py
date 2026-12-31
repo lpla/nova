@@ -18,8 +18,10 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"out"
 HOME=":home b18 M1"
 SHELF=HOME+" S b28 M1 b2"
+LUTS = HOME + " =Live_LUT S b26 M1 b2"
+COLLECTIONS = ("films", "luts", "recent", "lut_recent")
 TUNE=HOME+" t95,384 b20 =Film_by_lens b14 M1"
-ACTIONS={"shelf":SHELF,"home":HOME,"tune":TUNE,"close":":close b138",
+ACTIONS={"shelf":SHELF,"luts":LUTS,"star":"K80000 b30 M1 b3","home":HOME,"tune":TUNE,"close":":close b138",
          "left":"L b18","right":"R b18","down":"D b18","up":"U b18",
          "set":"S b40","back":"B b20","detail":"K100 b20","disp":"P b20",
          "more":"b45","zoom25":":zoom25 b15","zoom18":":zoom18 b15",
@@ -125,6 +127,17 @@ class Desktop:
             # EOF without another tick. This never removes or truncates the saved file.
             self.stop(flush=False)
             self.start(lens,low,mm if lens==1 else 18)
+        elif a == "browse":
+            kind, index = data.get("list"), data.get("index")
+            if type(kind) is not int or not 0 <= kind < len(COLLECTIONS):
+                raise ValueError()
+            key = COLLECTIONS[kind]
+            if type(index) is not int or not 0 <= index < len(self.state[key]):
+                raise ValueError()
+            if self.state["preview"]:
+                return
+            screen = LUTS if key in ("luts", "lut_recent") else SHELF
+            self.send(f"{screen} :browse{kind},{index} b24 M1 b2")
         elif a=="touch":
             x,y=data.get("x"),data.get("y")
             if type(x)!=int or type(y)!=int or not (0<=x<720 and 0<=y<480): raise ValueError()

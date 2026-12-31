@@ -51,6 +51,20 @@ static void emit_state(void) {
     int ok=feat_hw_table(tab);
     printf("\nSTATE {\"time\":%u,\"look\":%d,\"film\":",now_ms,cfg.look);
     title(cfg.look);
+    printf(",\"focus\":"); json_text(focus_name());
+    printf(",\"live_name\":"); json_text(lut_title(cfg.lut));
+    printf(",\"starred\":%d,\"list\":%d", focus_starred(), menu_test_list());
+    printf(",\"lut_screen\":%d,\"recent_hidden\":%d", menu_test_is_lut(), library_hidden(FILM_HISTORY));
+    const char *names[] = {"films", "luts", "lut_recent"};
+    for (int i = 0; i < 3; ++i) {
+        int kind = lab_kinds[i];
+        printf(",\"%s_hidden\":%d,\"%s\":[", names[i], library_hidden(kind), names[i]);
+        for (int j = 0; j < library_count(kind); ++j) {
+            if (j) putchar(',');
+            json_text(item_title(kind, library_at(kind, j)));
+        }
+        putchar(']');
+    }
     printf(",\"opacity\":%d,\"overlay\":%d,\"night\":%d,\"live\":%d",ui_lut_strength,s9_test_misc(2),cfg.g9_night_lcd,cfg.lut);
     unsigned sum=0;
     if(ok) for(unsigned j=0;j<sizeof tab;j++) sum=sum*31u+tab[j];
@@ -93,7 +107,12 @@ static int lab_token(char *t) {
     else if(!strcmp(t,":tearCFG")) tear_write=1;
     else if(!strcmp(t,":tearNEW")) tear_write=2;
     else if(!strcmp(t,":intact")) tear_write=0;
+    else if(!strncmp(t,":gx3",4)) lab_mount_gx3(atoi(t+4));
     else if(!strncmp(t,":cap",4)) lab_recipe_limit=atoi(t+4);
+    else if(!strncmp(t,":browse",7)) {
+        int kind, index;
+        if (sscanf(t+7,"%d,%d",&kind,&index)!=2 || menu_test_browse(kind,index)<0) exit(3);
+    }
     else if(!strcmp(t,":busy")) fs_ready=0;
     else if(!strcmp(t,":free")) fs_ready=1;
     else if(!strcmp(t,":modeP")) sim_mode=sim_dial=1;

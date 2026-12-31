@@ -1,0 +1,225 @@
+"""Favorites, history and reversible previews through the native and ARM menus."""
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
+
+from test_recipes import boot, CHROME, PACK, PORTRA, ROOT
+
+SHELF = ":close :lens2 b45 :lens1 b145 :home b18 S b26"
+LUT = ":home b18 =Live_LUT S b26"
+STAR = " K80000 b18"
+SAVE = " :close b145"
+SEPIA = LUT + " =Sepia" + STAR + " S b22"
+TRACE = (
+    SHELF + STAR, "R" + STAR, "U b26", "K80000 b15",
+    LUT + " =Sepia" + STAR, "S b24", "=Bleach_bypass P b28", "R b22",
+    ":busy B b22", ":free P b25 S b18", "K100 b20", SAVE,
+)
+DETAILS = ("focus film live_name starred list films luts recent lut_recent "
+           "preview table_sum pending errors loaded lut_screen films_hidden luts_hidden recent_hidden lut_recent_hidden").split()
+
+
+def replay(card):
+    seq = boot(card, *TRACE) + boot(card, "b5")
+    return [{k: s[k] for k in DETAILS} for s in seq]
+
+
+class Library(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="nova favorites ")
+        self.addCleanup(tmp.cleanup)
+        self.card = Path(tmp.name)
+        self.cfg = self.card / "NOVA.CFG"
+        self.new = self.card / "NOVA.NEW"
+
+    def test_select_preview_abort_without_card_commit_and_restart(self):
+        states = replay(self.card)
+        a, b, stars, removed, marked, sepia, bleach, cool, cancel, commit, filtered, saved, cold = states
+        self.assertEqual(a["films"], [CHROME])
+        self.assertEqual(b["films"], [CHROME, PORTRA])
+        self.assertEqual((stars["list"], stars["focus"]), (0, CHROME))
+        self.assertEqual((removed["films"], removed["focus"]), ([PORTRA], PORTRA))
+        self.assertEqual((marked["luts"], marked["live_name"], marked["lut_recent"]), (["Sepia"], "-", []))
+        self.assertEqual((bleach["live_name"], cool["live_name"]), ("Bleach bypass", "Cool matte"))
+        self.assertEqual(len({s["table_sum"] for s in (marked, sepia, bleach, cool)}), 4)
+        self.assertEqual([s["preview"] for s in (sepia, bleach, cool, cancel, commit)], [0, 1, 1, 0, 0])
+        self.assertEqual(cancel["table_sum"], sepia["table_sum"])
+        self.assertEqual(commit["table_sum"], cool["table_sum"])
+        for s in (sepia, bleach, cool, cancel):
+            self.assertEqual(s["lut_recent"], ["Sepia"])
+        self.assertEqual((filtered["list"], filtered["focus"]), (1, "Sepia"))
+        self.assertFalse(saved["pending"])
+        self.assertEqual(cold["loaded"], 1)
+        for s in (commit, saved, cold):
+            self.assertEqual((s["films"], s["luts"]), ([PORTRA], ["Sepia"]))
+            self.assertEqual((s["recent"], s["lut_recent"]), ([CHROME, PORTRA], ["Cool matte", "Sepia"]))
+            self.assertEqual(s["live_name"], "Cool matte")
+        self.assertFalse(any(s["errors"] for s in states))
+
+    def test_touch_controls(self):
+        a, b, c, d, e, f, g = boot(
+            self.card, SHELF + " M1 t56,416 b38", "R b18 M1 t56,416 b35", "U b42 M1 b4",
+            LUT + " =Sepia M1 b16 t565,343 b42", "t546,387 b28", "t647,348 b28", "t370,439 b38")
+        self.assertEqual(a["films"], [CHROME])
+        self.assertEqual(b["films"], [CHROME, PORTRA])
+        self.assertEqual(c["list"], 0)
+        self.assertEqual(d["luts"], ["Sepia"])
+        self.assertEqual(e["list"], 1)
+        self.assertEqual((f["preview"], f["lut_recent"]), (1, []))
+        self.assertEqual((g["preview"], g["lut_recent"]), (0, ["Sepia"]))
+
+    def test_failed_select_failed_preview_half_press_and_off(self):
+        a, fail, peek, trial, closed, off = boot(
+            self.card, SEPIA, ":busy =Bleach_bypass S b18", "P b28",
+            ":free P b22", "H b18", LUT + " =Off S b22")
+        for s in (fail, peek, closed):
+            self.assertEqual((s["live_name"], s["preview"], s["table_sum"]), ("Sepia", 0, a["table_sum"]))
+        self.assertEqual(trial["preview"], 1)
+        self.assertEqual(off["live_name"], "-")
+        self.assertEqual(off["lut_recent"], ["Sepia"])
+        self.assertEqual(off["luts"], ["Sepia"])
+
+    def test_recent_lut_capacity_dedup_filter_and_off(self):
+        a, b, c, d = boot(self.card, SEPIA + " D S b6" * 9, "K100 b20 K100 b20",
+                          ":browse3,5 S b18", "S b18")
+        recent = a["lut_recent"]
+        self.assertEqual(len(set(recent)), 8)
+        self.assertNotIn("Sepia", recent)
+        self.assertEqual((b["list"], b["focus"]), (3, recent[0]))
+        self.assertEqual(c["lut_recent"], [recent[5]] + recent[:5] + recent[6:])
+        self.assertEqual((d["live_name"], d["lut_recent"]), ("-", c["lut_recent"]))
+
+    def test_film_history_focus_and_favorite_removal(self):
+        a, b, c, d = boot(self.card, SHELF + STAR, ":browse2,1 S b42", ":browse0,0" + STAR, SAVE)
+        self.assertEqual(a["recent"], [CHROME, PORTRA])
+        self.assertEqual((b["focus"], b["film"], b["recent"]), (PORTRA, PORTRA, [PORTRA, CHROME]))
+        self.assertEqual((c["films"], c["list"]), ([], 2))
+        self.assertEqual((c["recent"], d["lut_recent"]), ([PORTRA, CHROME], []))
+
+    def test_full_lists_no_eviction_then_reuse(self):
+        names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
+        picks = ["=" + name.replace(" ", "_") + " K80000" for name in names[:49]]
+        f, full, l, both, saved = boot(self.card, SHELF + " " + " ".join(picks[:48]), picks[48],
+                                      LUT + " =Sepia K80000" + " D K80000" * 47, "D K80000", SAVE)
+        for key, before, after in (("films", f, full), ("luts", l, both)):
+            self.assertEqual(len(before[key]), 48)
+            self.assertEqual(before[key], after[key])
+            self.assertFalse(after["starred"])
+        self.assertFalse(saved["pending"])
+        cold, reuse = boot(self.card, "b4", LUT + " =Sepia" + STAR + " D" * 48 + STAR)
+        self.assertEqual((cold["films"], cold["luts"]), (f["films"], l["luts"]))
+        self.assertEqual(reuse["luts"], l["luts"][1:] + [both["focus"]])
+
+    def changed_pack(self, change):
+        data = bytearray(PACK.read_bytes())
+        rec = int.from_bytes(data[6:8], "little")
+        a, b = 8 + 7 * rec, 8 + 5 * rec
+        self.assertEqual(data[a:a+5], b"Sepia")
+        if change == "swap":
+            data[a:a+rec], data[b:b+rec] = data[b:b+rec], data[a:a+rec]
+        elif change == "missing":
+            data[a:a+5] = b"Other"
+        elif change == "duplicate":
+            data[b:b+20] = data[a:a+20]
+        path = self.card / change
+        path.write_bytes(data)
+        return path
+
+    def test_catalog_reordering(self):
+        original, = boot(self.card, SEPIA + SAVE)
+        moved, = boot(self.card, "b5", pack=self.changed_pack("swap"))
+        self.assertEqual((original["live"], moved["live"]), (8, 6))
+        self.assertEqual((moved["live_name"], moved["luts"], moved["lut_recent"]), ("Sepia", ["Sepia"], ["Sepia"]))
+        self.assertEqual(original["table_sum"], moved["table_sum"])
+
+    def test_missing_and_duplicate_names_never_match_another_slot(self):
+        boot(self.card, SEPIA + SAVE)
+        for change in ("missing", "duplicate"):
+            s, = boot(self.card, "b5", pack=self.changed_pack(change))
+            self.assertEqual((s["live"], s["luts"], s["lut_recent"]), (0, [], []))
+            self.assertEqual((s["luts_hidden"], s["lut_recent_hidden"]), (1, 1))
+        boot(self.card, SHELF + STAR + SAVE, pack=self.changed_pack("missing"))
+        cold, = boot(self.card, "b5")
+        self.assertEqual((cold["films"], cold["luts"], cold["lut_recent"]), ([CHROME], ["Sepia"], ["Sepia"]))
+        self.assertEqual(cold["live"], 0)
+
+    def test_card_rescan_uses_file_identity_and_invalidates_slot_cache(self):
+        # LUT02.GX3 begins alone. Insert LUT01.GX3 ahead of it. Both say "Twin".
+        a, b, c, d, e, f = boot(
+            self.card, ":close :gx32 b45 " + LUT + " =Twin" + STAR + " S b22" + SAVE,
+            ":gx33 b45", ":gx31 b45", LUT + " =Twin S b20" + SAVE,
+            ":gx33 b45", LUT + " :browse1,0 S b20")
+        self.assertEqual((a["live_name"], a["luts"]), ("Twin", ["Twin"]))
+        self.assertEqual((b["live"], b["table_sum"]), (a["live"] + 1, a["table_sum"]))
+        self.assertEqual((c["live"], c["luts"], c["luts_hidden"]), (0, [], 1))
+        self.assertNotEqual(d["table_sum"], a["table_sum"])
+        self.assertEqual((e["luts"], e["lut_recent_hidden"]), (["Twin"], 0))
+        self.assertEqual((f["starred"], f["table_sum"]), (1, a["table_sum"]))
+
+    def test_card_loss_restores_film_hidden_by_vlog_base(self):
+        film, live, vlog, restored = boot(self.card, ":close :gx32 :lens1 b145",
+                                          LUT + " =Twin S b26", "=Input_base S b21", ":close :gx30 b60")
+        self.assertEqual((film["film"], live["film"], vlog["film"]), (CHROME, CHROME, "-"))
+        self.assertEqual((restored["live"], restored["film"], restored["table_sum"]),
+                         (0, CHROME, film["table_sum"]))
+        self.assertEqual(restored["lut_recent_hidden"], 1)
+
+    def test_film_preview_with_live_lut_and_failed_step(self):
+        base, trial, saved, live, failed, cancel = boot(
+            self.card, SHELF + " " + SEPIA, ":home b18 S b26 =Portra_400 P b20",
+            "S b42", LUT + " =Bleach_bypass P b22", ":busy R b22", "P b28")
+        self.assertEqual(trial["recent"], base["recent"])
+        self.assertEqual(saved["recent"], [PORTRA, CHROME])
+        self.assertEqual(saved["table_sum"], trial["table_sum"])
+        self.assertEqual((failed["preview"], failed["focus"], failed["table_sum"]),
+                         (1, "Bleach bypass", live["table_sum"]))
+        self.assertEqual((cancel["film"], cancel["live_name"], cancel["table_sum"]),
+                         (PORTRA, "Sepia", saved["table_sum"]))
+        for s in (base, trial, saved, live, failed, cancel):
+            self.assertEqual(s["lut_recent"], ["Sepia"])
+
+    def test_migrate_recipe_history_and_keep_bindings(self):
+        boot(self.card, SEPIA + SAVE)
+        legacy = self.cfg.read_bytes().replace(b" / Library 1", b"")
+        self.cfg.write_bytes(re.sub(rb"library=.*\n", b"recent0=174653391\nrecent1=197831194\n", legacy))
+        s, = boot(self.card, "b5")
+        self.assertEqual((s["loaded"], s["slots"], s["recent"]), (1, 2, [PORTRA, CHROME]))
+        self.assertEqual((s["luts"], s["lut_recent"]), ([], ["Sepia"]))
+        boot(self.card, LUT + " =Sepia" + STAR + SAVE)
+        self.assertIn(b"library=v1/", self.cfg.read_bytes())
+        self.assertNotIn(b"recent0=", self.cfg.read_bytes())
+
+    def test_bad_library_envelope_recovers_from_new(self):
+        boot(self.card, SEPIA + SAVE)
+        raw = self.cfg.read_bytes()
+        record = next(line for line in raw.splitlines(True) if line.startswith(b"library="))
+        for bad in (b"", record + record, record.replace(b"v1", b"v2"), record[:-2] + b"!\n",
+                    record.replace(b"v1//", b"v1/01234567/")):
+            self.cfg.write_bytes(raw.replace(record, bad))
+            self.new.write_bytes(raw)
+            s, = boot(self.card, "b5")
+            self.assertEqual((s["loaded"], s["films"], s["luts"]), (2, [], ["Sepia"]))
+
+    def test_capacity_short_write_deferral_and_recovery(self):
+        boot(self.card, SEPIA + SAVE)
+        raw = self.cfg.read_bytes()
+        limit = raw.index(b"library=") - raw.index(b"lens_auto=") + 10
+        s, = boot(self.card, LUT + f" :cap{limit} =Sepia" + STAR + SAVE)
+        self.assertTrue(s["save_issue"])
+        self.assertEqual(raw, self.cfg.read_bytes())
+        self.assertFalse(self.new.exists())
+        busy, done = boot(self.card, LUT + " =Sepia :busy" + STAR + SAVE, ":free b150")
+        self.assertEqual((busy["pending"], done["pending"]), (1, 0))
+        cold, = boot(self.card, "b4")
+        self.assertEqual((cold["luts"], cold["lut_recent"]), ([], ["Sepia"]))
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--trace"]:
+        with tempfile.TemporaryDirectory() as tmp:
+            print(json.dumps(replay(Path(tmp)), ensure_ascii=False))
+    else:
+        unittest.main(verbosity=2)

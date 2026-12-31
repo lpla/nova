@@ -50,6 +50,7 @@ int p_fopen(const char *p) {
     if(source || !fs_ready) return -1;
     if(eq(p,"a:\\NOVALUTS.BIN")) {source=lab_pack;length=sizeof lab_pack;}
     else if(eq(p,"a:\\NOVALANG.BIN")) {source=lab_lang;length=lab_lang_size;}
+    else if((source=lab_gx3_file(p))) length=LAB_GX3_BYTES;
     else if(file(p)==1 && lab_cfg_size) {source=lab_cfg;length=lab_cfg_size;}
     else if(file(p)==2 && lab_new_size) {source=lab_new;length=lab_new_size;}
     else return -1;

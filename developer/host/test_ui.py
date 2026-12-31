@@ -83,6 +83,36 @@ def exercise(br,url):
     check("home")
     check("shelf")
     check("tune")
+    # Use the same buttons as the user, including the four jump lists.
+    a = check("shelf")
+    with p.expect_response('**/event') as resp:
+        p.keyboard.press("f")
+    assert resp.value.ok and check()["films"] == [a["focus"]]
+    b = check("right")
+    assert check("star")["films"] == [a["focus"], b["focus"]]
+    assert check("#films button >> nth=0")["list"] == 0
+    assert check("#recent button >> nth=1")["list"] == 2
+    assert check("luts")["lut_screen"]
+    for _ in range(6):
+        s = check("down")
+    first = s["focus"]
+    assert first == "Teal & Orange" and check("star")["luts"] == [first]
+    trial = check("disp")
+    assert trial["preview"] and trial["live_name"] == first and not trial["lut_recent"]
+    assert p.locator("#luts button").is_disabled()
+    assert check("right")["live_name"] == "Bleach bypass"
+    assert check("back")["live"] == 0
+    selected = check("#luts button")
+    assert selected["focus"] == first and not selected["live"] and selected["list"] == 1
+    assert check("set")["lut_recent"] == [first]
+    assert check("restart")["luts"] == [first]
+    assert check("#lut_recent button")["list"] == 3
+    assert check("detail")["list"] == -1
+    check("down")
+    assert check("star")["luts"] == [first, "Bleach bypass"]
+    assert check("set")["lut_recent"] == ["Bleach bypass", first]
+    assert check("#luts button >> nth=0")["live_name"] == "Bleach bypass"
+    p.screenshot(path=str(ROOT/"out/library.png"),full_page=True)
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth")<=390
     p.screenshot(path=str(ROOT/'out/mobile.png'),full_page=True)

@@ -1,3 +1,4 @@
+#include "library.h"
 #include "rolls.h"
 /* NOVA features. Everything here changes RAM only (firmware image in RAM, never flash or EEPROM) and can be undone. */
 #include "s9menu.h"                                 /* S9: */
@@ -619,9 +620,10 @@ void feat_ip_edit(u8 *image, u32 type)
 #define LUT_REC 2212
 static const char LUT_PATH[] = "a:\\NOVALUTS.BIN";
 static void luts_scan_card(void); static void cube_cache_reset(void);
+static u8 lut_work[LUT_REC] FAR;
 static void luts_scan(void)                       /* names and groups of every LUT in the pack */
 {
-    static u8 rec[LUT_REC] FAR; u8 hd[8]; n_luts = 0;
+    u8 *rec = lut_work; u8 hd[8]; n_luts = 0;
     if (p_fopen(LUT_PATH) == 0) {                                     /* b21: card LUTs are listed also without the pack */
     if (p_fread(hd, 8) == 8 && hd[0] == 'N' && hd[1] == 'L' && hd[2] == 'U' && hd[3] == 'T' && (hd[6] | hd[7] << 8) == LUT_REC) {
         int n = hd[4] | hd[5] << 8; if (n > MAXLUT) n = MAXLUT;
@@ -633,7 +635,7 @@ static void luts_scan(void)                       /* names and groups of every L
     luts_scan_card();
 }
 /* b21 (D.24): only the card part (.GX3 files and \LUTS\*.cube) again: cheap (16 opens + one directory listing); run at
- * start, when the card comes back and when NOVA's menu opens. Keeps the selected card LUT only if its name is unchanged. */
+ * start and when the card comes back. The rescan resolves the active file by its stable key. */
 static void luts_scan_card(void)
 {
     n_luts = n_pack_luts + N_VLOG_LUTS; if (n_luts > MAXLUT) n_luts = MAXLUT;
@@ -651,14 +653,6 @@ static void luts_scan_card(void)
     u32 wl; void *cube_work = p_scratch(&wl);                           /* the renderer's band buffer: free between frames */
     first_cube = n_luts; n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
     for (int i = 0; i < n_cubes && n_luts < MAXLUT; i++) { cube_display_name(lut_name[n_luts], cube_names[i]); lut_group[n_luts] = LUT_GROUP_CARD; n_luts++; }
-}
-static void luts_rescan_card(void)                /* keeps a selected card LUT only if the same name is still there */
-{
-    char keep[20]; int sel = cfg.lut > first_gx3 && cfg.lut <= n_luts; keep[0] = 0;
-    if (sel) for (int k = 0; k < 20; k++) keep[k] = lut_name[cfg.lut - 1][k];
-    luts_scan_card();
-    if (sel) { int f = 0; for (int i = first_gx3; i < n_luts && !f; i++) { int k = 0; while (k < 20 && lut_name[i][k] == keep[k] && keep[k]) k++; if (k < 20 && !keep[k] && !lut_name[i][k]) { f = i + 1; } }
-        if (f != cfg.lut) feat_lut_select(f); }
 }
 /* b24: card .cube tables converted ONCE (per card scan) to 9x9x9 by a background step in NOVA's task (file gate, one file
  * per step, only while the menu is closed or the cursor has rested 300 ms), so scrolling the Custom list never parses a
@@ -783,6 +777,24 @@ static void card_name(int idx, char *d)          /* file name as stored in NOVA.
     if (idx >= first_cube && idx - first_cube < n_cubes) { const char *q = cube_names[idx - first_cube]; int k = 0; for (; q[k] && k < CUBE_NAME_LEN - 1; k++) d[k] = q[k]; d[k] = 0; return; }
     int no = user_lut_no[idx - first_gx3]; d[0] = 'L'; d[1] = 'U'; d[2] = 'T'; d[3] = (char)('0' + no / 10); d[4] = (char)('0' + no % 10); d[5] = '.'; d[6] = 'G'; d[7] = 'X'; d[8] = '3'; d[9] = 0;
 }
+/* Resolve by source and exact name, never by the card's enumeration order.
+ * For .cube inputs use the full file name, not the short on-screen label. */
+u32 feat_lut_key(int lut1)
+{
+    if (lut1 < 1 || lut1 > n_luts) return 0;
+    int idx = lut1 - 1;
+    const char *name = lut_name[idx];
+    char file[CUBE_NAME_LEN];
+    u32 key = idx < n_pack_luts ? 1u : 2u;
+    if (feat_lut_is_card(idx)) {
+        card_name(idx, file);
+        key = idx < first_cube ? 3u : 4u;
+        name = file;
+    }
+    if (!*name) return 0;
+    while (*name) key = key * 33u + (u8)*name++;
+    return key ? key : 1u;
+}
 static int name_eq(const char *a, const char *b) { while (*a && (*a | 32) == (*b | 32)) a++, b++; return !*a && !*b; }
 /* b24 (D.24): on the camera a Rec.709 creative .cube (SUPERIA, TEALORNG) looked flat: card LUTs defaulted to base V-Log,
  * i.e. the cube was sampled at the V-Log-lifted points although the camera feeds it its normal (Photo Style) picture.
@@ -880,15 +892,43 @@ int feat_lut_preview(int idx, u8 *dst)
     int vb = feat_lut_base(idx); lut_blend(dst, dst, ui_lut_strength, vb); return vb;   /* element-wise: in place is fine */
 }
 /* select a Live LUT (1-based, 0 = off) with the base rules above; also used for the base switch of a card LUT */
-void feat_lut_select(int lut1)
+static void apply_lut(int lut1, int was)
 {
-    int was = lut_vbase();
     cfg.lut = lut1 < 0 || lut1 > n_luts ? 0 : lut1;
     int now = lut_vbase();
     if (now && !was) { look_stash = cfg.look; stash_on = 1; cfg.look = 0; }            /* the V-Log base replaces the film */
     if (!now && was && stash_on) { cfg.look = look_stash; stash_on = 0; }             /* LUT off: the previous film comes back */
     feat_apply_look();                                                                /* curve + colour, then the engine plan */
 }
+void feat_lut_select(int lut1)
+{
+    apply_lut(lut1, lut_vbase());
+}
+
+/* A short read can partially fill the destination. Stage the candidate in
+ * the scan buffer (scan and selection run on the same task). */
+static int prepare_lut(int lut1)
+{
+    if (lut1 < 0 || lut1 > n_luts) return 0;
+    if (!lut1) return 1;
+    int idx = lut1 - 1, base = feat_lut_base(idx);
+    if (idx == lut_loaded && base == lut_loaded_base) return 1;
+    if (!feat_lut_hw_table(idx, lut_work)) return 0;
+    for (unsigned i = 0; i < sizeof lut_tab; ++i)
+        if (lut_work[i] > 63) return 0;
+    p_memcpy(lut_tab, lut_work, sizeof lut_tab);
+    lut_loaded = idx;
+    lut_loaded_base = base;
+    return 1;
+}
+
+int feat_try_lut(int lut1)
+{
+    if (!prepare_lut(lut1)) return 0;
+    feat_lut_select(lut1);
+    return 1;
+}
+
 void feat_lut_set_base(int idx, int vlog)
 {
     if (!feat_lut_is_card(idx)) return;
@@ -946,7 +986,29 @@ int feat_vlog_companion(int lk)
     return -1;
 }
 static int auto_look, auto_lut, lut_before;
-/* Only the shelf's DISP mode is transactional. The menu runs in one task,
+
+/* A different file can reuse the same numeric slot or display label.
+ * Capture the old base before rebuilding the catalog so that a missing
+ * V-Log LUT also restores the film it replaced. */
+static void luts_rescan_card(void)
+{
+    int active = feat_lut_is_card(cfg.lut - 1);
+    int stashed = auto_look && feat_lut_is_card(lut_before - 1);
+    u32 current_key = active ? feat_lut_key(cfg.lut) : 0;
+    u32 previous_key = stashed ? feat_lut_key(lut_before) : 0;
+    int was = lut_vbase();
+
+    if (lut_loaded >= first_gx3) lut_loaded = -1;
+    luts_scan_card();
+    library_refresh();
+    if (stashed) lut_before = library_resolve_lut(previous_key);
+    if (active) {
+        int id = library_resolve_lut(current_key);
+        apply_lut(prepare_lut(id) ? id : 0, was);
+    }
+}
+
+/* The film shelf and Live LUT browser share one reversible DISP session. The menu runs in one task,
  * and autosave never writes with a menu open. Save both current tables so
  * cancellation also works after a short read or loss of the media. */
 static struct {
@@ -955,7 +1017,7 @@ static struct {
     u8 *film, *live;
 } previous_film;
 
-int feat_preview_active(void) { return film_preview; }
+int feat_preview_active(void) { return film_preview != 0; }
 
 static void restore_preview(void)
 {
@@ -969,29 +1031,49 @@ static void restore_preview(void)
     if (lut_loaded >= 0) p_memcpy(lut_tab, previous_film.live, sizeof lut_tab);
 }
 
+enum { TRY_FILM = 1, TRY_LUT = 2 };
+
+static void save_preview(u8 *backup, u8 *live_backup)
+{
+    previous_film.film = backup; previous_film.live = live_backup;
+    previous_film.look = cfg.look; previous_film.var = cfg.film_var;
+    previous_film.lut = cfg.lut; previous_film.stash = stash_on;
+    previous_film.saved = look_stash; previous_film.automatic = auto_look;
+    previous_film.companion = auto_lut; previous_film.before = lut_before;
+    previous_film.key = film_key; previous_film.valid = film_ok;
+    previous_film.loaded = lut_loaded; previous_film.base = lut_loaded_base;
+    if (film_ok) p_memcpy(previous_film.film, film_tab, sizeof film_tab);
+    if (lut_loaded >= 0) p_memcpy(previous_film.live, lut_tab, sizeof lut_tab);
+}
+
+int feat_preview_lut(int lut, u8 backup[2187], u8 live_backup[2187])
+{
+    if (film_preview == TRY_FILM || lut < 0 || lut > n_luts) return 0;
+    int first = !film_preview;
+    if (first) save_preview(backup, live_backup);
+    film_preview = TRY_LUT;
+    if (lut == previous_film.lut) {
+        if (!first) { restore_preview(); feat_apply_look(); }
+        return 1;
+    }
+    if (feat_try_lut(lut)) return 1;
+    if (first) film_preview = 0;
+    return 0;
+}
+
 int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
 {
-    if (id < 0 || id > look_count()) return 0;
+    if (film_preview == TRY_LUT || id < 0 || id > look_count()) return 0;
     int first = !film_preview;
-    if (first) {
-        previous_film.film = backup; previous_film.live = live_backup;
-        previous_film.look = cfg.look; previous_film.var = cfg.film_var;
-        previous_film.lut = cfg.lut; previous_film.stash = stash_on;
-        previous_film.saved = look_stash; previous_film.automatic = auto_look;
-        previous_film.companion = auto_lut; previous_film.before = lut_before;
-        previous_film.key = film_key; previous_film.valid = film_ok;
-        previous_film.loaded = lut_loaded; previous_film.base = lut_loaded_base;
-        if (film_ok) p_memcpy(previous_film.film, film_tab, sizeof film_tab);
-        if (lut_loaded >= 0) p_memcpy(previous_film.live, lut_tab, sizeof lut_tab);
-    }
+    if (first) save_preview(backup, live_backup);
     if (id == previous_film.look && (!feat_film_is_lut(id) ||
          (previous_film.valid && previous_film.key == id * 8 + previous_film.var))) {
-        film_preview = 1;
+        film_preview = TRY_FILM;
         if (!first) { restore_preview(); feat_apply_look(); }
         return 1;
     }
     if (!feat_prepare_film(id)) return 0;
-    film_preview = 1;
+    film_preview = TRY_FILM;
     if (lut_vbase()) { cfg.lut = 0; stash_on = 0; }
     cfg.look = id; cfg.film_var = 0;
     feat_apply_look();
@@ -1001,8 +1083,14 @@ int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
 void feat_end_preview(int keep)
 {
     if (!film_preview) return;
+    int session = film_preview;
     film_preview = 0;
     if (!keep) { restore_preview(); feat_apply_look(); return; }
+    if (session == TRY_LUT) {
+        library_remember(LUT_HISTORY, cfg.lut);
+        grain_apply();
+        return;
+    }
     roll_manual(cfg.look);
     feat_grain_changed();
 }
@@ -1273,7 +1361,8 @@ void feat_defaults(void)
 }
 char nova_scratch[NOVA_SCRATCH] __attribute__((aligned(4)));
 static const char CFG_PATH[] = "a:\\NOVA.CFG", NEW_PATH[] = "a:\\NOVA.NEW";
-static const char CFG_HEAD[] = "# NOVA settings v2 / Recipes 2\n";
+static const char RECIPE_HEAD[] = "# NOVA settings v2 / Recipes 2\n";
+static const char CFG_HEAD[] = "# NOVA settings v2 / Recipes 2 / Library 1\n";
 static u32 fnv(const char *b, int n) { u32 h = 0x811c9dc5u; for (int i = 0; i < n; i++) h = (h ^ (u8)b[i]) * 0x01000193u; return h; }
 static char *put_kv(char *p, const char *k, int v) { p = s_cat(p, k); *p++ = '='; p += fmt_int(p, v); *p++ = '\n'; *p = 0; return p; }
 #ifdef CUBE_HOST
@@ -1294,7 +1383,8 @@ static int cfg_serialize(char *buf)
 #ifdef CUBE_HOST
     if(lab_recipe_limit>0 && lab_recipe_limit<limit-p) limit=p+lab_recipe_limit;
 #endif
-    p=roll_save(p,limit);
+    p = roll_save(p, limit);
+    if (p) p = library_save(p, limit, cfg.lut);
     if(!p) return 0;
     if (cfg.lut > 0 && cfg.lut <= n_luts) { p = s_cat(p, "lutname="); p = s_cat(p, lut_name[cfg.lut - 1]); *p++ = '\n'; *p = 0; }   /* the LUT list depends on the card: found again by name */
     for (int i = 0; i < n_base; i++) { if(p>=buf+NOVA_SCRATCH-600) return 0; p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
@@ -1442,12 +1532,18 @@ static void cfg_parse(char *buf)
         while (*l && *l != '\n') l++; if (*l) l++;
     }
     if (cfg.look > look_count()) cfg.look = 0;
-    if (cfg.lut > 0 && lutname[0]) {                                     /* same LUT as before, wherever it is in today's list */
+    if (library_loaded()) cfg.lut = library_active_lut();
+    else if (cfg.lut > 0 && lutname[0]) {                                     /* same LUT as before, wherever it is in today's list */
         if (cfg.lut > n_luts || !name19(lut_name[cfg.lut - 1], lutname)) { int f = 0; for (int i = 0; i < n_luts && !f; i++) if (name19(lut_name[i], lutname)) f = i + 1; cfg.lut = f; }
     }
     if (cfg.lut > n_luts) cfg.lut = 0;
 }
 int cfg_load_result;                                                     /* 1 NOVA.CFG, 2 NOVA.NEW, 0 no file, -1 damaged (defaults) */
+static int cfg_header(const char *text, const char *header)
+{
+    while (*header) if (*text++ != *header++) return 0;
+    return 1;
+}
 void feat_load(void)
 {
     char *buf = nova_scratch; cfg_load_result = preserve_new = damaged_card = 0;
@@ -1456,11 +1552,14 @@ void feat_load(void)
         if (n < 0) continue;
         if (n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) { cfg_load_result = -1; cfg_stats[5]++; continue; }
         buf[n]=0;
-        int j=0, recipes=1;
-        while(j<n && buf[j]) j++;
-        for(unsigned h=0;h<sizeof CFG_HEAD-1;h++)
-            if((int)h>=n || buf[h]!=CFG_HEAD[h]) { recipes=0; break; }
-        if(j!=n || !roll_verify(buf,recipes)) { cfg_load_result=-1; cfg_stats[5]++; continue; }
+        int j = 0, library = cfg_header(buf, CFG_HEAD);
+        while (j < n && buf[j]) ++j;
+        if (j != n || !roll_verify(buf, library || cfg_header(buf, RECIPE_HEAD)) ||
+            !library_read(buf, library)) {
+            cfg_load_result = -1;
+            cfg_stats[5]++;
+            continue;
+        }
         cfg_parse(buf); roll_finish(); cfg_load_result=k+1; preserve_new=k; cfg_stats[4]++; return;
     }
     damaged_card=cfg_load_result<0;

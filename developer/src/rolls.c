@@ -1,6 +1,7 @@
 /* Film associations and the eight last choices. No camera setters or I/O here.
  * All persistence goes through NOVA's existing verified / deferred config writer. */
 #include "rolls.h"
+#include "library.h"
 #include "feat.h"
 #include "filmdb.h"
 #if !defined(CUBE_HOST) && defined(NOVA_FW) && NOVA_FW == 12
@@ -10,7 +11,7 @@
 
 typedef struct { lens_info lens; roll_recipe recipe; int legacy; } pair;
 static pair bindings[LENS_N];
-static int history[ROLL_N], used, restored[ROLL_N], binding_keys[LENS_N];
+static int restored[LIBRARY_RECENT], binding_keys[LENS_N];
 int roll_auto;
 static lens_info candidate, stable, visited;
 static unsigned samples;
@@ -78,36 +79,9 @@ static int ready(void) {
 #endif
 }
 
-/* Name-derived keys survive catalogue reordering. Separate built-ins and
- * user looks. A missing or ambiguous key never selects another entry. */
-static int key_for(int id) {
-    if (id < 1 || id > look_count()) return 0;
-    const look *l = look_get(id);
-    u32 h = id > n_looks ? 101u : 37u;
-    for (const char *s = l->name; *s; ++s) h = h * 33u + (u8)*s;
-    if (id > n_looks) for (int i=0;i<42;i++) h = h * 33u + l->rec[i];
-    return 1 + (int)(h & 0x0fffffffu);
-}
-static int resolve(int key) {
-    if (!key) return 0;
-    int id = 0;
-    for (int i=1;i<=look_count();i++) if (key_for(i)==key) {
-        if (id) return 0;
-        id = i;
-    }
-    return id;
-}
-int roll_count(void) { return used; }
-int roll_at(int i) { return i >= 0 && i < used ? history[i] : 0; }
-static void remember(int id) {
-    if (id < 1 || id > look_count()) return;
-    int i = 0;
-    while (i < used && history[i] != id) i++;
-    if (i == used && used < ROLL_N) used++;
-    if (i == ROLL_N) i--;
-    for (;i>0;i--) history[i]=history[i-1];
-    history[0]=id;
-}
+int roll_count(void) { return library_count(FILM_HISTORY); }
+int roll_at(int i) { return library_at(FILM_HISTORY, i); }
+static void remember(int id) { library_remember(FILM_HISTORY, id); }
 void roll_manual(int id) {
     overlay=0; remember(id);
     locked=1; copy_lens(&visited,&stable);
@@ -144,7 +118,7 @@ void roll_reset(void) {
     p_memset(binding_keys,0,sizeof binding_keys);
     p_memset(&stable,0,sizeof stable);
     p_memset(&visited,0,sizeof visited);
-    used=0; roll_auto=0; overlay=0; samples=0; locked=0; status="Off"; reading_status=0;
+    library_reset(); roll_auto=0; overlay=0; samples=0; locked=0; status="Off"; reading_status=0;
 }
 static char *number(char *p, int v) {
     char d[12]; int i=0;
@@ -183,10 +157,6 @@ char *roll_save(char *p,char *end) {
      * separators, tag and newline fit in a row. Never emit a partial list. */
     char row[160], *q;
     if(end-p<1) return 0;
-    for (int i=0;i<used;i++) {
-        q=field(row,"recent",i); q=number(q,key_for(history[i])); *q++='\n';
-        if(!(p=line(p,end,row,q))) return 0;
-    }
     char *start=p;
     q=field(row,"lens_auto",-1); *q++=roll_auto?'1':'0'; *q++='\n';
     if(!(p=line(p,end,row,q))) return 0;
@@ -294,7 +264,7 @@ int roll_verify(const char *text, int required) {
 }
 void roll_load(const char *k,int n,const char *v) {
     if(n==9 && prefix(k,"lens_auto")) { roll_auto=(*v=='1' && eol(v[1])); return; }
-    if(n==7 && prefix(k,"recent") && k[6]>='0' && k[6]<'0'+ROLL_N) {
+    if(n==7 && prefix(k,"recent") && k[6]>='0' && k[6]<'0'+LIBRARY_RECENT) {
         int key=readnum(&v);
         if(key>0 && eol(*v)) restored[k[6]-'0']=key;
         return;
@@ -304,10 +274,13 @@ void roll_load(const char *k,int n,const char *v) {
     binding_keys[slot]=decode(v,&bindings[slot]);
 }
 void roll_finish(void) {
-    for(int i=ROLL_N-1;i>=0;i--) remember(resolve(restored[i]));
-    if (!used) remember(cfg.look);
+    if (!library_loaded()) {
+        for (int i = LIBRARY_RECENT - 1; i >= 0; --i) remember(library_resolve_film(restored[i]));
+        if (!roll_count()) remember(cfg.look);
+        library_remember(LUT_HISTORY, cfg.lut);
+    }
     for(int i=0;i<LENS_N;i++) {
-        int id=resolve(binding_keys[i]);
+        int id=library_resolve_film(binding_keys[i]);
         bindings[i].recipe.film=id>0 && id<=n_looks && looks[id-1].lut>=0 ? id : 0;
     }
     for(int i=0;i<LENS_N;i++) {
@@ -364,13 +337,13 @@ const char *roll_bind(int remove) {
     roll_recipe r;
     roll_snapshot(&r);
     r.variant_key=feat_recipe_key(r.film,r.variant);
-    if(cfg.lut || !valid_settings(&r) || resolve(key_for(r.film))!=r.film)
+    if(cfg.lut || !valid_settings(&r) || library_resolve_film(library_film_key(r.film))!=r.film)
         return "Load a supported film first";
     if(i<0) for(i=0;i<LENS_N && binding_keys[i];i++) {}
     if(i==LENS_N) return "Lens list full";
     copy_lens(&bindings[i].lens,&stable);
     p_memcpy(&bindings[i].recipe,&r,sizeof r);
-    bindings[i].legacy=0; binding_keys[i]=key_for(r.film);
+    bindings[i].legacy=0; binding_keys[i]=library_film_key(r.film);
     copy_lens(&visited,&stable); locked=1; status="Linked";
     return "Lens linked";
 }
@@ -425,7 +398,7 @@ void roll_demo(void) {
         copy_lens(&bindings[i].lens,&demo[i]);
         roll_recipe r={j+1,80,0,1,0,0,0,1,0,feat_recipe_key(j+1,0)};
         p_memcpy(&bindings[i].recipe,&r,sizeof r);
-        bindings[i].legacy=0; binding_keys[i]=key_for(j+1);
+        bindings[i].legacy=0; binding_keys[i]=library_film_key(j+1);
     }
     roll_auto=1; roll_enable();
 }
