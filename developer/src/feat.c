@@ -619,7 +619,7 @@ static void luts_scan(void)                       /* names and groups of every L
     luts_scan_card();
 }
 /* b21 (D.24): only the card part (.GX3 files and \LUTS\*.cube) again: cheap (16 opens + one directory listing); run at
- * start, when the card comes back and when NOVA's menu opens. Keeps the selected card LUT only if its name is unchanged. */
+ * start and when the card comes back. A rescan restores card LUTs by filename. */
 static void luts_scan_card(void)
 {
     n_luts = n_pack_luts + N_VLOG_LUTS; if (n_luts > MAXLUT) n_luts = MAXLUT;
@@ -637,14 +637,6 @@ static void luts_scan_card(void)
     u32 wl; void *cube_work = p_scratch(&wl);                           /* the renderer's band buffer: free between frames */
     first_cube = n_luts; n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
     for (int i = 0; i < n_cubes && n_luts < MAXLUT; i++) { cube_display_name(lut_name[n_luts], cube_names[i]); lut_group[n_luts] = LUT_GROUP_CARD; n_luts++; }
-}
-static void luts_rescan_card(void)                /* keeps a selected card LUT only if the same name is still there */
-{
-    char keep[20]; int sel = cfg.lut > first_gx3 && cfg.lut <= n_luts; keep[0] = 0;
-    if (sel) for (int k = 0; k < 20; k++) keep[k] = lut_name[cfg.lut - 1][k];
-    luts_scan_card();
-    if (sel) { int f = 0; for (int i = first_gx3; i < n_luts && !f; i++) { int k = 0; while (k < 20 && lut_name[i][k] == keep[k] && keep[k]) k++; if (k < 20 && !keep[k] && !lut_name[i][k]) { f = i + 1; } }
-        if (f != cfg.lut) feat_lut_select(f); }
 }
 /* b24: card .cube tables converted ONCE (per card scan) to 9x9x9 by a background step in NOVA's task (file gate, one file
  * per step, only while the menu is closed or the cursor has rested 300 ms), so scrolling the Custom list never parses a
@@ -853,10 +845,15 @@ int feat_lut_preview(int idx, u8 *dst)
     if (!ok) return -1;
     int vb = feat_lut_base(idx); lut_blend(dst, dst, ui_lut_strength, vb); return vb;   /* element-wise: in place is fine */
 }
-/* select a Live LUT (1-based, 0 = off) with the base rules above; also used for the base switch of a card LUT */
+static void apply_lut(int lut1, int was);
 void feat_lut_select(int lut1)
 {
-    int was = lut_vbase();
+    apply_lut(lut1, lut_vbase());
+}
+
+/* select a Live LUT (1-based, 0 = off) with the base rules above; also used for the base switch of a card LUT */
+static void apply_lut(int lut1, int was)
+{
     cfg.lut = lut1 < 0 || lut1 > n_luts ? 0 : lut1;
     int now = lut_vbase();
     if (now && !was) { look_stash = cfg.look; stash_on = 1; cfg.look = 0; }            /* the V-Log base replaces the film */
@@ -888,6 +885,37 @@ int feat_vlog_companion(int lk)
     return -1;
 }
 static int auto_look, auto_lut, lut_before;
+
+/* Filenames distinguish two .GX3 files with the same label, as well as a
+ * .cube and a .GX3 that happen to have the same menu text. */
+static int card_lut_by_file(const char *file)
+{
+    char name[CUBE_NAME_LEN];
+    for (int i = first_gx3; i < n_luts; ++i) {
+        card_name(i, name);
+        if (name_eq(file, name)) return i + 1;
+    }
+    return 0;
+}
+
+static void luts_rescan_card(void)
+{
+    char active[CUBE_NAME_LEN] = {0}, previous[CUBE_NAME_LEN] = {0};
+    int was = lut_vbase();
+    if (feat_lut_is_card(cfg.lut - 1)) card_name(cfg.lut - 1, active);
+    if (auto_look && feat_lut_is_card(lut_before - 1)) card_name(lut_before - 1, previous);
+
+    /* A numeric slot may now belong to another file, even with LUTs off. */
+    if (lut_loaded >= first_gx3) lut_loaded = -1;
+    luts_scan_card();
+    if (*previous) lut_before = card_lut_by_file(previous);
+    if (*active) {
+        int id = card_lut_by_file(active);
+        if (id && !lut_load(id - 1)) id = 0;
+        apply_lut(id, was);
+    }
+}
+
 static void companion_lut(void)
 {
     int comp = feat_vlog_companion(cfg.look);
