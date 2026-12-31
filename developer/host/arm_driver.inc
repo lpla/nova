@@ -4,11 +4,11 @@
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
-u32 lab_state[46];
+u32 lab_state[52];
 char lab_selector[64];
 static int mounted, zoom=18;
 static const lens_info optics[]={
-    {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42}
+    {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42},{"SIM FIFTH",45,45}
 };
 static const char *arm_film(int id) {
     return id<1 || id>look_count()?"-":id<=n_filmdb?filmdb[id-1].stock:look_get(id)->name;
@@ -31,7 +31,7 @@ int lab_input(int action,int a,int b) {
             feat_tick(p_ticks(),menu_is_open());
         }
         break;
-    case 1: if(a<0 || a>4) return -1; mounted=a; p_memcpy(&sim_lens,&optics[a],sizeof sim_lens); break;
+    case 1: if(a<0 || a>5) return -1; mounted=a; p_memcpy(&sim_lens,&optics[a],sizeof sim_lens); break;
     case 2: menu_key(a,a); break;
     case 3: menu_touch(a,b,1); menu_touch(a,b,2); break;
     case 4: menu_close(); break;
@@ -52,6 +52,13 @@ int lab_input(int action,int a,int b) {
         if(action==16) { menu_tick(now_ms); feat_tick(p_ticks(),menu_is_open()); }
         break;
     case 17: menu_touch(a,b,2); break;
+    case 18: sim_mode=sim_dial=a; break;
+    case 19: lab_recipe_limit=a; break;
+    case 20: tear_write=a; break;
+    case 21: /* Test fixture with an exact name and range, supplied by the offline runner. */
+        if(a<1 || b<a || b>2000 || lab_selector[MODEL_MAX-1]) return -1;
+        p_memcpy(sim_lens.name,lab_selector,MODEL_MAX);
+        sim_lens.wide=a; sim_lens.tele=b; break;
     default: return -1;
     }
     return 0;
@@ -87,5 +94,11 @@ void lab_report(void) {
     unsigned sum=0;
     if(fields[19]) for(unsigned j=0;j<sizeof t;j++) sum=sum*31u+t[j];
     lab_state[45]=sum&0x7fffffffu;
+    lab_state[46]=cfg.t_contrast;
+    lab_state[47]=cfg.grain_type;
+    lab_state[48]=roll_bound_strength();
+    lab_state[49]=roll_differs();
+    lab_state[50]=roll_slots();
+    lab_state[51]=lab_save_issue;
     for(int i=0;i<roll_count();i++) lab_state[29+i]=(u32)arm_film(roll_at(i));
 }

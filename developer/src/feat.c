@@ -899,26 +899,37 @@ void feat_lut_set_base(int idx, int vlog)
 }
 /* a film is about to be loaded from the shelf: a V-Log-base LUT goes off (the film replaces the base) */
 const u8 *feat_vlog_preview(void) { return vlog_preview; }
-/* Stage one complete canonical table before any state change. Reuse NOVA's
- * scratch only within the normal task, outside autosave, scanning and menus.
- * A failed or truncated read leaves both the active film and its table intact. */
-int feat_try_film(int id) {
-    if (cfg.lut || !feat_film_is_lut(id) || feat_vlog_companion(id)>=0) return 0;
-    int index=feat_film_lut_index(id,0);
-    if (index<0 || index>=n_pack_luts) return 0;
-    for(int i=0;i<n_pack_luts;i++)
-        if(i!=index && name19(lut_name[i],looks[id-1].lutname)) return 0;
-    if (!feat_film_table(id,0,(u8 *)nova_scratch)) return 0;
-    for (unsigned j=0; j<sizeof film_tab; ++j) if ((u8)nova_scratch[j]>63) return 0;
-    if (p_recording() || (nova_raw_keys()&3) || !p_plain_shooting()) return 0;
-    int old=cfg.look, var=cfg.film_var, grain=grain_session;
+/* A variant number alone is unsafe when the pack has moved. Match the
+ * canonical name exactly once and check the variant's stored name key too. */
+int feat_recipe_key(int id,int var) {
+    if(!feat_film_is_lut(id) || feat_vlog_companion(id)>=0 ||
+       var<0 || var>feat_film_nvar(id)) return 0;
+    int base=feat_film_lut_index(id,0), index=feat_film_lut_index(id,var);
+    if(base<0 || index<0 || index>=n_pack_luts || !lut_name[index][0]) return 0;
+    if(var && (index==base || index!=looks[id-1].var[var-1])) return 0;
+    for(int i=0;i<n_pack_luts;i++) {
+        if(i!=base && name19(lut_name[i],lut_name[base])) return 0;
+        if(i!=index && name19(lut_name[i],lut_name[index])) return 0;
+    }
+    u32 h=37;
+    for(int j=0;j<19 && lut_name[index][j];j++) h=h*33u+(u8)lut_name[index][j];
+    return 1+(int)(h&0x0fffffffu);
+}
+/* Stage a complete table first. Leave the old colour and all settings alone
+ * if the table is truncated, out of range or shooting resumes during I/O. */
+int feat_try_recipe(const roll_recipe *r) {
+    int id=r->film, var=r->variant;
+    if(cfg.lut || !r->variant_key || feat_recipe_key(id,var)!=r->variant_key) return 0;
+    if(!feat_film_table(id,var,(u8 *)nova_scratch)) return 0;
+    for(unsigned j=0;j<sizeof film_tab;j++) if((u8)nova_scratch[j]>63) return 0;
+    if(p_recording() || (nova_raw_keys()&3) || !p_plain_shooting()) return 0;
+    /* Everything beyond this point uses the in-memory table. Never opt into
+     * per-session grain automatically. */
     p_memcpy(film_tab,nova_scratch,sizeof film_tab);
-    film_key=id*8; film_ok=1;
-    /* Automatic startup must not opt in to NOVA's per-session grain path. */
-    cfg.film_var=0; cfg.look=id; feat_apply_look();
-    if (cfg.look==id && !cfg.lut && lutfilm_active()) return 1;
-    cfg.look=old; cfg.film_var=var; grain_session=grain; film_key=-1;
-    feat_apply_look(); return 0;
+    film_key=id*8+var; film_ok=1;
+    roll_restore(r);
+    feat_apply_look();
+    return 1;
 }
 void feat_film_loading(void) { if (lut_vbase()) { cfg.lut = 0; stash_on = 0; } grain_session = 1; cfg.film_var = 0; }
 /* V-Log L films load their companion LUT automatically (built-in tables, vlogluts.h): "V-Log L" -> V-Gamut,
@@ -1262,9 +1273,12 @@ void feat_defaults(void)
 }
 char nova_scratch[NOVA_SCRATCH] __attribute__((aligned(4)));
 static const char CFG_PATH[] = "a:\\NOVA.CFG", NEW_PATH[] = "a:\\NOVA.NEW";
-static const char CFG_HEAD[] = "# NOVA settings v2: written by NOVA automatically. One key per line; unknown keys are ignored; delete the file for defaults.\n";
+static const char CFG_HEAD[] = "# NOVA settings v2 / Recipes 2\n";
 static u32 fnv(const char *b, int n) { u32 h = 0x811c9dc5u; for (int i = 0; i < n; i++) h = (h ^ (u8)b[i]) * 0x01000193u; return h; }
 static char *put_kv(char *p, const char *k, int v) { p = s_cat(p, k); *p++ = '='; p += fmt_int(p, v); *p++ = '\n'; *p = 0; return p; }
+#ifdef CUBE_HOST
+int lab_recipe_limit, lab_save_issue;
+#endif
 static int cfg_serialize(char *buf)
 {
     char *p = buf; *p = 0; p = s_cat(p, CFG_HEAD);
@@ -1272,12 +1286,18 @@ static int cfg_serialize(char *buf)
     CFG_ITEMS(X)
     G9P_CFG_ITEMS(X)   /* G9P */
 #undef X
-#define X(k, var, lo, hi, def) p = put_kv(p, #k, var);
+#define X(k, var, lo, hi, def) p = put_kv(p, #k, roll_saved(&var));
     EXTRA_ITEMS(X)
 #undef X
-    p = roll_save(p,buf+NOVA_SCRATCH-600);
+    if(p>=buf+NOVA_SCRATCH-600) return 0;
+    char *limit=buf+NOVA_SCRATCH-600;
+#ifdef CUBE_HOST
+    if(lab_recipe_limit>0 && lab_recipe_limit<limit-p) limit=p+lab_recipe_limit;
+#endif
+    p=roll_save(p,limit);
+    if(!p) return 0;
     if (cfg.lut > 0 && cfg.lut <= n_luts) { p = s_cat(p, "lutname="); p = s_cat(p, lut_name[cfg.lut - 1]); *p++ = '\n'; *p = 0; }   /* the LUT list depends on the card: found again by name */
-    for (int i = 0; i < n_base && p < buf + NOVA_SCRATCH - 600; i++) { p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
+    for (int i = 0; i < n_base; i++) { if(p>=buf+NOVA_SCRATCH-600) return 0; p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
     p = s9_cfg_save(p);                                                  /* S9: options + My Menu (< 256 bytes) */
     p = s_cat(p, "end\n");
     return (int)(p - buf);
@@ -1294,21 +1314,29 @@ static int write_verified(const char *path, const char *buf, int n)
     u32 h; int len; return file_hash(path, &h, &len) == 0 && len == n && h == fnv(buf, n) ? 0 : -2;
 }
 volatile u32 cfg_stats[6];                                              /* writes, write failures, skipped (equal), deferred (unsafe), loads ok, loads rejected */
+static int preserve_new, damaged_card;
 static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force;
 #ifdef CUBE_HOST
 /* Report state between completed simulator events even before the next autosave tick. */
 int lab_pending(void)
 {
     int n = cfg_serialize(nova_scratch);
-    return as_init && fnv(nova_scratch, n) != as_written;
+    lab_save_issue=damaged_card?2:!n?1:0;
+    return !n || (as_init && fnv(nova_scratch,n)!=as_written);
 }
 #endif
 static int cfg_write_now(void)
 {
-    char *buf = nova_scratch; int n = cfg_serialize(buf); u32 h = fnv(buf, n);
-    int r = write_verified(NEW_PATH, buf, n);                            /* 1. the new text next to the old file */
-    if (r == 0) r = write_verified(CFG_PATH, buf, n);                    /* 2. the file itself */
-    if (r == 0) { p_file_remove(NEW_PATH); as_written = h; cfg_stats[0]++; return 0; }   /* 3. */
+    char *buf = nova_scratch; int n = cfg_serialize(buf);
+    if(!n || damaged_card) return -1;
+    u32 h = fnv(buf, n);
+    /* If NEW is the only good copy, leave it alone until CFG verifies. */
+    int r = preserve_new ? 0 : write_verified(NEW_PATH, buf, n);
+    if (r == 0) {
+        preserve_new=1; /* also applies to further retries in this process */
+        r = write_verified(CFG_PATH, buf, n);
+    }
+    if (r == 0) { p_file_remove(NEW_PATH); preserve_new=0; as_written=h; cfg_stats[0]++; return 0; }
     cfg_stats[1]++; return r;
 }
 static u32 as_any_t;
@@ -1329,7 +1357,10 @@ void feat_autosave_tick(u32 now, int open)
       if (was_open && !open) { as_force = 1; as_change_t = 0; } was_open = open; }   /* b23: menu closed -> save now if anything changed */
     if (!nova_running() || now - as_check_t < 500) return;
     as_check_t = now;
-    int n = cfg_serialize(nova_scratch); u32 h = fnv(nova_scratch, n);
+    int n = cfg_serialize(nova_scratch);
+    if(!n) { set_status("Config too large or invalid, previous file kept"); return; }
+    if(damaged_card) { set_status("Config damaged, saving paused"); return; }
+    u32 h = fnv(nova_scratch, n);
     if (!as_init) { as_init = 1; as_seen = as_written = h; return; }      /* the state right after start-up counts as saved */
     if (h != as_seen) { as_seen = h; as_change_t = now; }
     if (h == as_written) { as_force = 0; return; }
@@ -1381,7 +1412,11 @@ static int keyeq(const char *a, const char *b, int n) { for (int i = 0; i < n; i
 static int cfg_valid(const char *buf, int n)                            /* v2: header and the closing "end" line; older files: accepted as they are */
 {
     int v2 = n > 18 && buf[0] == '#' && buf[2] == 'N' && buf[3] == 'O' && buf[4] == 'V' && buf[5] == 'A' && buf[16] == 'v' && buf[17] == '2';
-    if (!v2) return n > 0 && buf[0] != '#';
+    if (!v2) {
+        if(n<=0 || buf[0]=='#') return 0;
+        for(int i=1;i<n;i++) if(buf[i]=='=' && buf[i-1]!='\n') return 1;
+        return 0;
+    }
     return n >= 4 && buf[n - 4] == 'e' && buf[n - 3] == 'n' && buf[n - 2] == 'd' && buf[n - 1] == '\n' && (n == 4 || buf[n - 5] == '\n');
 }
 static void cfg_parse(char *buf)
@@ -1415,13 +1450,20 @@ static void cfg_parse(char *buf)
 int cfg_load_result;                                                     /* 1 NOVA.CFG, 2 NOVA.NEW, 0 no file, -1 damaged (defaults) */
 void feat_load(void)
 {
-    char *buf = nova_scratch; cfg_load_result = 0;
+    char *buf = nova_scratch; cfg_load_result = preserve_new = damaged_card = 0;
     for (int k = 0; k < 2; k++) {
         int n = p_file_read(k ? NEW_PATH : CFG_PATH, buf, NOVA_SCRATCH - 1);
-        if (n <= 0) continue;
+        if (n < 0) continue;
         if (n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) { cfg_load_result = -1; cfg_stats[5]++; continue; }
-        buf[n] = 0; cfg_parse(buf); roll_finish(); cfg_load_result = k + 1; cfg_stats[4]++; return;
+        buf[n]=0;
+        int j=0, recipes=1;
+        while(j<n && buf[j]) j++;
+        for(unsigned h=0;h<sizeof CFG_HEAD-1;h++)
+            if((int)h>=n || buf[h]!=CFG_HEAD[h]) { recipes=0; break; }
+        if(j!=n || !roll_verify(buf,recipes)) { cfg_load_result=-1; cfg_stats[5]++; continue; }
+        cfg_parse(buf); roll_finish(); cfg_load_result=k+1; preserve_new=k; cfg_stats[4]++; return;
     }
+    damaged_card=cfg_load_result<0;
 }
 /* "Reset NOVA settings": everything back to the defaults and switched off, the file removed (the next change writes a new one) */
 void feat_reset_all(void)
@@ -1430,6 +1472,7 @@ void feat_reset_all(void)
     feat_defaults(); s9_cfg_defaults();
     feat_apply_look(); feat_apply_rec_limit(); feat_apply_video(); feat_apply_sscan(); feat_apply_ecm(); feat_apply_assist(); feat_apply_native(); feat_apply_camui();
     feat_grain_changed(); og_uv_changed();
+    cfg_load_result=preserve_new=damaged_card=0;
     as_seen = as_written = fnv(nova_scratch, cfg_serialize(nova_scratch)); as_force = 0;
     set_status("NOVA settings reset; NOVA.CFG removed");
 }

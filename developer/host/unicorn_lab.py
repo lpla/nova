@@ -14,13 +14,12 @@ from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_
 import pack
 
 OUT=pack.ROOT/"out"
-if (OUT/"arm-lab.bin").is_file() and (OUT/"arm-lab.sym").is_file() and not os.getenv("NOVA_BUNDLED_ARM"):
-    IMAGE, SYMBOLS = OUT/"arm-lab.bin",OUT/"arm-lab.sym"
-else:
-    IMAGE, SYMBOLS = (pack.ROOT/"host/arm-runtime"/name for name in ("simulator.img","simulator.sym"))
+# The Lab 2.1 bundled image has an older ABI. Only run this build.
+IMAGE, SYMBOLS = OUT/"arm-lab.bin",OUT/"arm-lab.sym"
 ABI="time look film wide tele mm lens name bound status active low open screen sel writes errors loaded rec table lut strength grain awb warm tint variant manual count".split()
 KEYS={"L":64,"R":32,"S":4096,"D":16,"U":8,"K100":256,"B":128,"P":2048}
-SIMPLE={":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
+SIMPLE={":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
+        ":modeP":(18,1),":modeA":(18,2),":modeC":(18,3),":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
         ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,)}
 
 class Simulator:
@@ -37,8 +36,13 @@ class Simulator:
                 self.symbols[fields[2]]=int(fields[0],16)
         self.vm.mem_write(self.symbols["lab_pack"],pack.read(Path(lut)))
         self.copy("lab_lang", (pack.ROOT/"host/data/NOVALANG.BIN").read_bytes(),65536)
-        self.prev=self.card.read_bytes() if self.card.exists() else b""
-        self.copy("lab_cfg",self.prev,6143)
+        self.files={"lab_cfg":self.card,"lab_new":self.card.with_suffix(".NEW")}
+        self.prev={}
+        for name,path in self.files.items():
+            raw=path.read_bytes()[:6143] if path.exists() else b""
+            self.prev[name]=(path.exists(),raw)
+            self.vm.mem_write(self.symbols[name+"_exists"],struct.pack("<I",path.exists()))
+            self.copy(name,raw,6143)
         self.call("lab_start",int(low))
 
     def copy(self,name,payload,cap):
@@ -58,11 +62,21 @@ class Simulator:
         return bytes(self.vm.mem_read(address,96)).split(b"\0",1)[0].decode("utf-8","replace")
     def input(self,*args):
         if self.call("lab_input",*args)==0xffffffff: raise ValueError(str(args))
+    def mount_sample(self,name,lo,hi):
+        raw=name.encode("ascii")
+        if not raw.strip() or len(raw)>31 or any(c<32 or c>126 for c in raw):
+            raise ValueError("Invalid fixture name")
+        if type(lo)!=int or type(hi)!=int or not 1<=lo<=hi<=2000:
+            raise ValueError("Invalid fixture range")
+        self.input(1,1 if lo!=hi else 2)
+        self.vm.mem_write(self.symbols["lab_selector"],raw.ljust(32,b"\0"))
+        self.input(21,lo,hi)
     def advance(self,script):
         for token in script.split():
             if token in SIMPLE: self.input(*SIMPLE[token])
             elif token in KEYS: self.input(2,KEYS[token]); self.input(0,6)
             elif token.startswith(":lens"): self.input(1,int(token[5:]))
+            elif token.startswith(":cap"): self.input(19,int(token[4:]))
             elif token.startswith(":zoom"): self.input(10,int(token[5:]))
             elif token.startswith("b"): self.input(0,int(token[1:]))
             elif token.startswith("d"):
@@ -88,23 +102,26 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        fields=struct.unpack("<46i",self.vm.mem_read(self.symbols["lab_state"],184))
+        fields=struct.unpack("<52i",self.vm.mem_read(self.symbols["lab_state"],208))
         data=dict(zip(ABI,fields))
+        data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
         data["preview"],data["table_sum"]=fields[44:46]
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])
         data["recent"]=[self.text(fields[29+i]) for i in range(data.pop("count"))]
-        n=struct.unpack("<I",self.vm.mem_read(self.symbols["lab_cfg_size"],4))[0]
-        if n>6144: raise RuntimeError("Invalid config length")
-        raw=bytes(self.vm.mem_read(self.symbols["lab_cfg"],n)) if n else b""
-        if raw!=self.prev:
-            if raw:
-                with tempfile.NamedTemporaryFile(dir=self.card.parent,delete=False) as t:
-                    t.write(raw)
-                os.replace(t.name,self.card)
-            elif self.card.exists(): self.card.unlink()
-            self.prev=raw
+        for name,path in self.files.items():
+            n=struct.unpack("<I",self.vm.mem_read(self.symbols[name+"_size"],4))[0]
+            if n>6144: raise RuntimeError("Invalid config length")
+            raw=bytes(self.vm.mem_read(self.symbols[name],n)) if n else b""
+            present=bool(struct.unpack("<I",self.vm.mem_read(self.symbols[name+"_exists"],4))[0])
+            if (present,raw)!=self.prev[name]:
+                if present:
+                    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as t:
+                        t.write(raw)
+                    os.replace(t.name,path)
+                elif path.exists(): path.unlink()
+                self.prev[name]=(present,raw)
         return data
     def picture(self):
         self.call("lab_render")

@@ -10,7 +10,7 @@ void *p_memset(void *d,int c,u32 n) { u8 *b=d; while (n--) *b++=(u8)c; return d;
 u32 p_ticks(void) { return now_ms+754000; }
 int c24_fix_extra;
 volatile u32 nova_card_events;
-static int simulated_half;
+static int simulated_half, tear_write;
 static int fs_ready = 1;
 int nova_fs_ok(void) { return fs_ready; }
 int g9cs_current_crc(int slots,u32 *out) { (void)slots;(void)out;return -1; }
@@ -21,26 +21,28 @@ static int eq(const char *a,const char *b) {
 }
 u8 lab_pack[721120], lab_lang[65536], lab_cfg[6144];
 u32 lab_lang_size, lab_cfg_size;
-static u8 new_file[6144];
-static u32 new_len;
+u8 lab_new[6144];
+u32 lab_new_size, lab_new_exists, lab_cfg_exists;
 static int file(const char *p) {
     return eq(p,"a:\\NOVA.CFG")?1:eq(p,"a:\\NOVA.NEW")?2:0;
 }
 int p_file_read(const char *p,void *d,u32 n) {
-    int k=file(p); u32 len=k==1?lab_cfg_size:new_len;
-    if (!fs_ready || !k || !len) return -1;
+    int k=file(p); u32 len=k==1?lab_cfg_size:lab_new_size;
+    if (!fs_ready || !k || !(k==1?lab_cfg_exists:lab_new_exists)) return -1;
     if (len>n) len=n;
-    p_memcpy(d,k==1?lab_cfg:new_file,len);
+    p_memcpy(d,k==1?lab_cfg:lab_new,len);
     return (int)len;
 }
 int p_file_write(const char *p,const void *s,u32 n) {
     int k=file(p); if (!fs_ready || !k || n>sizeof lab_cfg) return -1;
-    if (k==1) lab_cfg_size=n; else new_len=n;
-    p_memcpy(k==1?lab_cfg:new_file,s,n); return (int)n;
+    if(tear_write==k) n/=2;
+    if(k==1) {lab_cfg_exists=1; lab_cfg_size=n;} else {lab_new_exists=1; lab_new_size=n;}
+    p_memcpy(k==1?lab_cfg:lab_new,s,n); return (int)n;
 }
 int p_file_remove(const char *p) {
     int k=file(p); if (!fs_ready || !k) return -1;
-    if (k==1) lab_cfg_size=0; else new_len=0; return 0;
+    if(k==1) lab_cfg_exists=lab_cfg_size=0; else lab_new_exists=lab_new_size=0;
+    return 0;
 }
 static u8 *source;
 static u32 position, length;
@@ -49,7 +51,7 @@ int p_fopen(const char *p) {
     if(eq(p,"a:\\NOVALUTS.BIN")) {source=lab_pack;length=sizeof lab_pack;}
     else if(eq(p,"a:\\NOVALANG.BIN")) {source=lab_lang;length=lab_lang_size;}
     else if(file(p)==1 && lab_cfg_size) {source=lab_cfg;length=lab_cfg_size;}
-    else if(file(p)==2 && new_len) {source=new_file;length=new_len;}
+    else if(file(p)==2 && lab_new_size) {source=lab_new;length=lab_new_size;}
     else return -1;
     position=0; return 0;
 }

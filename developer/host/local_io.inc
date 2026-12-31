@@ -1,5 +1,5 @@
 /* Simulator only. Two private files, no virtual pass-through to a real card. */
-static int fs_ready = 1, simulated_half;
+static int fs_ready = 1, simulated_half, tear_write;
 static char cfg_file[768], tmp_file[768];
 int c24_fix_extra;
 volatile u32 nova_card_events;
@@ -33,6 +33,8 @@ int p_file_write(const char *p, const void *s, u32 l) {
     if (!path || getenv("LAB_READONLY")) return -1;
     FILE *f = fopen(path,"wb");
     if (!f) return -1;
+    /* Fault injection, only on the private virtual card. */
+    if((tear_write==1 && path==cfg_file) || (tear_write==2 && path==tmp_file)) l/=2;
     int n = (int)fwrite(s,1,l,f);
     return fclose(f) ? -1 : n;
 }

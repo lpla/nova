@@ -4,7 +4,7 @@
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 static const lens_info lenses[] = {
-    {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42}
+    {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42},{"SIM FIFTH",45,45}
 };
 static int lens_id, zoom_mm=18;
 static void change_lens(int n) {
@@ -56,7 +56,10 @@ static void emit_state(void) {
     if(ok) for(unsigned j=0;j<sizeof tab;j++) sum=sum*31u+tab[j];
     printf(",\"preview\":%d,\"table_sum\":%u",feat_preview_active(),sum&0x7fffffffu);
     extern int lab_pending(void);
-    printf(",\"animating\":%d,\"pending\":%d,\"busy\":%d",menu_animating(),lab_pending(),!fs_ready);
+    int pending=lab_pending();
+    printf(",\"contrast\":%d,\"texture\":%d,\"bound_strength\":%d,\"differs\":%d,\"slots\":%d,\"save_issue\":%d",
+           cfg.t_contrast,cfg.grain_type,roll_bound_strength(),roll_differs(),roll_slots(),lab_save_issue);
+    printf(",\"animating\":%d,\"pending\":%d,\"busy\":%d",menu_animating(),pending,!fs_ready);
     printf(",\"wide\":%d,\"tele\":%d,\"mm\":%d",sim_lens.wide,sim_lens.tele,lens_id==1?zoom_mm:sim_lens.wide);
     printf(",\"lens\":%d,\"name\":",lens_id);json_text(roll_name());
     printf(",\"bound\":");title(roll_map());
@@ -87,6 +90,10 @@ static int lab_token(char *t) {
         menu_close(); cfg.lang=1; i18n_tick(); s9_enabled=1; menu_open();
         if (s9_test_find("Night mode")<0) { fprintf(stderr,"Night mode missing\n"); exit(3); }
     }
+    else if(!strcmp(t,":tearCFG")) tear_write=1;
+    else if(!strcmp(t,":tearNEW")) tear_write=2;
+    else if(!strcmp(t,":intact")) tear_write=0;
+    else if(!strncmp(t,":cap",4)) lab_recipe_limit=atoi(t+4);
     else if(!strcmp(t,":busy")) fs_ready=0;
     else if(!strcmp(t,":free")) fs_ready=1;
     else if(!strcmp(t,":modeP")) sim_mode=sim_dial=1;

@@ -8,7 +8,8 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 def exercise(br,url):
     p=br.new_page(viewport={"width":1260,"height":864})
-    p.on("pageerror",lambda e: print("ERROR",e))
+    errors=[]
+    p.on("pageerror",lambda e: errors.append(str(e)))
     p.goto(url)
     p.wait_for_function("document.getElementById('debug').textContent.length>5")
     def check(a=None):
@@ -38,8 +39,8 @@ def exercise(br,url):
     assert p.locator("[data-a=restart]").is_disabled()
     assert not check("#busy")["busy"]
     check("shelf")
-    check("right"); check("set")
-    assert check("link")["pending"]
+    check("right")
+    assert check("set")["pending"]
     p.once("dialog",lambda dialog:dialog.accept())
     post=check("cut")
     assert post["film"]=="Classic Chrome" and post["boots"]==2
@@ -54,11 +55,30 @@ def exercise(br,url):
     assert s["mm"]==25 and s["look"]==34
     check("right")
     assert check("set")['status']=='Manual'
-    assert check("link")['bound']=='Portra 400'
-    check("save")
+    assert check("recipe")['bound']=='Portra 400'
     assert check('restart')['film']=='Portra 400'
-    check("unlink")
-    check('save')
+    assert check('powerdown')['strength']==70
+    assert check('amberup')['warm']==1
+    assert "difiere" in p.locator("#changed").text_content()
+    assert check('lens2')['strength']==80
+    assert check('lens1')['strength']==80
+    check('powerdown')
+    check('amberup')
+    p.locator('#fine summary').click()
+    assert check('greendown')['tint']==-1
+    assert check('curveup')['contrast']==5
+    assert check('scanup')['variant']==1
+    assert check('wb')['awb']==0
+    s=check('recipe')
+    assert s['bound_strength']==70 and not s['pending'] and not s['differs']
+    assert "Receta guardada" in p.locator('#notice').text_content()
+    p.screenshot(path=str(ROOT/"out/recipe.png"),full_page=True)
+    s=check('lens2')
+    assert s["strength"]==80 and s["warm"]==s["variant"]==s["tint"]==s["contrast"]==0 and s["awb"]==1
+    check("lens1")
+    s=check("restart")
+    assert (s['strength'],s['warm'],s['tint'],s['contrast'],s['variant'],s['awb'])==(70,1,-1,5,1,0)
+    check("forget")
     assert check('restart')['bound']=='-'
     check("home")
     check("shelf")
@@ -66,6 +86,7 @@ def exercise(br,url):
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth")<=390
     p.screenshot(path=str(ROOT/'out/mobile.png'),full_page=True)
+    assert not errors,errors
     br.close()
 
 if __name__=="__main__":
@@ -84,5 +105,5 @@ if __name__=="__main__":
             browser=pw.chromium.launch(executable_path=opt.chromium,headless=True)
             exercise(browser,url)
     finally:
-        if server.poll() is None: server.terminate()
+        if server.poll() is None: server.send_signal(2)
         server.wait()

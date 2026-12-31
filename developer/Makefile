@@ -21,6 +21,7 @@ test: all check test-reader
 	$(PYTHON) host/test_lab.py
 	$(PYTHON) host/test_desk.py
 	$(PYTHON) host/test_regressions.py
+	$(PYTHON) host/test_recipes.py
 arm-check:
 	$(PYTHON) host/arm_check.py
 arm-build:
@@ -33,6 +34,7 @@ sanitize: all
 	$(CC) $(COMMON) -O1 -g -fsanitize=address -fno-omit-frame-pointer $(if $(filter Linux,$(shell uname)),-no-pie) $(SOURCES) -o out/sim-asan
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_lab.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_regressions.py
+	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_recipes.py
 clean:
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
 	rm -f out/sim out/sim-asan out/fixture.bin out/arm-lab.elf out/arm-lab.bin out/arm-lab.sym
@@ -49,6 +51,7 @@ unicorn: out/arm-lab.bin
 	$(PYTHON) host/unicorn_lab.py --test
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_regressions.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_recipes.py
 run-arm: out/arm-lab.bin
 	$(PYTHON) host/desk.py --arm
 

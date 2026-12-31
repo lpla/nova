@@ -29,7 +29,14 @@ ACTIONS={"shelf":SHELF,"home":HOME,"tune":TUNE,"close":":close b138",
          "unlink":TUNE+" =Unlink_lens S b12",
          "busy":":busy b3","free":":free b3",
          "save":":close b145 "+SHELF}
-for i in range(5):
+# Follow the exact menu path, including its normal limits and callbacks.
+CONTROLS={"power":"Strength","amber":"WB_warmth","green":"WB_tint",
+          "scan":"Film_variant","curve":"Tone_tuner S b21 =Contrast"}
+for action,selector in CONTROLS.items():
+    for suffix,key in (("down","L"),("up","R")):
+        ACTIONS[action+suffix]=f"{TUNE} ={selector} {key} b18"
+ACTIONS["wb"]=TUNE+" =Film_WB R b18"
+for i in range(6):
     ACTIONS["lens"+str(i)]=f":close :lens{i} b140 "+SHELF
 
 def png(frame):
@@ -100,7 +107,16 @@ class Desktop:
     def event(self,data):
         if not isinstance(data,dict) or not isinstance(data.get("action"),str): raise ValueError()
         a=data["action"]
-        if a in ("restart","cut"):
+        if a in ("recipe","forget"):
+            s=self.state
+            if (s["busy"] or s["preview"] or s["save_issue"] or s["name"]=="-" or
+                not s["active"] or (a=="recipe" and (s["live"] or not s["look"]))):
+                return
+            self.send(ACTIONS["link" if a=="recipe" else "unlink"])
+            if ((a=="recipe" and self.state["status"]=="Linked" and not self.state["differs"])
+                or (a=="forget" and self.state["bound"]=="-")):
+                self.send(ACTIONS["save"])
+        elif a in ("restart","cut"):
             lens,low,mm=(self.state[k] for k in ("lens","low","mm"))
             if a=="restart":
                 if self.state["busy"]: return
@@ -173,7 +189,7 @@ def main():
     parser.add_argument("--temporary",action="store_true",help="tarjeta efímera e independiente")
     args=parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nova-test-") as tmp, HTTPServer(("127.0.0.1",args.port),Handler) as server:
-        app=server.app=Desktop(Path(tmp) if args.temporary else OUT/"card",arm=args.arm)
+        app=server.app=Desktop(Path(tmp) if args.temporary else OUT/("card-arm" if args.arm else "card-mac"),arm=args.arm)
         try:
             url="http://127.0.0.1:%s/"%server.server_port
             print(url,flush=True)
