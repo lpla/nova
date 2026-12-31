@@ -605,9 +605,10 @@ void feat_ip_edit(u8 *image, u32 type)
 #define LUT_REC 2212
 static const char LUT_PATH[] = "a:\\NOVALUTS.BIN";
 static void luts_scan_card(void); static void cube_cache_reset(void);
+static u8 lut_work[LUT_REC] FAR;
 static void luts_scan(void)                       /* names and groups of every LUT in the pack */
 {
-    static u8 rec[LUT_REC] FAR; u8 hd[8]; n_luts = 0;
+    u8 *rec = lut_work; u8 hd[8]; n_luts = 0;
     if (p_fopen(LUT_PATH) == 0) {                                     /* b21: card LUTs are listed also without the pack */
     if (p_fread(hd, 8) == 8 && hd[0] == 'N' && hd[1] == 'L' && hd[2] == 'U' && hd[3] == 'T' && (hd[6] | hd[7] << 8) == LUT_REC) {
         int n = hd[4] | hd[5] << 8; if (n > MAXLUT) n = MAXLUT;
@@ -862,6 +863,27 @@ void feat_lut_select(int lut1)
     if (now && !was) { look_stash = cfg.look; stash_on = 1; cfg.look = 0; }            /* the V-Log base replaces the film */
     if (!now && was && stash_on) { cfg.look = look_stash; stash_on = 0; }             /* LUT off: the previous film comes back */
     feat_apply_look();                                                                /* curve + colour, then the engine plan */
+}
+/* A short read can partially fill the destination. Stage the candidate in
+ * the scan buffer (scan and selection run on the same task).
+ * Rescans and automatic base changes retain their own selection policy. */
+int feat_try_lut(int lut1)
+{
+    if (lut1 < 0 || lut1 > n_luts) return 0;
+    if (lut1) {
+        u8 *candidate = lut_work;
+        int idx = lut1 - 1, base = feat_lut_base(idx);
+        if (idx != lut_loaded || base != lut_loaded_base) {
+            if (!feat_lut_hw_table(idx, candidate)) return 0;
+            for (unsigned i = 0; i < sizeof lut_tab; ++i)
+                if (candidate[i] > 63) return 0;
+            p_memcpy(lut_tab, candidate, sizeof lut_tab);
+            lut_loaded = idx;
+            lut_loaded_base = base;
+        }
+    }
+    feat_lut_select(lut1);
+    return 1;
 }
 void feat_lut_set_base(int idx, int vlog)
 {

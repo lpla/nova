@@ -442,7 +442,15 @@ static void activate(item *it, int from_touch_x)
     default: break;
     }
 }
-static void lut_set(int idx) { feat_lut_select(idx < 0 ? 0 : idx + 1); lp_idx = -2; menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "Live LUT off", 1200); }
+static void lut_set(int idx)
+{
+    if (!feat_try_lut(idx < 0 ? 0 : idx + 1)) {
+        menu_toast("Could not load LUT", 1600);
+        return;
+    }
+    lp_idx = -2;
+    menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "Live LUT off", 1200);
+}
 static void lut_activate(int r, int dx)
 {
     switch (lr_kind[r]) {

@@ -46,6 +46,7 @@ void feat_note(const char *msg, u32 ms);      /* a message while the menu is clo
 int  feat_lut_table(int idx, u8 *dst);        /* 9x9x9 table of LUT idx (pack, built-in, .GX3, .cube); 1 = ok */
 int  feat_vlog_companion(int look);           /* built-in LUT a V-Log film loads with it (-1 = none) */
 /* Real Time LUT model: LUT + base + opacity (feat.c) */
+int  feat_try_lut(int lut1);                /* explicit menu selection, preserve previous LUT on read failure */
 void feat_lut_select(int lut1);               /* 1-based, 0 = off; applies the base rules */
 int  feat_lut_base(int idx); int feat_lut_is_card(int idx); void feat_lut_set_base(int idx, int vlog);
 int  feat_lut_hw_table(int idx, u8 *dst);     /* the table before opacity, base composed in */
