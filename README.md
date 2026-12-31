@@ -1,3 +1,5 @@
+> **Experimental GX80 simulator branch.** See the [lab guide](GX80-LAB.md) for the film and LUT library, lens recipes and tests. Camera validation is pending. Release information below describes the upstream project.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
