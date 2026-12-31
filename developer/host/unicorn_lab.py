@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Run the ARM build of NOVA's PC simulator on Unicorn 2.x without Panasonic firmware.
+The camera platform is mocked, like the native simulator. This is separate from emu.py.
+"""
+from pathlib import Path
+import json
+import os
+import struct
+import sys
+import tempfile
+from unicorn import Uc,UC_ARCH_ARM,UC_MODE_THUMB
+from unicorn.arm_const import (UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_SP,
+                              UC_ARM_REG_LR,UC_ARM_REG_PC,UC_CPU_ARM_CORTEX_A7)
+import pack
+
+OUT=pack.ROOT/"out"
+if (OUT/"arm-lab.bin").is_file() and (OUT/"arm-lab.sym").is_file() and not os.getenv("NOVA_BUNDLED_ARM"):
+    IMAGE, SYMBOLS = OUT/"arm-lab.bin",OUT/"arm-lab.sym"
+else:
+    IMAGE, SYMBOLS = (pack.ROOT/"host/arm-runtime"/name for name in ("simulator.img","simulator.sym"))
+ABI="time look film wide tele mm lens name bound status active low open screen sel writes errors loaded rec table lut strength grain awb warm tint variant manual count".split()
+KEYS={"L":64,"R":32,"S":4096,"D":16,"U":8,"K100":256,"B":128,"P":2048}
+SIMPLE={":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
+        ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,)}
+
+class Simulator:
+    def __init__(self,card,lut,low=False):
+        self.card=Path(card)/"NOVA.CFG"
+        self.vm=Uc(UC_ARCH_ARM,UC_MODE_THUMB)
+        self.vm.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A7)
+        self.vm.mem_map(0x10000,0xff0000)
+        self.vm.mem_write(0x10000,IMAGE.read_bytes())
+        self.symbols={}
+        for line in SYMBOLS.read_text().splitlines():
+            fields=line.split()
+            if len(fields)==3 and fields[2].startswith("lab_"):
+                self.symbols[fields[2]]=int(fields[0],16)
+        self.vm.mem_write(self.symbols["lab_pack"],pack.read(Path(lut)))
+        self.copy("lab_lang", (pack.ROOT/"host/data/NOVALANG.BIN").read_bytes(),65536)
+        self.prev=self.card.read_bytes() if self.card.exists() else b""
+        self.copy("lab_cfg",self.prev,6143)
+        self.call("lab_start",int(low))
+
+    def copy(self,name,payload,cap):
+        if len(payload)>cap: raise ValueError("Buffer too long: "+name)
+        if payload: self.vm.mem_write(self.symbols[name],payload)
+        self.vm.mem_write(self.symbols[name+"_size"],struct.pack("<I",len(payload)))
+
+    def call(self,name,a=0,b=0,c=0):
+        m=self.vm
+        for r,v in ((UC_ARM_REG_R0,a),(UC_ARM_REG_R1,b),(UC_ARM_REG_R2,c),
+                    (UC_ARM_REG_SP,0xfff000),(UC_ARM_REG_LR,0xff0001)):
+            m.reg_write(r,v)
+        m.emu_start(self.symbols[name]|1,0xff0000,timeout=15_000_000)
+        if m.reg_read(UC_ARM_REG_PC)!=0xff0000: raise RuntimeError("ARM timeout: "+name)
+        return m.reg_read(UC_ARM_REG_R0)
+    def text(self,address):
+        return bytes(self.vm.mem_read(address,96)).split(b"\0",1)[0].decode("utf-8","replace")
+    def input(self,*args):
+        if self.call("lab_input",*args)==0xffffffff: raise ValueError(str(args))
+    def advance(self,script):
+        for token in script.split():
+            if token in SIMPLE: self.input(*SIMPLE[token])
+            elif token in KEYS: self.input(2,KEYS[token]); self.input(0,6)
+            elif token.startswith(":lens"): self.input(1,int(token[5:]))
+            elif token.startswith(":zoom"): self.input(10,int(token[5:]))
+            elif token.startswith("b"): self.input(0,int(token[1:]))
+            elif token.startswith("d"):
+                x,y,x1,y1,ms=map(int,token[1:].split(","))
+                if not (0<=x<720 and 0<=x1<720 and 0<=y<480 and 0<=y1<480 and 80<=ms<=900):
+                    raise ValueError(token)
+                self.call("lab_render")
+                self.input(14,x,y)
+                steps=ms//16+1
+                for i in range(1,steps+1):
+                    self.input(15 if i%2 else 16,x+int((x1-x)*i/steps),y+int((y1-y)*i/steps))
+                self.input(17,x1,y1)
+                self.input(0,3)
+            elif token.startswith("t"):
+                x,y=map(int,token[1:].split(","))
+                self.call("lab_render")  # draw the current touch targets before hit testing
+                self.input(3,x,y)
+                self.input(0,6)
+            elif token.startswith("="):
+                name=token[1:].replace("_"," ").encode("ascii")+b"\0"
+                if len(name)>64: raise ValueError(token)
+                self.vm.mem_write(self.symbols["lab_selector"],name)
+                self.input(6)
+            else: raise ValueError(token)
+        self.call("lab_report")
+        fields=struct.unpack("<46i",self.vm.mem_read(self.symbols["lab_state"],184))
+        data=dict(zip(ABI,fields))
+        data["preview"],data["table_sum"]=fields[44:46]
+        data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
+        data["busy"],data["pending"],data["animating"]=fields[37:40]
+        for k in ("film","name","bound","status"): data[k]=self.text(data[k])
+        data["recent"]=[self.text(fields[29+i]) for i in range(data.pop("count"))]
+        n=struct.unpack("<I",self.vm.mem_read(self.symbols["lab_cfg_size"],4))[0]
+        if n>6144: raise RuntimeError("Invalid config length")
+        raw=bytes(self.vm.mem_read(self.symbols["lab_cfg"],n)) if n else b""
+        if raw!=self.prev:
+            if raw:
+                with tempfile.NamedTemporaryFile(dir=self.card.parent,delete=False) as t:
+                    t.write(raw)
+                os.replace(t.name,self.card)
+            elif self.card.exists(): self.card.unlink()
+            self.prev=raw
+        return data
+    def picture(self):
+        self.call("lab_render")
+        return b"P6 720 480 255\n"+bytes(self.vm.mem_read(self.symbols["lab_rgb"],720*480*3))
+
+def tests():
+    with tempfile.TemporaryDirectory() as d:
+        lut=pack.data_file("NOVALUTS.BIN")
+        sim=Simulator(d,lut)
+        a=sim.advance("b3 :close :video :lens2 b45")
+        assert a["look"]==0,a
+        b=sim.advance(":still :lens1 b10")
+        assert b["look"]==0,b
+        c=sim.advance("b40 :zoom25 b34")
+        assert c["mm"]==25 and c["film"]=="Classic Chrome" and c["table"]==1,c
+        x=sim.advance(":lens2 b140")
+        assert x["film"]=="Portra 400" and x["lut"]==48 and x["table"]==1,x
+        print("ARM · vídeo excluido, detección estable, zoom a 25 mm, fijo y selección de LUT correctos")
+        del sim
+        sim=Simulator(d,lut,True)
+        y=sim.advance("b3")
+        assert y["loaded"]==1 and y["recent"]==["Portra 400","Classic Chrome"],y
+        z=sim.advance(":close :lens2 b48 :home b18 M1 S b28 M1 b2")
+        assert z["low"] and z["bound"]=="Portra 400",z
+        px=sim.picture().split(b"\n",1)[1]
+        for col in (360,552):
+            values=[px[(y*720+u)*3] for y in range(149,229) for u in range(col-12,col+12)]
+            assert max(values)-min(values)>32 and len(set(values))>8,col
+        print("ARM · reinicio, lectura de tarjeta y carretes central y lateral correctos")
+        v=sim.advance("R b18 S b40 :close b145")
+        assert v["film"]=="Classic Chrome" and v["status"]=="Manual",v
+        print("ARM · selección manual conservada")
+
+if __name__=="__main__":
+    if sys.argv[1:]==["--test"]:
+        if not __debug__: raise RuntimeError("Las pruebas requieren Python sin optimización.")
+        tests()
+    elif len(sys.argv)==3 and sys.argv[1]=="--pipe":
+        vm=Simulator(os.environ["LAB_CARD"],os.environ["LAB_LUT"],bool(os.getenv("LAB_LOW")))
+        for line in sys.stdin:
+            state=vm.advance(line)
+            (Path(sys.argv[2])/"current.ppm").write_bytes(vm.picture())
+            print("STATE "+json.dumps(state),flush=True)
+    else: raise SystemExit("Use make unicorn or make run-arm.")

@@ -2303,3 +2303,72 @@ Wind Noise Canceller
 # s9names.inc
 i.Dynamic Range
 
+
+# rolls.c
+Film by lens
+
+# rolls.c
+Enable in P or A, close menu and wait one second
+
+# rolls.c
+Link current film
+
+# rolls.c
+Use this film when this lens is mounted
+
+# rolls.c
+Unlink lens
+
+# rolls.c
+Remove this lens binding
+
+# rolls.c
+Close menu and wait for lens
+
+# rolls.c
+Unassigned
+
+# rolls.c
+Lens unlinked
+
+# rolls.c
+Load a film first
+
+# rolls.c
+Lens list full
+
+# rolls.c
+Lens linked
+
+# rolls.c
+No lens
+
+# rolls.c
+Film unavailable
+
+# rolls.c
+Live LUT active
+
+# rolls.c
+Applied
+
+# rolls.c
+Linked
+
+# rolls.c
+RECENT
+
+# rolls.c
+COLOUR
+
+# rolls.c
+SLIDE
+
+# rolls.c
+CREATIVE
+
+# rolls.c
+CARD
+
+# rolls.c
+Choose Canonical first

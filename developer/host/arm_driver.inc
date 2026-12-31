@@ -1,0 +1,91 @@
+/* Exported entry points of the simulator, linked only in the Unicorn lab. */
+#include "../src/rolls.h"
+#include "../src/filmdb.h"
+extern volatile u32 cfg_stats[6];
+extern int cfg_load_result;
+u8 lab_rgb[SCR_W*SCR_H*3];
+u32 lab_state[46];
+char lab_selector[64];
+static int mounted, zoom=18;
+static const lens_info optics[]={
+    {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42}
+};
+static const char *arm_film(int id) {
+    return id<1 || id>look_count()?"-":id<=n_filmdb?filmdb[id-1].stock:look_get(id)->name;
+}
+void lab_start(int low) {
+    p_poke32(0x01d6dbd4,1); fwmem[0x428]=2; fwmem[0x429]=1;
+    g_init(bb); feat_init();
+    if (!cfg_load_result) {
+        roll_demo(); cfg.look_strength=80; cfg.grain=1; cfg.lut=0; cfg.film_var=0;
+        film_wb_on=1; wb_shift_ab=wb_shift_gm=0; cfg.lang=5; i18n_tick();
+    }
+    feat_apply_look(); pages_init(); can_lease(!low); menu_open();
+}
+int lab_input(int action,int a,int b) {
+    switch(action) {
+    case 0:
+        if(a<0 || a>200) return -1;
+        while(a--) {
+            now_ms+=33; menu_tick(now_ms);
+            feat_tick(p_ticks(),menu_is_open());
+        }
+        break;
+    case 1: if(a<0 || a>4) return -1; mounted=a; p_memcpy(&sim_lens,&optics[a],sizeof sim_lens); break;
+    case 2: menu_key(a,a); break;
+    case 3: menu_touch(a,b,1); menu_touch(a,b,2); break;
+    case 4: menu_close(); break;
+    case 5: menu_close(); menu_open_classic(); menu_goto_tab(-99); menu_test_select("Film Simulation"); break;
+    case 6: return menu_test_select(lab_selector);
+    case 7: menu_set_touch_mode(a); break;
+    case 8: can_lease(a); break;
+    case 9: roll_auto=a; roll_enable(); break;
+    case 10: zoom=a; break;
+    case 11: sim_ready=a; break;
+    case 12: fs_ready=a; break;
+    case 13:
+        menu_close(); cfg.lang=1; i18n_tick(); s9_enabled=1; menu_open();
+        return s9_test_find("Night mode");
+    case 14: menu_touch(a,b,1); break;
+    case 15: case 16:
+        now_ms+=16; menu_touch(a,b,3);
+        if(action==16) { menu_tick(now_ms); feat_tick(p_ticks(),menu_is_open()); }
+        break;
+    case 17: menu_touch(a,b,2); break;
+    default: return -1;
+    }
+    return 0;
+}
+void lab_render(void) {
+    static u32 stripe[SCR_W*48];
+    for(int y=0;y<SCR_H;y+=48) {
+        g_band(stripe,y,48); menu_draw();
+        p_memcpy(bb+y*SCR_W,stripe,sizeof stripe);
+    }
+    for(int i=0;i<SCR_W*SCR_H;i++){
+        u32 px=bb[i], a=px>>24;
+        for(int k=0;k<3;k++) lab_rgb[3*i+k]=(u8)((((px>>(16-8*k))&255)*a+21*(255-a))/255);
+    }
+}
+void lab_report(void) {
+    u8 t[2187];
+    u32 fields[]={now_ms,cfg.look,(u32)arm_film(cfg.look),sim_lens.wide,sim_lens.tele,mounted==1?zoom:sim_lens.wide,
+        mounted,(u32)roll_name(),(u32)arm_film(roll_map()),(u32)roll_status(),roll_auto,can_compact(),
+        menu_is_open(),menu_test_screen(),menu_test_sel(),cfg_stats[0],cfg_stats[1],cfg_load_result,p_recording(),
+        feat_hw_table(t),feat_film_lut_index(cfg.look,cfg.film_var),cfg.look_strength,cfg.grain,film_wb_on,
+        wb_shift_ab,wb_shift_gm,cfg.film_var,roll_saved(&cfg.look),roll_count()};
+    p_memcpy(lab_state,fields,sizeof fields);
+    extern int lab_pending(void);
+    lab_state[37]=!fs_ready;
+    lab_state[38]=lab_pending();
+    lab_state[39]=menu_animating();
+    lab_state[40]=ui_lut_strength;
+    lab_state[41]=s9_test_misc(2);
+    lab_state[42]=cfg.g9_night_lcd;
+    lab_state[43]=cfg.lut;
+    lab_state[44]=feat_preview_active();
+    unsigned sum=0;
+    if(fields[19]) for(unsigned j=0;j<sizeof t;j++) sum=sum*31u+t[j];
+    lab_state[45]=sum&0x7fffffffu;
+    for(int i=0;i<roll_count();i++) lab_state[29+i]=(u32)arm_film(roll_at(i));
+}

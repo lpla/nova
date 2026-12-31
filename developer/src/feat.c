@@ -1,3 +1,4 @@
+#include "rolls.h"
 /* NOVA features. Everything here changes RAM only (firmware image in RAM, never flash or EEPROM) and can be undone. */
 #include "s9menu.h"                                 /* S9: */
 #include "feat.h"
@@ -129,6 +130,7 @@ static void fam_mixer(u32 base, void *ctx)
             for (int t = 0; t < 2; t++) { u32 a2 = base + (t ? 0xa0 : 0x80) + 2 * i + k; int v = (signed char)p_peek8(a2) + mh[b]; if (v > 127) v = 127; if (v < -128) v = -128; p_poke8(a2, (u8)v); }
         } }
 }
+static int film_preview;
 static void grain_apply(void); static int film_load(int lk, int var);
 void feat_apply_look(void)
 {
@@ -162,7 +164,7 @@ void feat_apply_look(void)
     if (lutfilm) { if (cfg.film_var < 0 || cfg.film_var > LK->nvar) cfg.film_var = 0; film_missing = !film_load(cfg.look, cfg.film_var); }
     companion_lut();
     feat_apply_engine();
-    grain_apply();
+    if (!film_preview) grain_apply();
     pstyle_refresh();                                                    /* the firmware recomputes the style at the next live frame */
     set_status(film_missing ? "Film LUT not found: copy the build-2 NOVALUTS.BIN to the card" : vb ? "V-Log L base for the Live LUT" : look_on ? "Film loaded" : (tone_active() ? "Tone tuner applied" : "Camera style restored"));
 }
@@ -258,7 +260,11 @@ static int ql_install(void)                                             /* 0 ok,
     }
     u8 *t = &ql_list[8 * n]; for (int b = 0; b < 8; b++) t[b] = 0; t[0] = 0xff; t[1] = 0xff;
     vq_dbg[1] = added;
+#ifdef CUBE_HOST
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#else
     __asm volatile("dmb ish" ::: "memory");
+#endif
     ql_point((u32)ql_list); vq_dbg[2]++; ql_on = 1;
     return 0;
 }
@@ -348,7 +354,11 @@ static int qv_install(void)
     if (p_peek32(QV_CMP) != 0xd03e2802u) { vq_dbg[6] |= 0x100; return -1; }
     if (p_peek32(QV_LIT0) != QV_TAB0 || p_peek32(QV_LIT1) != QV_TAB1) { vq_dbg[6] |= 0x200; return -1; }
     if (qv_copy(QV_TAB0, qv_tab[0]) < 0 || qv_copy(QV_TAB1, qv_tab[1]) < 0) { vq_dbg[6] |= 0x400; return -1; }
+#ifdef CUBE_HOST
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#else
     __asm volatile("dmb ish" ::: "memory");
+#endif
     u32 a = (u32)qv_tab[0], b = (u32)qv_tab[1], w = 0xbf002802u;
     p_code_patch(QV_LIT0, (const u8 *)&a, 4); p_code_patch(QV_LIT1, (const u8 *)&b, 4);
     p_code_patch(QV_CMP, (const u8 *)&w, 4);                           /* cmp r0,#2 ; nop */
@@ -450,6 +460,10 @@ static int br_stock_restore(void)            /* every location the bitrate code 
 }
 static void br_apply(void)
 {
+#ifdef CUBE_HOST
+    /* No camera encoder in the PC simulator, including during "reset all". */
+    return;
+#endif
     if (!br_experimental) cfg.br4k = 0;
     if (cfg.br4k == 0) { if (!p_recording()) br_dbg[0] = -br_stock_restore(); return; }
     u32 (*const mode_entry)(u32) = (u32 (*)(u32))(0x341302u | 1), (*const mode_rc)(u32) = (u32 (*)(u32))(0x33c83au | 1),
@@ -721,6 +735,18 @@ int feat_film_nvar(int lk) { return lk > 0 && lk <= n_looks ? looks[lk - 1].nvar
 const char *feat_film_var_name(int lk, int var) { int i = feat_film_lut_index(lk, var); return i >= 0 ? lut_name[i] : "-"; }
 /* the film's table (variant var) at 100 %: for the detail screen's previews too; 1 = ok */
 int feat_film_table(int lk, int var, u8 *dst) { int i = feat_film_lut_index(lk, var); return i >= 0 && feat_lut_table(i, dst); }
+/* Stage a manual LUT selection before committing the new film, variant or MRU.
+ * Called from the menu task only. A short read must not overwrite film_tab. */
+int feat_prepare_film(int id)
+{
+    if (!feat_film_is_lut(id)) return 1;
+    if (film_ok && film_key == id * 8) return 1;
+    if (!feat_film_table(id, 0, (u8 *)nova_scratch)) return 0;
+    for (unsigned i = 0; i < sizeof film_tab; i++) if ((u8)nova_scratch[i] > 63) return 0;
+    p_memcpy(film_tab, nova_scratch, sizeof film_tab);
+    film_key = id * 8; film_ok = 1;
+    return 1;
+}
 static int film_load(int lk, int var)
 {
     int key = lk * 8 + var; if (key == film_key) return film_ok;
@@ -873,6 +899,27 @@ void feat_lut_set_base(int idx, int vlog)
 }
 /* a film is about to be loaded from the shelf: a V-Log-base LUT goes off (the film replaces the base) */
 const u8 *feat_vlog_preview(void) { return vlog_preview; }
+/* Stage one complete canonical table before any state change. Reuse NOVA's
+ * scratch only within the normal task, outside autosave, scanning and menus.
+ * A failed or truncated read leaves both the active film and its table intact. */
+int feat_try_film(int id) {
+    if (cfg.lut || !feat_film_is_lut(id) || feat_vlog_companion(id)>=0) return 0;
+    int index=feat_film_lut_index(id,0);
+    if (index<0 || index>=n_pack_luts) return 0;
+    for(int i=0;i<n_pack_luts;i++)
+        if(i!=index && name19(lut_name[i],looks[id-1].lutname)) return 0;
+    if (!feat_film_table(id,0,(u8 *)nova_scratch)) return 0;
+    for (unsigned j=0; j<sizeof film_tab; ++j) if ((u8)nova_scratch[j]>63) return 0;
+    if (p_recording() || (nova_raw_keys()&3) || !p_plain_shooting()) return 0;
+    int old=cfg.look, var=cfg.film_var, grain=grain_session;
+    p_memcpy(film_tab,nova_scratch,sizeof film_tab);
+    film_key=id*8; film_ok=1;
+    /* Automatic startup must not opt in to NOVA's per-session grain path. */
+    cfg.film_var=0; cfg.look=id; feat_apply_look();
+    if (cfg.look==id && !cfg.lut && lutfilm_active()) return 1;
+    cfg.look=old; cfg.film_var=var; grain_session=grain; film_key=-1;
+    feat_apply_look(); return 0;
+}
 void feat_film_loading(void) { if (lut_vbase()) { cfg.lut = 0; stash_on = 0; } grain_session = 1; cfg.film_var = 0; }
 /* V-Log L films load their companion LUT automatically (built-in tables, vlogluts.h): "V-Log L" -> V-Gamut,
  * "V-Log L (709 colour)" -> black lift; look files from the card whose name starts with "VLogL" -> lift (V-Gamut if the
@@ -888,6 +935,67 @@ int feat_vlog_companion(int lk)
     return -1;
 }
 static int auto_look, auto_lut, lut_before;
+/* Only the shelf's DISP mode is transactional. The menu runs in one task,
+ * and autosave never writes with a menu open. Save both current tables so
+ * cancellation also works after a short read or loss of the media. */
+static struct {
+    int look, var, lut, stash, saved, automatic, companion, before;
+    int key, valid, loaded, base;
+    u8 *film, *live;
+} previous_film;
+
+int feat_preview_active(void) { return film_preview; }
+
+static void restore_preview(void)
+{
+    cfg.look = previous_film.look; cfg.film_var = previous_film.var;
+    cfg.lut = previous_film.lut; stash_on = previous_film.stash;
+    look_stash = previous_film.saved; auto_look = previous_film.automatic;
+    auto_lut = previous_film.companion; lut_before = previous_film.before;
+    film_key = previous_film.key; film_ok = previous_film.valid;
+    lut_loaded = previous_film.loaded; lut_loaded_base = previous_film.base;
+    if (film_ok) p_memcpy(film_tab, previous_film.film, sizeof film_tab);
+    if (lut_loaded >= 0) p_memcpy(lut_tab, previous_film.live, sizeof lut_tab);
+}
+
+int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
+{
+    if (id < 0 || id > look_count()) return 0;
+    int first = !film_preview;
+    if (first) {
+        previous_film.film = backup; previous_film.live = live_backup;
+        previous_film.look = cfg.look; previous_film.var = cfg.film_var;
+        previous_film.lut = cfg.lut; previous_film.stash = stash_on;
+        previous_film.saved = look_stash; previous_film.automatic = auto_look;
+        previous_film.companion = auto_lut; previous_film.before = lut_before;
+        previous_film.key = film_key; previous_film.valid = film_ok;
+        previous_film.loaded = lut_loaded; previous_film.base = lut_loaded_base;
+        if (film_ok) p_memcpy(previous_film.film, film_tab, sizeof film_tab);
+        if (lut_loaded >= 0) p_memcpy(previous_film.live, lut_tab, sizeof lut_tab);
+    }
+    if (id == previous_film.look && (!feat_film_is_lut(id) ||
+         (previous_film.valid && previous_film.key == id * 8 + previous_film.var))) {
+        film_preview = 1;
+        if (!first) { restore_preview(); feat_apply_look(); }
+        return 1;
+    }
+    if (!feat_prepare_film(id)) return 0;
+    film_preview = 1;
+    if (lut_vbase()) { cfg.lut = 0; stash_on = 0; }
+    cfg.look = id; cfg.film_var = 0;
+    feat_apply_look();
+    return 1;
+}
+
+void feat_end_preview(int keep)
+{
+    if (!film_preview) return;
+    film_preview = 0;
+    if (!keep) { restore_preview(); feat_apply_look(); return; }
+    roll_manual(cfg.look);
+    feat_grain_changed();
+}
+
 static void companion_lut(void)
 {
     int comp = feat_vlog_companion(cfg.look);
@@ -1138,13 +1246,14 @@ void feat_screenshot(void)
 extern int og_uv; void og_uv_changed(void);
 /* settings that are not fields of cfg: {key, variable, min, max, default} */
 #define EXTRA_ITEMS(X) X(touch_ctl, menu_touch_on, 0, 1, 1) X(og_uv, og_uv, 0, 1, 0) X(webcam_hud, ucam_hud_on, 0, 1, 0) \
-    X(film_wb, film_wb_on, 0, 1, 1) X(wb_ab, wb_shift_ab, -12, 12, 0) X(wb_gm, wb_shift_gm, -12, 12, 0)
+    X(lut_strength, ui_lut_strength, 0, 100, 100) X(film_wb, film_wb_on, 0, 1, 1) X(wb_ab, wb_shift_ab, -12, 12, 0) X(wb_gm, wb_shift_gm, -12, 12, 0)
 static config cfg_def;                                    /* the defaults, for out-of-range values */
 void feat_defaults(void)
 {
     p_memset(&cfg, 0, sizeof cfg);
     cfg.look_strength = 100; cfg.look_colour = 1; auto_look = auto_lut = 0; stash_on = 0; cfg.opacity = 100; cfg.guide_color = 0; cfg.guide_dim = 2; cfg.hud = 1; cfg.splash = 3; cfg.sscan_hz = 5000;
     cfg.touch = 1;    /* touch pass (night 4): the touch hook is installed by default (not stored in NOVA.CFG); Interface > Touch control (menu_touch_on) only makes the menus ignore taps, the hook stays so nothing leaks to the camera */
+    roll_reset();
     g9p_defaults();   /* G9P */
     p_memcpy(&cfg_def, &cfg, sizeof cfg);
 #define X(k, var, lo, hi, def) var = def;
@@ -1159,13 +1268,14 @@ static char *put_kv(char *p, const char *k, int v) { p = s_cat(p, k); *p++ = '='
 static int cfg_serialize(char *buf)
 {
     char *p = buf; *p = 0; p = s_cat(p, CFG_HEAD);
-#define X(n, lo, hi) p = put_kv(p, #n, cfg.n);
+#define X(n, lo, hi) p = put_kv(p, #n, roll_saved(&cfg.n));
     CFG_ITEMS(X)
     G9P_CFG_ITEMS(X)   /* G9P */
 #undef X
 #define X(k, var, lo, hi, def) p = put_kv(p, #k, var);
     EXTRA_ITEMS(X)
 #undef X
+    p = roll_save(p,buf+NOVA_SCRATCH-600);
     if (cfg.lut > 0 && cfg.lut <= n_luts) { p = s_cat(p, "lutname="); p = s_cat(p, lut_name[cfg.lut - 1]); *p++ = '\n'; *p = 0; }   /* the LUT list depends on the card: found again by name */
     for (int i = 0; i < n_base && p < buf + NOVA_SCRATCH - 600; i++) { p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
     p = s9_cfg_save(p);                                                  /* S9: options + My Menu (< 256 bytes) */
@@ -1185,6 +1295,14 @@ static int write_verified(const char *path, const char *buf, int n)
 }
 volatile u32 cfg_stats[6];                                              /* writes, write failures, skipped (equal), deferred (unsafe), loads ok, loads rejected */
 static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force;
+#ifdef CUBE_HOST
+/* Report state between completed simulator events even before the next autosave tick. */
+int lab_pending(void)
+{
+    int n = cfg_serialize(nova_scratch);
+    return as_init && fnv(nova_scratch, n) != as_written;
+}
+#endif
 static int cfg_write_now(void)
 {
     char *buf = nova_scratch; int n = cfg_serialize(buf); u32 h = fnv(buf, n);
@@ -1271,8 +1389,9 @@ static void cfg_parse(char *buf)
     char lutname[24]; lutname[0] = 0;
     for (char *l = buf; *l;) {
         char *e = l; while (*e && *e != '=' && *e != '\n') e++;
-        if (*e == '=' && *l != '#') { int v = 0, neg = 0, digits = 0; char *q = e + 1; if (*q == '-') { neg = 1; q++; } while (*q >= '0' && *q <= '9') { v = v * 10 + (*q++ - '0'); digits++; } if (neg) v = -v;
-            int kl = (int)(e - l), bad = !digits || (*q && *q != '\n' && *q != '\r');
+        if (*e == '=' && *l != '#') { int v = 0, neg = 0, digits = 0; char *q = e + 1; if (*q == '-') { neg = 1; q++; } while (*q >= '0' && *q <= '9') { if (digits < 9) v = v * 10 + (*q - '0'); q++; digits++; } if (neg) v = -v;
+            int kl = (int)(e - l), bad = !digits || digits > 9 || (*q && *q != '\n' && *q != '\r');
+            roll_load(l,kl,e+1);
             s9_cfg_line(l, kl, e + 1);                                   /* S9: */
 #define X(nm, lo, hi) if (keyeq(l, #nm, kl)) cfg.nm = (bad || v < (lo) || v > (hi)) ? cfg_def.nm : v;
             CFG_ITEMS(X)
@@ -1301,7 +1420,7 @@ void feat_load(void)
         int n = p_file_read(k ? NEW_PATH : CFG_PATH, buf, NOVA_SCRATCH - 1);
         if (n <= 0) continue;
         if (n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) { cfg_load_result = -1; cfg_stats[5]++; continue; }
-        buf[n] = 0; cfg_parse(buf); cfg_load_result = k + 1; cfg_stats[4]++; return;
+        buf[n] = 0; cfg_parse(buf); roll_finish(); cfg_load_result = k + 1; cfg_stats[4]++; return;
     }
 }
 /* "Reset NOVA settings": everything back to the defaults and switched off, the file removed (the next change writes a new one) */
@@ -1365,6 +1484,11 @@ void feat_tick(u32 now, int open)
       (void)key_t; if (!open) { u32 t0 = p_ticks(); cube_cache_step(); step_max(3, t0); } }   /* b26: never while a menu is open */
     { static u32 lt; if (nova_running() && now - lt >= 500) { lt = now; int l0 = i18n_lang(); i18n_tick(); if (i18n_lang() != l0) { extern void pages_lang_names(void); pages_lang_names(); } } }   /* phase 4: Auto follows the camera */
     static u32 slow; if (now - slow >= 150) { slow = now; c24_poll();
+        if (roll_auto) {
+            extern int nova_fs_ok(void);
+            roll_poll(now, nova_running() && !open && !nova_raw_keys() && nova_fs_ok()
+                     && p_plain_shooting() && cfg_write_safe_now(open));
+        }
         if (!c24_state_get() && cfg.c24) {             /* [video-fix] say why it was undone */
             int why = c24_reason_get(); cfg.c24 = 0;
             set_status(why == 1 ? "4K 24p off: Rec Quality was changed" : why == 2 ? "4K 24p off: the camera did not keep Rec Quality 4K 24p (qid 0x28)"

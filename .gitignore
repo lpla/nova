@@ -53,3 +53,8 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Local simulator data, generated ARM image and temporary virtual cards
+/developer/host/data/*.BIN
+/developer/host/arm-runtime/
+/developer/host/*.ppm

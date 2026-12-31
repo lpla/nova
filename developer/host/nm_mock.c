@@ -5,8 +5,18 @@
 #include "../src/natmenu.h"
 #include "../src/natmenu_table.inc"
 #include "nm_mock_data.inc"
+#ifdef NOVA_LAB_ARM
+#define printf(...) ((void)0)
+static int strlen(const char *s) { int i=0; while(s[i]) ++i; return i; }
+static int txt(char *b,int n,const char *s) {
+    int i=0; if (n<1) return 0;
+    while (i+1<n && s[i]) { b[i]=s[i]; ++i; }
+    b[i]=0; return i;
+}
+#else
 #include <string.h>
 #include <stdio.h>
+#endif
 int nm_mock_lang = 1;                  /* 1 English, 5 Italian */
 int nm_mock_recording = 0;
 static int cur[NM_ITEM_COUNT], inited, app = 1, native_item = -1;
@@ -55,8 +65,15 @@ int nm_get(int i) { init(); if (i < 0 || i >= NM_ITEM_COUNT) return -1; return c
 int nm_value_text(int i, u16 v, char *b, int max)
 {
     const nm_value *x = nm_value_info(i, v);
+#ifdef NOVA_LAB_ARM
+    if (x && x->text) return txt(b,max,x->text);
+    char digits[6]="#0000";
+    for (int j=0;j<4;j++) digits[4-j]="0123456789ABCDEF"[((x?x->glyph:v)>>(4*j))&15];
+    return txt(b,max,digits);
+#else
     if (x && x->text) { snprintf(b, max, "%s", x->text); return (int)strlen(b); }
     return snprintf(b, max, "#%04X", x ? x->glyph : v);
+#endif
 }
 static int ticket = 1;
 int nm_set(int i, u16 v)

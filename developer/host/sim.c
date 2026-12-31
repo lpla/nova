@@ -8,12 +8,13 @@
  * S9 menu (pass eveS9UI): E1/E0 option on/off, V1/V0 guide line, i / e Italian / English camera language, Zt,s,r,f jump
  * (tab, sub-tab, row, focus 0 tabs 1 sub-tabs 2 list), Y<key> add a My Menu key, N end the firmware screen of a hand-over,
  * r1/r0 recording, G<item>,<page>,<state> force a native row state, W write NOVA.CFG (printed).
- * Build: cc -O2 -w -DCUBE_HOST -o host/sim host/sim.c host/nm_mock.c src/s9menu.c src/gfx.c src/menu.c src/pages.c src/feat.c
- *        src/looks.c src/assets.c src/lut3d.c src/cube.c src/opengate.c src/ui.c src/can.c src/filmdb.c */
+ * Local build: make from developer. See LEEME.md for the extra tokens. */
+#ifndef NOVA_LAB_ARM
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#endif
 #include "../src/menu.h"
 #include "../src/feat.h"
 #include "../src/gfx.h"
@@ -28,18 +29,19 @@ extern int nm_mock_lang, nm_mock_recording; int nm_mock_native_item(void); void 
 void pages_init(void);
 static unsigned char fwmem[0x1000]; static u32 bb[SCR_W * SCR_H], now_ms;
 static u8 *prog; static long proglen;
+#ifdef NOVA_LAB_ARM
+#include "arm_io.inc"
+#else
 void *p_memcpy(void *d, const void *s, u32 n) { return memcpy(d, s, n); }
 void *p_memset(void *d, int c, u32 n) { return memset(d, c, n); }
 u32 p_ticks(void) { return now_ms + 754000; }
-int p_file_read(const char *p, void *d, u32 m) { (void)p; (void)d; (void)m; return -1; }
-static FILE *strm;
-int p_fopen(const char *p) { if (strstr(p, "NOVALUTS")) { strm = fopen("out/NOVALUTS.BIN", "rb"); return strm ? 0 : -1; } if (strstr(p, "NOVALANG")) { strm = fopen(getenv("NOVALANG") ? getenv("NOVALANG") : "out/NOVALANG.BIN", "rb"); return strm ? 0 : -1; } return -1; }
+#include "local_io.inc"
 int p_fread(void *d, u32 n) { return strm ? (int)fread(d, 1, n, strm) : -1; }
 void p_fclose(void) { if (strm) fclose(strm); strm = 0; }
 int p_fseek(u32 off) { return strm && !fseek(strm, (long)off, SEEK_SET) ? 0 : -1; }
 int p_fsize(void) { if (!strm) return -1; long c = ftell(strm); fseek(strm, 0, SEEK_END); long n = ftell(strm); fseek(strm, c, SEEK_SET); return (int)n; }
-void *p_lease(u32 n) { return malloc(n); } void p_unlease(void *p) { free(p); }
-int p_file_write(const char *p, const void *s, u32 l) { (void)s; printf("write %s %u bytes\n", p, l); return (int)l; }
+void *p_lease(u32 n) { return getenv("LAB_NO_LEASE") ? NULL : malloc(n); } void p_unlease(void *p) { free(p); }
+#endif
 static u8 *mem(u32 a) { static u8 ov[0x200000]; static u32 ova[4096]; static int n; (void)ova; (void)n;
     if (prog && a >= 0x20000 && a < 0x20000 + (u32)proglen) return prog + (a - 0x20000);
     if (a >= 0x40000 && a < 0x41000) return fwmem + (a - 0x40000);
@@ -50,11 +52,10 @@ void p_code_patch(u32 a, const u8 *b, u32 n) { for (u32 i = 0; i < n; i++) p_pok
 u32 p_call(u32 f, u32 a, u32 b, u32 c, u32 d) { (void)a; (void)b; (void)c; (void)d; printf("call %#x\n", f); return 0; }
 void p_log(const char *s) { fputs(s, stdout); }
 int p_screenshot(void) { return 1; }
-u32 nova_raw_keys(void) { return 0x1008; }
+u32 nova_raw_keys(void) { return simulated_half ? K_HALF : 0; }
 void p_key_inject(u32 m) { (void)m; }
 void p_block_flip(int on) { (void)on; }
 int p_ip_hook(int on) { return on; }
-int p_file_remove(const char *p) { printf("remove %s\n", p); return 0; }
 int nova_running(void) { return 1; }
 void ovl_tick(u32 now) { (void)now; }
 int p_ui_call(u32 f, u32 a, u32 b, u32 c, u32 d) { return (int)p_call(f, a, b, c, d) + 1; }
@@ -81,11 +82,14 @@ int ucam_state(void) { return ucs; } u32 ucam_frames(void) { return ucs ? 1234 :
 int pstyle_row_is_rom(int r) { (void)r; return 1; } int pstyle_install_curve(int r, const u8 *rec, int w) { (void)r; (void)rec; (void)w; return 0; }
 const u8 *pstyle_rom_family(int f) { (void)f; return rom_fam0; } int pstyle_names_enable(int on) { return on; } int pstyle_current(void) { return 0; }
 int p_plain_shooting(void) { return 1; }
-int p_recording(void) { return 1; }
+int p_recording(void) { return nm_mock_recording; }
 int p_battery_bars(void) { return 2; }
 void p_state_text(int w, char *d) { static const char *v[] = {"M", "1/125", "F2.8", "+0.3", "00:01:24", "09:41"}; strcpy(d, v[w]); }
 int p_arena_free(void) { return 1; }
 u32 p_ip_calls(void) { return 1234; }
+#ifdef NOVA_LAB_ARM
+#include "arm_driver.inc"
+#else
 static int overlay;
 static void draw_overlay(const char *name)
 {
@@ -102,7 +106,7 @@ static void draw_overlay(const char *name)
 static void save(const char *dir, const char *name, int over_lv)
 {
     if (overlay) draw_overlay(name);
-    char path[512]; snprintf(path, sizeof path, "%s/%s.ppm", dir, name); FILE *f = fopen(path, "wb"); fprintf(f, "P6 %d %d 255\n", SCR_W, SCR_H);
+    char path[512]; snprintf(path, sizeof path, "%s/%s.ppm", dir, name); FILE *f = fopen(path, "wb"); if (!f) { perror(path); exit(2); } fprintf(f, "P6 %d %d 255\n", SCR_W, SCR_H);
     for (int y = 0; y < SCR_H; y++) for (int x = 0; x < SCR_W; x++) {
         u32 c = bb[y * SCR_W + x], a = c >> 24; int r, g, b;
         /* fake live view: soft gradient scene so transparency is visible */
@@ -156,15 +160,28 @@ static void frame(void)
     for (int y0 = 0; y0 < SCR_H; y0 += 48) { g_band(band, y0, 48); menu_draw(); memcpy(bb + y0 * SCR_W, band, sizeof band); }
     if (!menu_is_open()) hud_preview();
 }
+#include "lab.inc"
 int main(int argc, char **argv)
 {
-    FILE *pf = fopen("../decrypted_v12/program.plaintext.bin", "rb"); if (!pf) pf = fopen("../../decrypted_v12/program.plaintext.bin", "rb");
-    if (pf) { fseek(pf, 0, SEEK_END); proglen = ftell(pf); rewind(pf); prog = malloc(proglen); if (fread(prog, 1, proglen, pf) != (size_t)proglen) return 1; fclose(pf); }
+    if(argc==3 && !strcmp(argv[1],"--fixture")) return fixture(argv[2]);
+    set_card(getenv("LAB_CARD"));
+    p_poke32(0x01d6dbd4,1); /* ordinary simulated card state */
     fwmem[0x428] = 0x02; fwmem[0x429] = 0x01;
-    g_init(bb); feat_init(); pages_init(); can_lease(1); menu_open();
+    g_init(bb); feat_init();
+    if(getenv("LAB_DEMO") && cfg_load_result==0) { lab_token(":demo"); cfg.lang=5; i18n_tick(); }
+    feat_apply_look();
+    pages_init(); can_lease(!getenv("LAB_LOW")); menu_open();
     const char *dir = argc > 1 ? argv[1] : "."; char *sc = argc > 2 ? argv[2] : "!main";
+    char line[2048];
+    int stream_mode = !strcmp(sc, "--pipe");
+    do {
+    if (stream_mode) { if (!fgets(line,sizeof line,stdin)) break; line[strcspn(line,"\r\n")]=0; sc=line; }
     for (char *t = strtok(sc, " "); t; t = strtok(0, " ")) {
         u32 k = 0; int frames = 6;
+        if (lab_token(t)) continue;
+        if (!strcmp(t, "low")) { can_lease(0); continue; }
+        if (!strcmp(t, "normal")) { can_lease(1); continue; }
+        if (t[0] == '=' && t[1]) { for(char *c=t+1;*c;c++) if(*c=='_') *c=' '; if(menu_test_select(t+1)<0){fprintf(stderr,"Unknown selector %s\n",t);return 3;} continue; }
         if (t[0] == '@') { save(dir, t + 1, 1); continue; }
         if (t[0] == '#') { overlay = atoi(t + 1); continue; }
         if (t[0] == 'M') { menu_set_touch_mode(atoi(t + 1)); continue; }
@@ -193,5 +210,9 @@ int main(int argc, char **argv)
         if (k) menu_key(k, k);
         for (int i = 0; i < frames; i++) { now_ms += 33; menu_tick(now_ms); frame(); }
     }
+    if (stream_mode) { save(dir,"current",1); emit_state(); }
+    } while (stream_mode);
+    can_lease(0);
     return 0;
 }
+#endif

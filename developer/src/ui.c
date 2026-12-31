@@ -24,10 +24,17 @@ int spring_step(spring *s, int target, int dt, int hz100, int zeta100)
 {
     int w = 6434 * hz100 / 100;                             /* 2 pi hz, 1/1024 */
     long long w2 = (long long)w * w; int dmp = 2 * zeta100 * w / 100;   /* 1/2^20, 1/1024 */
+    /* A long list asks for jumps of tens of thousands of 16.16 px: the integrator's int velocity cannot carry that
+     * (the acceleration term alone overflows), and the spring used to stop half way and stay there. Anything past
+     * 2,048 px starts from there instead: the cut is invisible at that speed, and no other spring is ever this far. */
+    if ((long long)target - s->x > (1 << 27)) { s->x = target - (1 << 27); s->v = 0; }
+    else if ((long long)target - s->x < -(1 << 27)) { s->x = target + (1 << 27); s->v = 0; }
     while (dt > 0) {
         int h = dt > 8 ? 8 : dt, hk = h * 65536 / 1000;      /* step in seconds, 1/65536 */
         long long a = ((w2 * (long long)(target - s->x)) >> 20) - (((long long)dmp * s->v) >> 10);
-        s->v += (int)((a * hk) >> 16);
+        long long dv = (a * hk) >> 16;
+        if (dv > (1 << 30)) dv = 1 << 30; else if (dv < -(1 << 30)) dv = -(1 << 30);
+        s->v += (int)dv;
         s->x += (int)(((long long)s->v * hk) >> 16);
         dt -= 8;
     }
@@ -98,13 +105,31 @@ int ui_keycap(int x, int base, const char *k)
 static struct { int x0, x1; u32 bits; } hit[8]; static int nhit;
 void ui_hints(const hint *h, int n)
 {
-    int base = HINTS_Y + 23, need = 0;
-    for (int i = 0; i < n; i++) need += ui_keycap_w(h[i].key) + 8 + g_textb_w(&F_SM, h[i].label, 0);
-    int gap = 22, room = SCR_W - 48 - need; if (n > 1 && room < gap * (n - 1)) gap = room / (n - 1); if (gap < 8) gap = 8;
-    int x = 24; nhit = 0;
-    for (int i = 0; i < n && i < 8; i++) {
+    int base = HINTS_Y + 23, need, gap = 22, widths[8], caps = 0;
+    const font *label = &F_SM;
+    nhit = 0;
+    if (n <= 0) return;
+    if (n > 8) n = 8;
+    for (int i = 0; i < n; i++) caps += ui_keycap_w(h[i].key) + 8;
+    for (;;) {
+        need = caps;
+        for (int i = 0; i < n; i++) {
+            widths[i] = g_textb_w(label, h[i].label, 0);
+            need += widths[i];
+        }
+        if (need + 8 * (n - 1) <= SCR_W - 48 || label == &F_XS) break;
+        label = &F_XS;
+    }
+    int room = SCR_W - 48 - need;
+    if (n > 1 && room < gap * (n - 1)) gap = room / (n - 1);
+    if (gap < 8) gap = 8;
+    int x = 24, left = SCR_W - 48 - caps - gap * (n - 1), remain = need - caps;
+    for (int i = 0; i < n; i++) {
         int x0 = x; x += ui_keycap(x, base, h[i].key) + 8;
-        x += g_textb(&F_SM, x, base - 1, h[i].label, C_TEXT3, 0);
+        int w = widths[i];
+        if (remain > left && remain > 0) w = w * left / remain;
+        remain -= widths[i]; left -= w;
+        if (w > 0) x += g_textb_fit(label, x, base - 1, h[i].label, C_TEXT3, 0, w);
         hit[nhit].x0 = x0 - gap / 2; hit[nhit].x1 = x + gap / 2; hit[nhit].bits = h[i].bits; nhit++; x += gap;
     }
 }
@@ -308,7 +333,11 @@ void ui_button(int x, int y, int w, int h, const char *label, int primary, int f
     u32 bg = primary ? (pressed ? can_ramp(R_AMBER, 150) : C_ACCENT) : (pressed ? ui_gray(44) : C_PANEL_HI);
     if (primary) g_rrect(x, y, w, h, h / 2, bg); else rrect_bordered(x, y, w, h, h / 2, bg, C_LINE);
     if (focused) g_rframe(x - 4, y - 4, w + 8, h + 8, h / 2 + 4, 2, primary ? ui_gray(240) : C_ACCENT);
-    g_textb_cfit(&F_MDB, x + w / 2, y + h / 2 + 7, label, primary ? ui_gray(14) : C_TEXT, 0, w - 24);
+    const font *font = &F_MDB;
+    if (g_textb_w(font, label, 0) > w - 24)
+        font = g_textb_w(&F_SM, label, 0) <= w - 12 ? &F_SM : &F_XS;
+    g_textb_cfit(font, x + w / 2, y + h / 2 + (font == &F_MDB ? 7 : 5), label,
+                 primary ? ui_gray(14) : C_TEXT, 0, w - (font == &F_MDB ? 24 : 12));
 }
 void ui_chip(int x, int y, int w, int h, const char *label, int on, int focused, int pressed)
 {

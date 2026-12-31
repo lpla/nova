@@ -13,6 +13,7 @@ typedef struct {
     int fast;           /* moving quickly: no texture filtering */
     int reflect;        /* 0..64: mirrored in the floor */
 } can_pose;
+int  can_compact(void);
 int  can_width(int scale);
 int  can_height(int scale);
 u32  can_ramp(int ramp, int level8);              /* the M-Film palette ramps (GRAY, METAL, AMBER, ...): colour at level 0..255 */
@@ -24,7 +25,7 @@ void can_shadow(int cx, int y, int rx, int ry, int strength);     /* soft contac
 void can_stage(int floor_y, int spot_y);          /* the shelf stage: backdrop with a spotlight, floor with a pool of light (current band) */
 void can_backdrop(void);                           /* the plain dark backdrop with a little light from above (current band) */
 void can_lease(int on);                            /* build 2: label slots 1..4 from the firmware's pool 3 while the menu is open */
-int  can_slots(void);                              /* label slots available now (1 without the lease) */
+int  can_slots(void);                              /* label slots available now, also in compact mode */
 void can_lease_forget(void);
 extern int can_ms;                                 /* time spent painting labels (statistics) */
 #include "filmdb.h"

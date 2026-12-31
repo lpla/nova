@@ -1844,3 +1844,95 @@ WB tint
 
 Green (+) or magenta (-) white balance shift before the film LUT
 = Desplazamiento verde (+) o magenta (-) antes de la LUT de película
+
+# rolls.c
+Film by lens
+= Película por objetivo
+
+# rolls.c
+Enable in P or A, close menu and wait one second
+= Activa en P o A, cierra el menú y espera un segundo
+
+# rolls.c
+Link current film
+= Asociar película actual
+
+# rolls.c
+Use this film when this lens is mounted
+= Aplica esta película al montar el objetivo
+
+# rolls.c
+Unlink lens
+= Desvincular objetivo
+
+# rolls.c
+Remove this lens binding
+= Borra la asociación de este objetivo
+
+# rolls.c
+Close menu and wait for lens
+= Cierra el menú y espera al objetivo
+
+# rolls.c
+Unassigned
+= Sin asociar
+
+# rolls.c
+Lens unlinked
+= Objetivo desvinculado
+
+# rolls.c
+Load a film first
+= Carga una película primero
+
+# rolls.c
+Lens list full
+= Lista de objetivos llena
+
+# rolls.c
+Lens linked
+= Objetivo vinculado
+
+# rolls.c
+No lens
+= Sin objetivo
+
+# rolls.c
+Film unavailable
+= Película no disponible
+
+# rolls.c
+Live LUT active
+= Live LUT activa
+
+# rolls.c
+Applied
+= Aplicada
+
+# rolls.c
+Linked
+= Vinculado
+
+# rolls.c
+RECENT
+= RECIENTES
+
+# rolls.c
+COLOUR
+= COLOR
+
+# rolls.c
+SLIDE
+= DIAPO
+
+# rolls.c
+CREATIVE
+= CREATIVA
+
+# rolls.c
+CARD
+= TARJETA
+
+# rolls.c
+Choose Canonical first
+= Elige primero la variante Canonical

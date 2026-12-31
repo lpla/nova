@@ -1,3 +1,4 @@
+#include "rolls.h"
 /* NOVA menu content. Items marked FL_RESEARCH are placeholders for features whose firmware side is still being mapped. */
 #include "s9menu.h"                                 /* S9: */
 #include "menu.h"
@@ -70,13 +71,13 @@ static item look_items[140 + MAX_USER_LOOKS]; static page look_pages[N_LOOK_GROU
 static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS]; static item lut_index[N_LUT_GROUPS + 1]; static int n_lut_index;
 static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
 static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
-static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
+static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
 static void pick_lut(item *it) { feat_lut_select(cfg.lut == it->min ? 0 : it->min); menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : (it->min ? "Could not load LUT" : "LUT off"), 1200); }
 static void look_side(const page *p, int sel, int x, int y, int w, int h) { preview_look = p->items[sel].min; curve_panel(p, sel, x, y, w, h); preview_look = -1; }
 static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? look_get(cfg.look)->name : "Off"; }
 static const char *inf_cur_lut(item *it) { (void)it; return (cfg.lut > 0 && cfg.lut <= n_luts) ? lut_name[cfg.lut - 1] : (n_luts ? "Off" : "No NOVALUTS.BIN"); }
 static page pg_lut_browser = {"Live LUT library", IC_LAYERS, lut_index, 1, 0};
-static void look_off(item *it) { (void)it; cfg.look = 0; feat_apply_look(); menu_toast("Look off", 1000); }
+static void look_off(item *it) { (void)it; roll_manual(0); cfg.look = 0; feat_apply_look(); menu_toast("Look off", 1000); }
 static void lut_off(item *it) { (void)it; feat_lut_select(0); menu_toast("LUT off", 1000); }
 static const char *inf_count(item *it) { static char b[12]; fmt_int(b, it->max); return b; }
 static void browsers_init(void)
@@ -137,7 +138,7 @@ static item it_mix[] = { MIX(0, cm_s0, "Reds", "Saturation of this colour band o
 static const page pg_mix = {"Colour mixer", IC_PALETTE, it_mix, N(it_mix), mixer_panel};
 static void native_changed(item *it) { (void)it; feat_apply_native(); menu_toast(feat_status(), 2200); }
 static void engine_changed(item *it) { (void)it; feat_apply_look(); }
-static void variant_changed(item *it) { (void)it; int n = feat_film_nvar(cfg.look); if (cfg.film_var > n) cfg.film_var = n; feat_apply_look(); menu_toast(feat_status(), 1400); }
+static void variant_changed(item *it) { (void)it; int n = feat_film_nvar(cfg.look); if (cfg.film_var > n) cfg.film_var = n; feat_apply_look(); roll_manual(cfg.look); menu_toast(feat_status(), 1400); }
 static const char *inf_variant(item *it)
 {
     (void)it; static char b[40];
@@ -149,6 +150,15 @@ static void grain_changed(item *it) { (void)it; feat_grain_changed(); menu_toast
 static const char *const GRAINS[] = {"Film default", "Off", "Low", "Standard", "High"};
 static const char *const GTYPE[] = {"Lumix", "Rough"};      /* G9G */
 static const char *const TEXT4[] = {"Off", "Low", "Standard", "High"};
+#if defined(CUBE_HOST) || NOVA_FW == 12
+static void lens_changed(item *it) { (void)it; roll_enable(); }
+static void lens_link(item *it) { menu_toast(tr(roll_bind(it->min)),2000); }
+static const char *lens_info_text(item *it) { (void)it; return roll_name(); }
+static const char *lens_assignment(item *it) {
+    (void)it;
+    int id=roll_map(); return id?look_get(id)->name:tr(roll_status());
+}
+#endif
 static item it_looks[] = {
  {"Photo Styles", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},   /* b21 (D.26): the camera-menu styles at the top, clearly visible */
  {"Cinelike D / V in Photo Style", IT_TOGGLE, FL_EXP, IC_LOCK_OPEN, &cfg.cinelike, 0,0, 0,0,0,0, native_changed, 0, "The firmware's hidden styles 8 and 9 in the camera's own menu", 0},
@@ -156,6 +166,11 @@ static item it_looks[] = {
  {"Looks", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Look", IT_SUB, FL_EXP, IC_FILTER_VINTAGE, 0, 0,0, 0,0,0,0, 0, &pg_look_browser, "Film stocks (3D LUT films), cinema and camera looks", inf_cur_look},
  {"Live LUT", IT_SUB, FL_EXP, IC_LAYERS, 0, 0,0, 0,0,0,0, 0, &pg_lut_browser, "3D LUT in the camera's own colour stage: film stocks, false colour", inf_cur_lut},
+#if defined(CUBE_HOST) || NOVA_FW == 12
+ {"Film by lens", IT_TOGGLE, 0, IC_FILTER_VINTAGE, &roll_auto, 0,0, 0,0,0,0, lens_changed, 0, "Enable in P or A, close menu and wait one second", 0},
+ {"Link current film", IT_ACTION, 0, IC_STAR, 0,0,0, 0,0,0,0, lens_link, 0, "Use this film when this lens is mounted", lens_info_text},
+ {"Unlink lens", IT_ACTION, 0, IC_RESTART_ALT, 0,0,0, 1,0,0,0, lens_link, 0, "Remove this lens binding", lens_assignment},
+#endif
  {"Strength", IT_INT, 0, IC_TUNE, &cfg.look_strength, 0,0, 0,100,10,"%", look_changed, 0, "Film: blends its 3D LUT toward neutral (0) / full film (100). Other looks: camera curve to look", 0},
  {"Film variant", IT_INT, 0, IC_LAYERS, &cfg.film_var, 0,0, 0,4,1,0, variant_changed, 0, "Other scans of the same stock in the film LUT collection", inf_variant},
  {"Film WB", IT_TOGGLE, 0, IC_WB_SUNNY, &film_wb_on, 0,0, 0,0,0,0, engine_changed, 0, "Apply each film's characteristic white balance shift (warmth / tint) before the LUT so Auto WB does not cancel it", 0},

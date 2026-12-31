@@ -55,23 +55,51 @@ int can_height(int s) { int e = RC * TILT / 256; return (HS + RS * TILT / 256 + 
 int can_width(int s) { return 2 * RC * s / 256; }
 /* ---- label textures: 4-bit texels, column by column, palette of (ramp << 12 | 12-bit level) ---- */
 #define SLOTS 5
-typedef struct { int film; u32 used, mark; u16 pal[16]; int npal, gloss, leader_ramp, leader_lv; u8 tex[TW * TH / 2]; } slot;
-/* build 2 (memory): slot 0 lives in NOVA's image (the centre canister is always textured); slots 1..4 are a block of
- * the firmware's pool 3 leased while the menu is open (p_lease, plat.h); without the lease the shelf draws only the
- * canister in the middle and the detail canister. */
-static slot *cur;
-static slot slot0; static slot *slotp[SLOTS] = { &slot0 }; static int nslots = 1; static slot *leased;
-#define slots(i) (*slotp[i])
+/* A failed lease used to leave four clickable empty spaces. Keep the same
+ * 24000-byte resident texture budget. Without a lease, split it five ways,
+ * downsample at paint time, then use the usual cylinder and label renderer. */
+enum { FULL_BYTES = TW * TH / 2, SMALL_W = 128, SMALL_H = 75,
+       SMALL_BYTES = SMALL_W * SMALL_H / 2 };
+typedef char texture_budget[(SLOTS * SMALL_BYTES <= FULL_BYTES) ? 1 : -1];
+typedef struct { int film; u32 used, mark; u16 pal[16]; int npal, gloss, leader_ramp, leader_lv; u8 *tex; } slot;
+static slot *cur, pool[SLOTS];
+static u8 resident[FULL_BYTES], *leased;
+#define slots(i) pool[i]
+static const int nslots = SLOTS;
 static u32 clock_, frame_no;
-void can_lease(int on)
-{
-    if (on && !leased) { leased = (slot *)p_lease((SLOTS - 1) * sizeof(slot)); if (leased) { for (int i = 1; i < SLOTS; i++) { slotp[i] = &leased[i - 1]; slotp[i]->film = -999; slotp[i]->used = 0; slotp[i]->mark = 0; } nslots = SLOTS; } }
-    if (!on && leased) { nslots = 1; for (int i = 1; i < SLOTS; i++) slotp[i] = 0; p_unlease(leased); leased = 0; if (cur && cur != &slot0) cur = 0; }
+
+static void layout(void) {
+    cur = 0;
+    for (int i = 0; i < SLOTS; i++) {
+        slot *s = &slots(i);
+        s->film = -999; s->mark = frame_no - 1; s->used = 0;
+        s->tex = !leased ? resident + i * SMALL_BYTES :
+                  i == 0 ? resident : leased + (i - 1) * FULL_BYTES;
+    }
 }
-int can_slots(void) { return nslots; }
-void can_lease_forget(void) { nslots = 1; for (int i = 1; i < SLOTS; i++) slotp[i] = 0; leased = 0; }   /* warm restart: the pool was re-created */
-static inline int tget(const slot *c, int u, int v) { int i = u * TH + v; u8 b = c->tex[i >> 1]; return (i & 1) ? b >> 4 : b & 15; }
-static inline void tset(slot *c, int u, int v, int k) { int i = u * TH + v; u8 *b = &c->tex[i >> 1]; *b = (i & 1) ? (u8)((*b & 15) | k << 4) : (u8)((*b & 0xf0) | k); }
+void can_lease(int on) {
+    if (on && !leased) {
+        leased = (u8 *)p_lease((SLOTS - 1) * FULL_BYTES);
+        if (leased) layout();
+    } else if (!on && leased) {
+        u8 *old = leased; leased = 0; layout(); p_unlease(old);
+    }
+}
+int can_slots(void) { return SLOTS; }
+int can_compact(void) { return !leased; }
+void can_lease_forget(void) { leased = 0; layout(); }
+static inline int tex_index(int u, int v) {
+    return leased ? u * TH + v : (u * SMALL_W / TW) * SMALL_H + (v >> 1);
+}
+static inline int tget(const slot *c, int u, int v) {
+    int i = tex_index(u,v);
+    u8 b = c->tex[i >> 1]; return (i & 1) ? b >> 4 : b & 15;
+}
+static inline void tset(slot *c, int u, int v, int k) {
+    if (!leased && ((v & 1) || u * SMALL_W / TW == (u + 1) * SMALL_W / TW)) return;
+    int i = tex_index(u,v); u8 *b = &c->tex[i >> 1];
+    *b = (i & 1) ? (u8)((*b & 15) | k << 4) : (u8)((*b & 0xf0) | k);
+}
 static int pal_find(slot *c, int ramp, int lv)
 {
     int best = 0, bd = 1 << 30;
@@ -242,7 +270,7 @@ static void paint(slot *c, int film)
 {
     u32 t0 = p_ticks(); cur = c;
     c->film = film; c->npal = 0; c->gloss = 220; c->leader_ramp = R_LEADER; c->leader_lv = LV12(120);
-    p_memset(c->tex, 0, sizeof c->tex);
+    p_memset(c->tex, 0, leased ? FULL_BYTES : SMALL_BYTES);
     const filmspec *s = spec_of(film);
     const char *seed = film > 0 && film <= look_count() ? look_get(film)->name : "NOVA";
     if (s->painter) paint_builtin(s->painter, s->process, s->iso, seed);
@@ -250,7 +278,7 @@ static void paint(slot *c, int film)
     else paint_parts(s, s->process, s->iso, seed);
     can_ms += (int)(p_ticks() - t0);
 }
-void can_init(void) { if (!ready) ramps_init(); for (int i = 0; i < nslots; i++) slots(i).film = -999; }
+void can_init(void) { if (!ready) ramps_init(); layout(); }
 void can_frame(void) { frame_no++; }
 static slot *find_slot(int film) { for (int i = 0; i < nslots; i++) if (slots(i).film == film) return &slots(i); return 0; }
 int can_want(int film)
@@ -431,7 +459,10 @@ void can_draw(int film, const can_pose *p)
     int top = p->floor_y - can_height(p->scale) - 4, bot = p->floor_y + 40 * p->scale / 256 + 2;
     int lx = (p->cx8 >> 8) - RC * p->scale / 256 - 2, rx = (p->cx8 >> 8) + RC * p->scale / 256 + 90 * p->scale / 256 * (p->leader > 256 ? p->leader / 256 : 1);
     if (bot <= cy0 || top >= cy1 || rx <= cx0 || lx >= cx1) return;
-    const slot *c = find_slot(film); if (!c) return;
+    const slot *c = find_slot(film);
+    /* A lease can change after menu_tick and before the first band. */
+    if (!c && can_want(film)) c=find_slot(film);
+    if (!c) return;
     can_geo g;
     if (p->leader) { can_geo gl0; if (prepare(c, p, &gl0, cx0, cx0)) draw_leader(c, p, (gl0.yc8 + gl0.tb8) >> 8, gl0.s, cx0, cx1, cy0, cy1); }
     if (!prepare(c, p, &g, cx0, cx1)) return;

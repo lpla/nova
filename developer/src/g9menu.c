@@ -7,7 +7,7 @@
 #include "g9ports.h"
 #define N(a) (int)(sizeof(a) / sizeof(a[0]))
 
-#ifdef __arm__
+#if defined(__arm__) && !defined(NOVA_LAB_ARM)
 int fn_extra_set(int (*h)(int code));                /* native.c (G9P) */
 #else   /* ---- PC simulator: module stubs (the modules themselves are tested on the camera image by emu.py) ---- */
 static int fn_extra_set(int (*h)(int)) { (void)h; return 0; }

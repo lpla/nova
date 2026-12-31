@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NOVA · Laboratorio GX80</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--bg:#141516;--bg2:#1d1e20;--gray:#a7a9ac;--slate:#36383b;--line:#313335;--gold:#ffba51;--paper:#f4f2eb;--mint:#9edcb4}
+body{margin:0;color:var(--paper);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg)}
+main{max-width:1180px;padding:0 24px;margin:auto}
+header,footer,.row,.keys,.title{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{height:80px;border-bottom:1px solid var(--line);margin-bottom:26px}
+.title{justify-content:flex-start;gap:12px} .word{font-weight:770;font-size:23px;letter-spacing:4px}
+h1{font-size:16px;font-weight:450;margin:0;color:#d4d5d5;border-left:1px solid #444;padding-left:16px}
+h2,.caption{font-size:11px;letter-spacing:1.75px;text-transform:uppercase;font-weight:650;color:var(--gray);margin:0}
+.grid{display:grid;grid-template-columns:minmax(0,746px) minmax(295px,1fr);gap:30px}
+button,input{font:inherit}button{background:#242629;color:#eeeeeb;padding:10px 14px;cursor:pointer;border:1px solid #3c3e40;border-radius:8px;font-size:14px;line-height:1.2;font-weight:500;transition:background .12s}
+button:hover{background:#393b3e} button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button:active{transform:translateY(1px)}button:disabled{opacity:.42;cursor:default}
+button[aria-pressed=true]{color:var(--gold);border-color:#9c7139;background:#3a2e1f}
+.subtle{background:none;border-color:transparent;padding:9px 10px;color:#ddd}
+.frame{padding:12px;background:#090909;border:1px solid #353638;box-shadow:0 16px 38px #0005,0 1px 0 #434548 inset;border-radius:15px;margin:12px 0 16px}
+#display{display:block;width:100%;height:auto;aspect-ratio:3/2;cursor:grab;touch-action:none;user-select:none;border-radius:4px;background:#191919}
+.screenhead{min-height:39px}.ribbon{display:flex;align-items:center;gap:5px}
+#signal{display:inline-flex;align-items:center;gap:7px;color:var(--mint);letter-spacing:.3px;font-size:13px}
+#signal:before{content:"";width:6px;height:6px;background:var(--mint);border-radius:100%}
+.keys{justify-content:center;flex-wrap:wrap;gap:6px}.keys button{min-width:42px}
+.keys .set{background:var(--gold);color:#241906;font-weight:700;border-color:var(--gold);padding-inline:19px}
+.keys .arw{font-size:19px;line-height:16px;font-family:Arial,sans-serif}
+.hint,p{margin:12px 0;color:var(--gray);font-size:13px}
+.hint{text-align:center}.lensbox{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:13px 0}
+.lens{display:flex;gap:13px;flex-direction:column;text-align:left;padding:14px;position:relative}
+.lens strong{font-size:19px;font-weight:600;letter-spacing:-.3px}.lens small{font-size:13px}
+.lens:after{content:"";position:absolute;right:13px;top:15px;border:1px solid #636569;border-radius:100%;width:7px;height:7px}
+.lens[aria-pressed=true]:after{background:var(--gold);border-color:var(--gold);box-shadow:0 0 0 3px #f7af3e20}
+select{font:inherit;font-size:13px;min-width:0;background:#242628;padding:8px 26px 8px 10px;border:1px solid #393b3d;color:#e3e3e3;border-radius:6px;max-width:62%}
+fieldset{border:0;padding:0;margin:0}section{padding:21px 0;border-bottom:1px solid var(--line)}
+section:first-child{padding-top:7px}section:last-child{border:0}
+label{cursor:pointer;display:flex;align-items:center;gap:8px;color:#dedddd;font-size:14px}
+input[type=checkbox]{appearance:none;position:relative;width:32px;height:18px;border-radius:10px;background:#45484a;margin:0;cursor:pointer}
+input[type=checkbox]:before{content:"";width:12px;height:12px;border-radius:100%;position:absolute;top:3px;left:3px;background:#f8f6f0;transition:.16s}
+input[type=checkbox]:checked{background:var(--gold)}input[type=checkbox]:checked:before{left:17px;background:#30210a}
+#film{font-size:29px;font-weight:600;letter-spacing:-.9px;line-height:1.2;margin:16px 0 4px;overflow-wrap:anywhere}
+#info{font-size:13px;color:#babdc0}.opts{margin-top:16px}.opts button{flex:1;padding-inline:5px}
+#status{color:var(--mint);font-size:13px}.recent{padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.recent li{background:#202224;border-radius:5px;padding:6px 9px;border:1px solid #313437;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.recent li span{color:var(--gray);font:11px monospace;margin-right:8px}.recent li:first-child span{color:var(--gold)}
+#io,#notice{font-size:13px;color:#babdc0}#notice{color:var(--gold);min-height:18px;margin-top:8px}
+details{border-top:1px solid var(--line);padding:16px 0 6px;margin-top:21px;font-size:14px}
+summary{cursor:pointer}pre{font:12px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#b1ccbf}
+footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size:12px;color:var(--gray)}
+#zoom{font-size:13px;color:#dedede;padding:8px 9px}
+@media(max-width:980px){.grid{gap:20px;grid-template-columns:minmax(0,1.8fr) minmax(270px,1fr)}main{padding:0 18px}.keys button{padding:10px;min-width:35px}.screenhead{flex-wrap:wrap}.lens{padding:12px}.lens strong{font-size:17px}}
+@media(max-width:785px){.grid{display:block}header{height:65px;margin-bottom:14px}.title{gap:7px}.word{font-size:18px}h1{border:none;font-size:14px;padding:0}.title svg{width:24px}#signal{display:none}.frame{padding:6px;margin:8px 0 13px}.keys{gap:4px}.keys button{font-size:13px}.keys .set{padding:10px}.hint{margin-bottom:22px}main{padding:0 12px}.subtle{padding-inline:7px}section{padding:15px 0}footer{flex-wrap:wrap}}
+</style>
+<main>
+<header>
+<div class="title"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#ffba51" stroke-width="2.6"><path d="M17 2 29 10 27 24 14 30 3 21 5 8Z"/><circle cx="16" cy="16" r="5" stroke-width="2"/></svg><span class="word">NOVA</span><h1>Laboratorio GX80</h1></div>
+<div class="ribbon"><span id="signal">Local</span><button data-a="restart" title="Guarda, termina el proceso y arranca otro desde la tarjeta virtual">↻ Reiniciar</button></div></header>
+<div class="grid">
+<div>
+<div class="row screenhead"><span class="caption">Pantalla táctil</span><div class="ribbon"><button class="subtle" data-a="home">Inicio</button><button class="subtle" data-a="shelf">Películas</button><button class="subtle" data-a="tune">Ajuste fino</button></div></div>
+<div class="frame"><img draggable="false" id="display" width="720" height="480" alt="Pantalla del simulador de NOVA"></div>
+<div class="keys"><button data-a="back">Atrás</button><button class="arw" data-a="left" aria-label="Izquierda">←</button><button class="arw" data-a="up" aria-label="Arriba">↑</button><button class="set" data-a="set">SET</button><button class="arw" data-a="down" aria-label="Abajo">↓</button><button class="arw" data-a="right" aria-label="Derecha">→</button><button data-a="detail">Detalles</button><button data-a="save" title="Cierra el menú, deja que NOVA guarde y vuelve a la estantería">Guardar</button></div>
+<p class="hint">Desliza para cambiar de carrete y pulsa D para probarlo. Intro o el centro de la franja lo confirman. Esc o un toque fuera de la franja cancelan.</p>
+<details><summary>Cómo probar las películas</summary>
+<p>La primera sesión monta el fijo y luego el zoom. Cambia al fijo de 25 mm y comprueba la película activa. Vuelve al zoom y pulsa «Probar a 25 mm». El modelo del zoom sigue siendo el mismo.</p>
+<p>En Películas, elige otro carrete con las flechas y pulsa SET. Si ya era el activo, se descargará. En «Probar en directo» se conserva solo la película confirmada. El cambio manual dura hasta el siguiente cambio de objetivo. Pulsa «Asociar» para sustituir la regla y «Guardar» para cerrar el menú y volver.</p>
+<p>Con dos o más recientes, activa «Memoria reducida» y observa los carretes laterales. Reinicia y consulta los datos de la tarjeta al arrancar. La carga automática puede cambiar el orden después de leerla.</p>
+<p>La pantalla procede del simulador en C. Los controles exteriores simulan el objetivo, el tiempo y la memoria. El tiempo virtual avanza con cada acción.</p>
+</details>
+<details id="faults"><summary>Pruebas de tarjeta y apagado</summary>
+<p>Bloquea la tarjeta virtual e intenta cargar otra película. Desbloquéala y repite la selección. Los fallos de lectura no cuentan como errores de escritura.</p>
+<label><input id="busy" type="checkbox">Tarjeta virtual no disponible</label>
+<p>Reiniciar espera al guardado. El apagado inmediato descarta los cambios pendientes y arranca con la última configuración escrita. Ambas opciones utilizan solo el simulador.</p>
+<button data-a="cut">Apagar sin guardar y arrancar</button>
+</details>
+<details><summary>Estado del simulador</summary><pre id="debug"></pre><div class="ribbon"><button data-a="close">Cerrar menú</button><button data-a="more">Avanzar 1,5 s</button><button data-a="disp">DISP</button></div></details>
+</div>
+<aside>
+<section><div class="row"><h2>Objetivo simulado</h2><span id="focal"></span></div>
+<div class="lensbox"><button class="lens" data-a="lens1"><small>Zoom del kit</small><strong>12–32 mm</strong></button>
+<button class="lens" data-a="lens2"><small>Fijo</small><strong>25 mm</strong></button></div>
+<div class="row"><select id="extra" aria-label="Otros objetivos"><option value="" disabled>Otros objetivos</option><option value="lens3">Otro fijo de 25 mm</option><option value="lens4">Zoom 14–42 mm</option><option value="lens0">Sin objetivo</option></select><button id="zoom">Probar a 25 mm</button></div>
+</section>
+<section>
+<div class="row"><label><input id="auto" type="checkbox">Película por objetivo</label><span id="status"></span></div>
+<div id="film" aria-live="polite">Cargando…</div><div id="info"></div>
+<p id="map"></p>
+<div class="row opts"><button data-a="link" title="Asocia la película activa al objetivo montado">Asociar</button><button data-a="unlink">Desvincular</button></div>
+<div id="notice" role="status"></div>
+</section>
+<section><div class="row"><h2>Recientes</h2><span id="count" class="caption"></span></div>
+<ol id="recent" class="recent"></ol>
+<div id="pending" role="status"></div><div id="io"></div><p id="restore"></p>
+<label><input id="low" type="checkbox">Memoria reducida</label>
+</section>
+</aside>
+</div>
+<footer><span id="engine">NOVA 1.0.0 · Simulador de escritorio · 720 × 480</span><span id="type">Tarjeta virtual</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const tr={"Applied":"Automática","Manual":"Manual","Off":"Desactivada","Waiting":"En espera","No lens":"Sin objetivo","Unassigned":"Sin asociación","Live LUT active":"Live LUT activa","Film unavailable":"No disponible","Linked":"Asociada"};
+let state,chain=Promise.resolve();
+function update(s,a){
+ const {image,...data}=s;state=data;
+ $('display').src="data:image/png;base64,"+image;
+ $('debug').textContent=JSON.stringify(data,null,2);
+ $('focal').textContent=s.lens?s.mm+' mm':'—';
+ $('auto').checked=!!s.active;$('low').checked=!!s.low;
+ $('film').textContent=s.look?s.film:"Sin película";
+ $('status').textContent=tr[s.status]||s.status;
+ $('info').textContent=s.look?('Intensidad '+s.strength+' % · '+(s.variant?'Variante '+s.variant:'Canonical')+(s.awb?' · Film WB':'')):'Elige una película con SET';
+ $('map').textContent=s.name==='-'?'Sin lectura del objetivo':(s.bound==='-'?'Sin película asignada':'Asignada a este objetivo · '+s.bound);
+ $('extra').value=[1,2].includes(s.lens)?'':'lens'+s.lens;
+ for(let i=1;i<=2;++i) document.querySelector('[data-a="lens'+i+'"]').setAttribute('aria-pressed',String(s.lens===i));
+ $('zoom').disabled=s.lens!==1;$('zoom').textContent=s.lens===1&&s.mm===25?'Volver a 18 mm':'Probar a 25 mm';
+ document.querySelector('[data-a=link]').disabled=!!s.preview||!s.active||!s.look||s.name==='-'||s.variant!==0;
+ document.querySelector('[data-a=unlink]').disabled=!!s.preview||!s.active||s.bound==='-';
+ $('count').textContent=s.recent.length+' de 8';$('recent').replaceChildren();
+ s.recent.forEach((v,i)=>{const li=document.createElement('li'),n=document.createElement('span');n.textContent='0'+(i+1);li.append(n,document.createTextNode(v));$('recent').append(li)});
+ $('busy').checked=!!s.busy;
+ document.querySelector('[data-a="restart"]').disabled=!!s.busy;
+ $('pending').textContent=(s.busy?'Tarjeta bloqueada · ':'')+(s.preview?'Vista previa temporal':s.pending?'Cambios sin guardar':'Sin cambios pendientes');
+ $('pending').style.color=s.pending||s.busy?'#ffba51':'';
+ $('io').textContent='Arranque '+s.boots+' · '+s.writes+(s.writes===1?' escritura':' escrituras')+' · '+s.errors+' errores';
+ $('restore').textContent=s.loaded>0?'Leídos al arrancar · '+(s.restored.join(', ')||'Ninguno'):(s.loaded<0?'Configuración dañada. Se usan los valores iniciales.':'Primer arranque con tarjeta virtual vacía.');
+ $('type').textContent=s.fixture?'Tablas de prueba · Sin evaluación del color':'Tablas de NOVA · Sin previsualización fotográfica';
+ $('notice').textContent=s.preview?'Vista previa. SET confirma. Atrás cancela.':a==='cut'?'Arranque sin guardado previo.':s.busy?'Desbloquea la tarjeta virtual para volver a usarla.':s.pending&&s.errors?'Escritura pendiente. Vuelve a guardar.':a==='link'?(s.bound===s.film?'Asociada. Pulsa Guardar.':'El menú indica el motivo del rechazo.'):a==='unlink'?'Pulsa Guardar para conservar el cambio.':a==='restart'?(s.pending?'Reinicio aplazado. Hay cambios sin guardar.':'Proceso reiniciado.'):a==='save'?(s.pending?'Escritura aplazada.':'Cambios guardados.'):s.status==='Manual'?'Elección manual hasta cambiar de objetivo.':'';
+ $('signal').textContent=s.arm?'ARM · Unicorn':'Local';
+ $('engine').textContent='NOVA 1.0.0 · '+(s.arm?'ARMv7 con Unicorn':'Simulador de escritorio')+' · 720 × 480';
+}
+function send(action,more={}){
+ chain=chain.then(async()=>{
+  $('signal').textContent='Procesando';
+  const r=await fetch(action?'/event':'/state',action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...more})}:{});
+  if(!r.ok)throw Error('HTTP '+r.status);update(await r.json(),action);
+ }).catch(()=>{$('signal').textContent='Desconectado';$('notice').textContent='Revisa la terminal del simulador y vuelve a abrir la dirección local.'});
+ return chain;
+}
+document.querySelectorAll('button[data-a]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.a==='cut'&&state?.pending&&!confirm('Se perderán los cambios pendientes de la tarjeta virtual. ¿Continuar?'))return;
+ send(b.dataset.a);
+});
+const view=$('display');
+let start=null;
+function point(e){
+ const r=view.getBoundingClientRect();
+ return {x:Math.max(0,Math.min(719,Math.floor(720*(e.clientX-r.left)/r.width))),
+         y:Math.max(0,Math.min(479,Math.floor(480*(e.clientY-r.top)/r.height)))};
+}
+view.onpointerdown=e=>{
+ if(!e.isPrimary||e.button!==0||start)return;
+ view.setPointerCapture(e.pointerId);
+ start={id:e.pointerId,t:e.timeStamp,...point(e)};
+ view.style.cursor='grabbing';
+};
+view.onlostpointercapture=view.onpointercancel=e=>{
+ if(start?.id===e.pointerId){start=null;view.style.cursor='grab'}
+};
+view.onpointerup=e=>{
+ if(!start||start.id!==e.pointerId)return;
+ const {x,y,t}=start, end=point(e);
+ start=null;view.style.cursor='grab';
+ if(Math.hypot(end.x-x,end.y-y)<12)send('touch',{x,y});
+ else send('drag',{x,y,x1:end.x,y1:end.y,ms:Math.min(900,Math.max(80,Math.round(e.timeStamp-t)))});
+};
+$('busy').onchange=e=>send(e.target.checked?'busy':'free');
+$('low').onchange=e=>send(e.target.checked?'low':'normal');
+$('auto').onchange=e=>send(e.target.checked?'on':'off');
+$('extra').onchange=e=>send(e.target.value);
+$('zoom').onclick=()=>send(state.mm===25?'zoom18':'zoom25');
+document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','SUMMARY'].includes(e.target.tagName))return;
+ const k={ArrowRight:'right',ArrowLeft:'left',ArrowUp:'up',ArrowDown:'down',Enter:'set',Escape:'back',d:'disp',D:'disp'}[e.key];if(k){e.preventDefault();send(k)}});
+send();
+</script></html>

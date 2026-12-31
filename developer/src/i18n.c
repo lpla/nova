@@ -61,7 +61,7 @@ const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
 }
 /* ---- loading ---- */
 static const char LANG_PATH[] = "a:\\NOVALANG.BIN";
-#ifdef __arm__
+#if defined(__arm__) && !defined(NOVA_LAB_ARM)
 extern char _end[];
 #define I18N_ARENA_END 0x0090a800u   /* b25: up to the warm-restart journal (unhook.h NJ_AT). Until b24 it ran to 0x90f800 and a
                                         large block (ru, 74 KB) overwrote the journal at 0x90a000 */
