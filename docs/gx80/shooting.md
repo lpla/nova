@@ -12,7 +12,7 @@ The `FL_EXP` flag in the [menu definitions](../../developer/src/pages.c) covers 
 | --- | --- | --- |
 | Film and LUT favourites and history | Star, apply, compare A/B, cancel with half-press and restart. The two libraries survive and cancelled previews stay out of history. | Colour of the first JPEG after the change. |
 | Compact shelf and film tuning | Cancelling a preview with a busy card restores film, variant, strength, white balance, grain, texture and the previous table checksum. | Actual colour, shutter latency and burst behaviour. |
-| Still grain | The stored setting and requests to both processing stages are tracked separately. Tests cover startup, changes, removal and two simulated refusals. | JPEG appearance and stability during capture and bursts. |
+| Still grain | The stored setting and requests to both processing stages are tracked separately. Tests cover startup, changes, removal and two simulated refusals. | Repeatability across bursts, lenses and scenes, including focus and processing delays. |
 | Video and live texture | Its value is checked independently of still grain type. | Live output, recorded video and heat. |
 | Optional redundant saves | A held shutter, active recording or a busy card defers writes. A simulated partial write stops automatic retries after three failures. Manual retry observes the shutter guard and the validated copy reloads. | Actual card timing and reliability. Avoid physical interruptions. |
 | Lens recipes | Two simulated lenses at 25 mm keep distinct identities. Switching waits for shutter release, card availability and the end of recording. | The automatic 1.3 reader stays disabled until lens identification is repeatable. |
@@ -20,12 +20,27 @@ The `FL_EXP` flag in the [menu definitions](../../developer/src/pages.c) covers 
 
 ### Hardware rehearsal with the b5c3f6c diagnostic build
 
-On one GX80 running firmware 1.3, the operator confirmed capture and magnified playback of a reference shot and a short series in RAW+JPEG with effects off. They also starred and loaded a film and cancelled another film preview with a half-press. The two JPEGs taken before and after cancellation matched visually in camera playback. With a film and LUT active, the operator confirmed A/B switching and the same effect on one shot before and three after cancellation. The first frame after a power cycle, persistence of both libraries on this device, desktop RAW integrity and development, shutter latency and a repeat on the standard profile remain outstanding.
+On one GX80 running firmware 1.3, the operator confirmed capture and magnified playback of a reference shot and a short series in RAW+JPEG with effects off. They also starred and loaded a film and cancelled another film preview with a half-press. The two JPEGs taken before and after cancellation matched visually in camera playback. With a film and LUT active, the operator confirmed A/B switching and the same effect on one shot before and three after cancellation. These checks were visual and in camera.
 
-### Two grain caveats
+### Hardware rehearsal with the df9cc3b diagnostic build
+
+The same operator repeated the saved colour test below with Portra 400 at 60% and Bleach bypass at 80%. The JPEG taken immediately after reboot, before opening NOVA, matched the reference visually. Both percentages, stars and recent histories were correct after cancelling the two previews. Screen, EVF, controls and capture also worked after the [timed USB trial](ram.md). This covers one camera and one combination. Desktop RAW integrity and development, measured shutter latency and the standard build still need separate checks.
+
+For individual shots with Portra at 60%, Live LUT and video texture off, the operator reported normal focusing, visible grain on Lumix Low and a longer wait after shutter release. These were visual observations without a stopwatch.
+
+### Three grain caveats
 
 1. **A saved level can be inactive.** By design, [the colour code](../../developer/src/feat.c) leaves still grain disabled after a cold start until a film is loaded or the grain control is changed in that session. Inspect an enlarged JPEG. Live view cannot show this effect.
 2. A refusal at the first stage turns grain off. If only the Lumix stage fails, **Rough** grain can remain. Both warnings are tested with simulated failures. Disable the effect and review a frame on any compatibility warning. These refusals were not observed on a physical GX80 during these tests.
+
+3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each shot. When requests are ahead of the worker it can keep the native Rough result until there is an idle interval of at least 1,500 ms since the last band. Two close shots without a backlog can both use Lumix. This interval is internal and cannot be timed exactly from the shutter button. Check each JPEG when consistent grain matters.
+
+The [five ARM checks](../../developer/host/test_grain_payload.py) use 32 × 4 synthetic bands. They verify luma and chroma writes, the worker priority requests, the decision across two bands of one picture, queued requests, 1,499 vs 1,500 ms idle and pass-through cases. A sentinel stands in for the camera's native effect. These tests cannot measure focus speed, write time or actual image appearance. From `developer/`, using the two output names in the [1.3 recovery guide](restoration.md), run the following checks.
+
+```sh
+python3 host/test_grain_payload.py out/gx80-fw13/restore-normal
+python3 host/test_grain_payload.py out/gx80-fw13/restore-ram
+```
 
 ## Reproduce the checks
 

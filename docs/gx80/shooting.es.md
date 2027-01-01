@@ -12,7 +12,7 @@ La marca `FL_EXP` de [las páginas del menú](../../developer/src/pages.c) abarc
 | --- | --- | --- |
 | Favoritos y Recientes de película y LUT | Marcar, aplicar, comparar A/B, cancelar con medio disparo y reiniciar conserva las listas correctas. Una prueba cancelada no entra en Recientes. | Que el JPEG del primer disparo lleve el color esperado. |
 | Selector compacto y edición de película | Al salir de la vista previa con la tarjeta ocupada se recuperan película, variante, intensidad, balance de blancos, grano, textura y suma de la tabla anterior. | Color real, latencia y respuesta al disparo en una ráfaga. |
-| Grano de fotos | Se distinguen el nivel guardado y las peticiones de activar los dos pasos del efecto. Se prueban encendido, cambio, desactivación y dos rechazos simulados. | Aspecto y estabilidad del JPEG, incluidas las ráfagas. |
+| Grano de fotos | Se distinguen el nivel guardado y las peticiones de activar los dos pasos del efecto. Se prueban encendido, cambio, desactivación y dos rechazos simulados. | Repetibilidad en ráfagas con distintas ópticas y escenas, incluidos los tiempos de enfoque y procesado. |
 | Textura de vídeo y directo | Se comprueba su valor por separado del tipo de grano de foto. | Imagen en directo, vídeo grabado y temperatura. |
 | Guardado redundante opcional | Con el disparador pulsado, grabación o tarjeta ocupada, el cambio queda pendiente. Una escritura parcial simulada detiene los reintentos tras tres fallos. El reintento manual respeta el disparador y la copia validada vuelve a cargar. | Tiempos y comportamiento de la SD real. No fuerces cortes físicos. |
 | Recetas por objetivo | Dos objetivos simulados a 25 mm conservan identidades distintas. El cambio automático espera a que acaben el disparo, la escritura y la grabación. | El lector automático de 1.3 sigue desactivado. Primero hay que identificar cada objetivo de forma repetible. |
@@ -20,12 +20,26 @@ La marca `FL_EXP` de [las páginas del menú](../../developer/src/pages.c) abarc
 
 ### Ensayo físico del perfil de diagnóstico b5c3f6c
 
-En una GX80 con firmware 1.3, el operador confirmó la captura y reproducción ampliada de una referencia y una serie corta en RAW+JPEG sin efectos. También pudo marcar una película, cargarla y cancelar con medio disparo la previsualización de otra. Los dos JPEG, antes y después de cancelar, coincidieron visualmente en reproducción. Con la película y una LUT aplicadas, el operador confirmó la comparación A/B y comprobó que la toma inicial y tres posteriores a la cancelación conservaban el efecto. La revisión se hizo en la cámara. Falta verificar el color de la primera foto tras apagar y volver a encender, la persistencia de Favoritos y Recientes en esta unidad, la integridad y el revelado de los RAW en el ordenador, los tiempos de disparo y la repetición con el perfil normal.
+En una GX80 con firmware 1.3, el operador confirmó la captura y reproducción ampliada de una referencia y una serie corta en RAW+JPEG sin efectos. También pudo marcar una película, cargarla y cancelar con medio disparo la previsualización de otra. Los dos JPEG, antes y después de cancelar, coincidieron visualmente en reproducción. Con la película y una LUT aplicadas, el operador confirmó la comparación A/B y comprobó que la toma inicial y tres posteriores a la cancelación conservaban el efecto. La revisión se hizo en la cámara.
 
-### Dos precauciones con el grano
+### Ensayo físico del perfil de diagnóstico df9cc3b
+
+El mismo operador repitió la prueba de color guardado descrita más abajo con Portra 400 al 60 % y Bleach bypass al 80 %. El primer JPEG tras reiniciar, antes de abrir NOVA, coincidió visualmente con la referencia. Los dos porcentajes, las estrellas y los historiales eran correctos tras cancelar ambas previsualizaciones. También funcionaron pantalla, visor, controles y disparo después de la [tanda USB cronometrada](ram.es.md). Es una unidad y una combinación concreta. Quedan la integridad y el revelado de los RAW en el ordenador, la medida de la latencia y la repetición con el perfil normal.
+
+En las tomas sueltas con Portra al 60 %, sin Live LUT ni textura de vídeo, el operador observó enfoque normal, grano visible en Lumix Bajo y más espera después del disparo. Se trata de observaciones visuales sin cronómetro.
+
+### Tres precauciones con el grano
 
 1. **El ajuste puede estar guardado y el efecto inactivo.** Por diseño, al arrancar [el código de color](../../developer/src/feat.c) deja desactivado el grano de foto hasta que se carga una película o se cambia el ajuste de grano en esa sesión. Comprueba el JPEG ampliado. El directo no sirve para ver este efecto.
 2. Si el firmware rechaza el primer paso se desactiva el grano. Si rechaza solo el paso Lumix puede quedar **Rough**. Se prueban ambos avisos con errores simulados. Ante cualquier aviso de incompatibilidad desactiva el efecto y revisa una toma. No hemos observado esos rechazos en una GX80 física durante estas pruebas.
+3. **Una cola de fotos puede cambiar el grano dentro de una serie.** [La rutina](../../developer/src/g9grain.c) decide en la primera banda de cada foto. Al acumularse peticiones puede conservar el resultado Rough hasta que transcurran al menos 1.500 ms de inactividad desde la última banda. Dos disparos próximos sin cola pueden usar Lumix. Es un tiempo interno que no puede medirse exactamente desde el disparador. Si la uniformidad importa, revisa cada JPEG.
+
+Las [cinco pruebas ARM](../../developer/host/test_grain_payload.py) usan bandas sintéticas de 32 × 4. Verifican las escrituras de luminancia y crominancia, las solicitudes de prioridad, la decisión en dos bandas de una misma foto, las peticiones en cola, el límite de 1.499 y 1.500 ms y los casos que conservan el resultado original. Se sustituye el efecto nativo por datos de control. Quedan fuera la velocidad de enfoque, el tiempo de guardado y el aspecto real. Desde `developer/`, con los nombres de salida de la [guía de recuperación para 1.3](restoration.es.md), ejecuta estas comprobaciones.
+
+```sh
+python3 host/test_grain_payload.py out/gx80-fw13/restore-normal
+python3 host/test_grain_payload.py out/gx80-fw13/restore-ram
+```
 
 ## Repetir las pruebas
 
