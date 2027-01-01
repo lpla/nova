@@ -133,12 +133,23 @@ After [A/B comparison in DISP](https://github.com/lpla/nova/commit/4ef5d66cfd182
 
 The first combined link with redundant saves crossed the warm-restart journal in the PC-loaded image. Both simulator builds still worked. Leave the linker assertion at `0x90a800` in place. The classic and S9 menus already delegate to the film shelf and Live LUT screen. Removing their duplicate item trees and reducing settings row metadata lets both images fit. The tests enter both shared screens through S9. `report.json` now includes `nova_bin_end` alongside `_end` and `__far_end` in `headroom_bytes`.
 
-On the Intel Mac, [3f1d35f](https://github.com/lpla/nova/commit/3f1d35f38e0aca79939bc14cbc82866def519d8b) produced these results with the public replay and LLVM 23.1.8. The Spanish block measured 26,100 bytes, read from the language directory. Locale data shares the space up to the journal. Both addresses below already meet the 64-byte alignment requirement.
+The [tested source](https://github.com/lpla/nova/commit/86cb909e084c3a1c668e3b0b2e6010351fa7655e) reserves switch animations and page pointers for 64 settings rows. Build-time assertions cover the current pages, including the combined Exposure and Focus list. The separate LUT list still holds 400 rows. The smaller settings arrays make the Spanish block fit on the PC-loaded Ubuntu build as well. This was the tightest combination in the [public tests](https://github.com/lpla/nova/actions/runs/53136080252).
 
-| Image | File bytes | Linked end | Room to journal | After the Spanish block |
-| --- | ---: | --- | ---: | ---: |
-| `payload.arm` | 639,896 | `0x8f7a00` | 77,312 | 51,212 |
-| `NOVA.BIN` | 638,544 | `0x903600` | 29,184 | 3,084 |
+The local Spanish block occupies 26,100 bytes according to its language directory. Locale data shares the space up to the journal. Both link addresses already meet the 64-byte alignment requirement. The last column subtracts that block from static headroom. It is an estimate based on the same local file for both toolchains. CI runs without the optional pack.
+
+| Toolchain | Image | File bytes | Linked end | Room to journal | After the Spanish block |
+| --- | --- | ---: | --- | ---: | ---: |
+| macOS, LLVM 23.1.8 | `payload.arm` | 639,888 | `0x8f6600` | 82,432 | 56,332 |
+| macOS, LLVM 23.1.8 | `NOVA.BIN` | 638,536 | `0x902200` | 34,304 | 8,204 |
+| Ubuntu, LLVM 18 | `payload.arm` | 647,000 | `0x8f8200` | 75,264 | 49,164 |
+| Ubuntu, LLVM 18 | `NOVA.BIN` | 645,696 | `0x903c00` | 27,648 | 1,548 |
+
+Two builds per toolchain matched byte for byte within each environment. The payload SHA-256 values were
+
+```text
+macOS   70f21367c25fbe86b9c783f7b6711925e0a3b8089df3aea14f5e07eab6fc4afd
+Ubuntu  e6e1aa4b71c0ec7aa8b441e1bef2f56b8095d5fe880069bcc6d7f956234ed5d1
+```
 
 FAR has 1,904 bytes left. Treat these numbers as link and language budgets. The camera's dynamic pool, the largest available contiguous allocation and free stack depend on live usage. The simulator stubs the webcam and cannot measure those values. Compare [camera-side leases](../../developer/src/fw.c) with the [webcam source](../../developer/src/usbcam.c) before combining features. A webcam transport test should track new frames, gaps, startup and confirmed shutdown separately. The [webcam guide](../webcam.md#pauses-menus-and-battery) explains expected pauses during camera operations.
 

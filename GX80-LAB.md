@@ -198,6 +198,8 @@ Related implementations include SYSTEM 85's [LUT favorites](https://github.com/x
 
 In the [first public build check](https://github.com/lpla/nova/actions/runs/53066389361), 90 native tests passed with one optional pack test skipped, 64 ARM tests passed and six build guard tests passed. The two 1.3 links matched. The native and ARM suites share cases. The native suite includes a test that the 1.3 lens reader stays disabled with saved bindings.
 
+The [card and recovery run](https://github.com/lpla/nova/actions/runs/53136080252) passed 125 native cases with one optional pack test skipped, 99 ARM cases and six build guard tests. The generated NLUT file has ten nonempty groups. The optional original pack has eleven. Tests calculate the expected total using the input pack plus the root and two virtual folders. Check [both memory budgets](docs/gx80/build-13.md#static-memory-with-both-menus-and-redundant-saves) when adding translations or features.
+
 The ARM simulator runs the menu and color engine with simulated peripherals. It never boots `payload.arm`. Screenshots cannot establish JPEG color, camera timing, power use or lens compatibility. A repeatable link does not validate installation or operation on hardware. Before enabling automatic selection on a physical GX80, record model, firmware, lens model, focal range and shooting state across cold starts, zoom positions, an unassigned lens and manual overrides. Keep the zoom and prime at the same focal length for the key comparison.
 
 ## Credits and scope

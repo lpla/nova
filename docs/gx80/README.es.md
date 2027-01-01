@@ -114,13 +114,17 @@ Con la comparación A/B y la reutilización de la LUT en [4ef5d66](https://githu
 
 El primer intento con guardado doble rebasó el límite del diario de reinicio en caliente para `NOVA.BIN`. Ambos simuladores seguían funcionando. Conservamos la comprobación de `0x90a800`, eliminamos dos listas duplicadas de películas y LUT y redujimos los datos de cada fila de ajustes. Las pruebas abren ambos navegadores desde S9.
 
-En el Mac, [3f1d35f](https://github.com/lpla/nova/commit/3f1d35f38e0aca79939bc14cbc82866def519d8b) produjo un `payload.arm` de 639.896 bytes. En `report.json`, `headroom_bytes` indica el espacio disponible. El bloque de español probado ocupa 26.100 bytes en una de las dos imágenes, según cómo se cargue NOVA.
+El [código probado](https://github.com/lpla/nova/commit/86cb909e084c3a1c668e3b0b2e6010351fa7655e) reserva memoria de animación para 64 filas de ajustes. La compilación comprueba que las páginas caben, incluida la combinación de Exposición y Enfoque. La lista independiente de LUT conserva sus 400 filas. El ahorro permite que quepa el español incluso en el `NOVA.BIN` generado en Ubuntu.
 
-| Región | Antes de cargar español | Después de cargar español |
+Las dos compilaciones locales y las dos de [GitHub Actions](https://github.com/lpla/nova/actions/runs/53136080252) coincidieron byte por byte dentro de cada entorno. El componente principal mide 639.888 bytes en el Mac y 647.000 en Ubuntu. Consulta las [huellas y direcciones](build-13.md#static-memory-with-both-menus-and-redundant-saves). La última columna estima lo que queda al restar los 26.100 bytes del bloque de español local. GitHub utiliza datos sintéticos.
+
+| Entorno y región de `headroom_bytes` | Antes de cargar español | Después de cargar español |
 | --- | ---: | ---: |
-| `_end` del componente principal | 77.312 bytes | 51.212 bytes |
-| `nova_bin_end` de `NOVA.BIN` | 29.184 bytes | 3.084 bytes |
-| `__far_end` de FAR | 1.904 bytes | 1.904 bytes |
+| Mac, `_end` del componente principal | 82.432 bytes | 56.332 bytes |
+| Mac, `nova_bin_end` de `NOVA.BIN` | 34.304 bytes | 8.204 bytes |
+| Ubuntu, `_end` del componente principal | 75.264 bytes | 49.164 bytes |
+| Ubuntu, `nova_bin_end` de `NOVA.BIN` | 27.648 bytes | 1.548 bytes |
+| Ambos, `__far_end` de FAR | 1.904 bytes | 1.904 bytes |
 
 Los márgenes corresponden a espacios independientes. Para estudiar una combinación con la webcam en la cámara hay que medir por separado la memoria dinámica, el mayor bloque disponible, los fallos de reserva y la estabilidad del flujo. El emulador simula los periféricos. La [guía de webcam](../webcam.md#pauses-menus-and-battery) describe pausas normales al abrir menús o grabar. Una pausa aislada no demuestra agotamiento de memoria.
 
