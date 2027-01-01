@@ -32,6 +32,18 @@ def exercise(br,url):
     p.keyboard.press("d")
     trial=check()
     assert trial["preview"]==1 and trial["film"]=="Portra 400" and trial["recent"]==initial["recent"]
+    # Drag up from SET. This used to confirm the film and rewrite Recents.
+    assert p.locator("#groups").is_hidden()
+    x = box["x"] + box["width"] / 2
+    p.mouse.move(x, box["y"] + box["height"] * 438 / 480)
+    p.mouse.down()
+    p.mouse.move(x, box["y"] + box["height"] * 316 / 480, steps=8)
+    p.mouse.up()
+    moved = check()
+    assert moved["preview"] and moved["list"] == -1 and moved["recent"] == initial["recent"]
+    p.keyboard.press("ArrowUp")
+    returned = check()
+    assert returned["film"] == trial["film"] and returned["list"] == trial["list"]
     p.keyboard.press("Escape")
     assert check()["film"]=="Classic Chrome"
     p.locator("#faults summary").click()
@@ -116,11 +128,29 @@ def exercise(br,url):
     check("down")
     assert check("star")["luts"] == [first, "Bleach bypass"]
     assert check("set")["lut_recent"] == ["Bleach bypass", first]
-    assert check("#luts button >> nth=0")["live_name"] == "Bleach bypass"
+    favorite = check("#luts button >> nth=0")
+    assert favorite["live_name"] == "Bleach bypass"
+    p.keyboard.press("g")
+    assert check()["groups"] >= 3
+    assert p.locator("#groups").is_disabled() and p.locator("#luts button").first.is_disabled()
+    p.keyboard.press("Escape")
+    cancel = check()
+    assert (cancel["focus"], cancel["list"]) == (first, 1)
     p.screenshot(path=str(ROOT/"out/library.png"),full_page=True)
     p.set_viewport_size({"width":390,"height":844})
     assert p.evaluate("document.documentElement.scrollWidth")<=390
     p.screenshot(path=str(ROOT/'out/mobile.png'),full_page=True)
+    assert check("groups")["groups"] >= 3
+    assert p.evaluate("document.documentElement.scrollWidth") <= 390
+    p.screenshot(path=str(ROOT/"out/groups.png"), full_page=True)
+    check("right")
+    check("right")
+    jumped = check("set")
+    assert (jumped["focus"], jumped["list"]) == ("Agfa Ultra 100", -1)
+    assert jumped["table_sum"] == favorite["table_sum"] and jumped["lut_recent"] == favorite["lut_recent"]
+    assert check("disp")["preview"] and p.locator("#groups").is_disabled()
+    assert check("down")["focus"] != jumped["focus"]
+    assert check("back")["table_sum"] == favorite["table_sum"]
     assert not errors,errors
     br.close()
 
