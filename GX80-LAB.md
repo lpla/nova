@@ -17,7 +17,7 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 
 - In Film Simulation or Live LUT, press **F** in the browser or use the star to mark the highlighted item. Films and LUTs each have 48 slots, in the order you marked them.
 - Open **Live LUT → Groups** or press **G** in the browser to jump directly to a group. In the full list, **Left** and **Right** on a LUT or a horizontal swipe across its row move between nonempty groups.
-- Click a saved item to position the cursor. **DISP** previews the selection. **Back** restores the previous color, even with the virtual card unavailable. **SET** confirms the choice. Confirming an already active row in the normal list turns it off.
+- Click a saved item to position the cursor. **DISP** previews the selection. Press **C** to alternate between the original color (A) and the trial (B). **SET** keeps the visible side. Confirming an already active row in the normal list turns it off.
 - Check the two eight-entry histories, then restart. Changing the catalog can hide a missing or ambiguous item. Its position remains reserved. File identity depends on the source and name. Replacing the content under the same name can change the resulting color.
 - Switch between the simulated zoom and prime at 25 mm, edit one recipe, save it and switch back. A film selected manually after the swap wins, even if the lens changed while the menu was open. The next lens change or restart can load a saved recipe again. These are synthetic lens identities. The automatic reader for real firmware 1.3 remains disabled pending on-camera identification.
 
@@ -35,7 +35,24 @@ These are simulator frames from a clean checkout. The generated pack has differe
 2. The index lists the entire catalog, including when you start in Favorites or Recent. Card files come first when present. Empty groups disappear. Amber marks the group under the cursor. **Back** preserves the current filter and position.
 3. Tap **Negative colour** or use the arrows and **SET**. The full list opens at **Agfa Ultra 100** in the demo. Check that the applied LUT and the history are unchanged. Press **DISP** to try it, or **SET** to toggle that row.
 4. In **DISP**, use **Left/Right** for neighbors and **Up/Down** for the previous or next group. Swipe up to advance and down to go back. Films remember your place in each category during the session. A full LUT list jumps to the first LUT in each group. Filtered LUT lists stay inside the filter. Exit DISP to reopen the index.
-5. Press **Back** or **DISP** to recover the original film, variant, strength and overlaid LUT. **SET** keeps the final choice and updates Recent. Dragging vertically from the confirmation strip used to act as a tap. It now leaves the preview open.
+5. Press **Back** or **DISP** to recover the original film, variant, strength and overlaid LUT. **SET** on B accepts the trial and updates Recent. Dragging vertically from the confirmation strip used to act as a tap. It now leaves the preview open.
+
+### Compare with the starting color
+
+| A · Before opening DISP | B · Trial |
+| --- | --- |
+| ![Portra 400 variant 2 at 70% with Sepia at 80%](docs/gx80/compare-a.png) | ![Classic Chrome at 70% with Sepia still at 80%](docs/gx80/compare-b.png) |
+
+1. Apply **Portra 400**. In **Fine-tune**, select variant 2 and 70% strength. In **Live LUT**, apply **Sepia** and set opacity to 80%. Highlight **Classic Chrome** in Film Simulation and press **DISP**. You start on B.
+2. Press **C** in the browser or tap **Show A**. A includes the entire starting combination, even if a film and LUT were already active. The top strip shows the visible film or base, strength, variant number when nonzero, LUT and opacity. Film strength and LUT opacity are independent. Tap **Show B** to return. The simulator also accepts the AF/AE key event inside this preview. The physical mapping still needs a camera check.
+3. Block the virtual card **after** loading B. Alternate twice. Both sides still work. Arrows always navigate from B. If loading another entry fails while viewing A, you keep A and the previous cursor. Unblock the card to try another entry.
+4. **SET** or a tap in the center of the bottom strip keeps the visible side. On A it closes without adding B to Recent. **Back**, **DISP** or a half-press cancels from either side. Try this again from Live LUT with an active film.
+
+The [regression tests](developer/host/test_library.py) check the composed tables, settings, history, file operations and V-Log film restoration. The simulator uses a static background. Compare the labels and computed tables here. Judge color on photographs separately.
+
+**File reads.** Switching sides exchanges the two DISP backups and their cache information. It needs no additional full-size tables. For the chart, the active LUT is reused only when the index and input base match. In the simulator, changing Sepia from 100% to 90% to 80% went from two additional file opens to zero, with the same computed tables for each opacity. Changing to an uncached LUT still opens a file. Camera timing still needs a separate measurement.
+
+The comparison draws on [Try Live](https://github.com/Elaina0510/nova/pull/1), [quick restore in #29](https://github.com/frxncyyy/nova/pull/29) and the [film indicator in the GX85 fork](https://github.com/frxncyyy/nova/issues/74). [Text size and contrast](https://github.com/frxncyyy/nova/issues/53) need checking in daylight. It is limited to DISP. The chart optimization builds on the opacity work in [#31](https://github.com/frxncyyy/nova/issues/31) and the caching idea in [A墨白’s port](https://github.com/zxy-10/lumix-gx85-by-xhs-amobai). This branch keeps only the active table and the existing preview backups.
 
 **Try a failed read.** Choose the simulated 25 mm prime and open **Fine-tune → Film variant**. Block the virtual card under **Pruebas de tarjeta y apagado**, then press **Right** in the simulated menu. The previous scan, table and automatic recipe should remain active. Unblock the card and retry. A successful edit becomes manual. The [library tests](developer/host/test_library.py) also use a synthetic `.GX3` to check **Input base** in both directions. If the read fails, the previous base, film, LUT and saved settings survive. V-Log temporarily replaces the film on a successful change. Returning to camera style restores it.
 
@@ -105,6 +122,11 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/keep-active-lut](https://github.com/lpla/nova/tree/fix/keep-active-lut) | A short read of a second LUT leaves the first one active. Retry or turn it off. | `python3 host/test_lut_selection.py` |
 | [fix/card-lut-rescan](https://github.com/lpla/nova/tree/fix/card-lut-rescan) | Two card files with identical screen labels stay distinct. Removing the active file restores the previous color. | `python3 host/test_lut_rescan.py` |
 | [fix/lut-group-navigation](https://github.com/lpla/nova/tree/fix/lut-group-navigation) | Left on the first LUT in a group reaches the preceding nonempty group. Moving the cursor preserves the applied LUT. | `python3 host/test_lut_groups.py` |
+| [fix/disp-drag](https://github.com/lpla/nova/tree/fix/disp-drag) | On upstream a vertical drag dismisses DISP. Keep it open while preserving taps and horizontal movement. The lab also supports vertical navigation. | `python3 host/test_disp_drag.py` |
+| [fix/lut-base](https://github.com/lpla/nova/tree/fix/lut-base) | A short read during a switch to or from V-Log leaves the active card LUT, film and input base intact. | `python3 host/test_lut_base.py` |
+| [fix/film-variant](https://github.com/lpla/nova/tree/fix/film-variant) | Reject incomplete scans, invalid samples and a variant that resolves to the canonical scan. Allow retry. | `python3 host/test_film_variant.py` |
+
+The three latest tests build temporary host executables with generated data. They replace the ARM memory fences with host fences in a temporary source copy and stub peripheral functions. They do not require the other branches, a camera or a firmware image.
 
 ## Reviewing a change
 
@@ -114,7 +136,7 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 4. Commit locally and run the [two 1.3 builds](docs/gx80/build-13.md#build-twice-then-compare) for changes to camera sources. Review the output and both memory margins. The [workflow](.github/workflows/gx80-simulator.yml) checks pushes and pull requests targeting `lab/gx80`.
 5. Include the commit, tool versions, steps, expected and actual behavior, results and remaining hardware questions. Use synthetic settings for reproductions. Keep dumps, binaries and personal card contents out of Git.
 
-For the optional browser check, install `playwright` in the simulator virtual environment and run `python3 host/test_ui.py --chromium "/path/to/chrome"` with your existing Chromium or Chrome executable. Repeat with `--arm`. It uses a temporary card and checks the keyboard shortcut, a drag starting on SET, preview cancellation and a 390 px viewport. CI covers the HTTP bridge separately.
+For the optional browser check, install `playwright` in the simulator virtual environment and run `python3 host/test_ui.py --chromium "/path/to/chrome"` with your existing Chromium or Chrome executable. Repeat with `--arm`. It uses a temporary card and checks G and C, the A/B button, a drag starting on SET, preview cancellation and a 390 px viewport. CI covers the HTTP bridge separately.
 
 When updating these instructions, run `python3 tools/check_gx80_docs.py` in `developer/`. CI checks the local links, shell syntax and agreement between the English and Spanish commands. Try the steps in a new clone before changing the reference results.
 

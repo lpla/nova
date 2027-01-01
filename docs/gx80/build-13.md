@@ -127,6 +127,8 @@ The two memory regions are independent. Watch FAR separately. Four existing unus
 
 On the same Intel Mac with LLVM 23.1.8, [b880988](https://github.com/lpla/nova/commit/b8809880bc64894719aa03023ecbc55f61de045e) produced a 629,660-byte `payload.arm` with SHA-256 `28cd3d95e7880730f70a5ce5cfb255acae85de3b1f3cc0cc7f853b0228df14d1`. Two builds matched for all three files. The 703 rewrites still passed. The main margin fell by 2,048 bytes to 60,928 bytes. FAR still had 1,904 bytes free. Use the [workflow history](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80) for later revisions and the Ubuntu toolchain.
 
+After [A/B comparison in DISP](https://github.com/lpla/nova/commit/4ef5d66cfd18258833377b04bd4cc8ad7ea494ff), the same Mac produced a 631,716-byte `payload.arm` with SHA-256 `4f913d7decdacbea060e7cb41ccbcfc7afdc6cd2ca5af842c0c3b8bed5c4f5b9`. Both builds matched for the payload, rewrite table and report. The 703 rewrites passed with zero unresolved addresses. The main margin was 58,880 bytes and FAR had 1,904 bytes free.
+
 ## Troubleshooting
 
 | Symptom | Next step |

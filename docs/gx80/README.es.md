@@ -106,6 +106,8 @@ En el [commit 226059a](https://github.com/lpla/nova/commit/226059a605593727ed71e
 
 Con el índice y la navegación en DISP, las dos compilaciones de [b880988](https://github.com/lpla/nova/commit/b8809880bc64894719aa03023ecbc55f61de045e) en el mismo Mac dieron **629 660 bytes**. Quedaron **60 928 bytes** de margen principal y **1 904** en FAR. La tabla de conversiones conserva los 703 cambios previstos. Las dos ejecuciones produjeron archivos idénticos al comparar `payload.arm`, `V13_REWRITE.tsv` y `report.json` por separado.
 
+Con la comparación A/B y la reutilización de la LUT en [4ef5d66](https://github.com/lpla/nova/commit/4ef5d66cfd18258833377b04bd4cc8ad7ea494ff), las dos ejecuciones en el mismo Mac volvieron a coincidir en los tres archivos. El componente ocupa **631 716 bytes**. Quedan **58 880 bytes** de margen principal y **1 904** en FAR. Se mantienen los 703 cambios y no quedan direcciones sin resolver.
+
 **Qué queda pendiente.** El conversor utiliza respuestas ya registradas y comprueba que la tabla de restauración sigue intacta. No vuelve a obtenerla a partir de las imágenes de Panasonic. Hace falta revisar por separado cualquier cambio que afecte a esas direcciones o añada nuevos puntos de modificación. La prueba de enlace tampoco confirma el arranque, el apagado ni la lectura de un objetivo real.
 
 ### Si algo falla
@@ -159,7 +161,7 @@ La detección simulada espera lecturas estables, modo P o A y menú cerrado. **E
 ### Favoritos, Recientes y Live LUT
 
 - Pulsa **F** o la estrella para marcar y desmarcar la selección. Hay 48 favoritos para películas y otros 48 para LUT. Al llenar la lista tendrás que quitar una marca para añadir otra.
-- Pulsa un nombre guardado para situar el cursor. **DISP** previsualiza, **Atrás** cancela y **SET** confirma. En la lista normal, confirmar la entrada ya activa la desactiva.
+- Pulsa un nombre guardado para situar el cursor. **DISP** previsualiza, **C** alterna entre el color anterior y el de prueba, **Atrás** cancela y **SET** conserva lo que estás viendo. En la lista normal, confirmar la entrada ya activa la desactiva.
 - Marca una LUT y cancela la vista previa. Debe estar en Favoritos y seguir fuera de Recientes. Aplícala, elige otra y vuelve a la primera. Aparecerá delante sin duplicarse. Cada historial conserva ocho entradas.
 - En la lista completa, **←** y **→** o un deslizamiento horizontal sobre una LUT cambian de grupo sin aplicarla.
 - Si cambias de catálogo, un elemento ausente o ambiguo puede quedar oculto y seguir ocupando su plaza. El nombre y el origen identifican el archivo. Sustituir su contenido bajo el mismo nombre puede alterar el color.
@@ -176,9 +178,26 @@ Las capturas muestran el menú de un clon limpio. El catálogo sintético tiene 
 2. El índice muestra cuántas LUT hay en cada grupo. Omite los grupos vacíos y coloca primero los archivos de la tarjeta si los hay. El color ámbar señala el grupo del cursor. Prueba a abrirlo desde **Favoritos** o **Recientes**. **Atrás** mantiene el filtro y recupera la posición.
 3. Toca **Negativo color** (*Negative colour*) o llega con las flechas y pulsa **SET**. En la demostración volverás a la lista completa con **Agfa Ultra 100** seleccionada. La LUT aplicada y el historial siguen iguales. Para probarla pulsa **DISP**. Para activarla desde la lista pulsa **SET**.
 4. En **DISP**, usa **← →** para comparar entradas contiguas. **↓** o deslizar hacia arriba avanza al siguiente grupo. **↑** o deslizar hacia abajo vuelve al anterior. En Películas se recuerda el carrete de cada categoría durante la sesión. En la lista completa de LUT se salta a la primera de cada grupo. Si filtras las LUT, la comparación queda dentro de esa lista.
-5. **Atrás** o **DISP** recuperan la película, la variante, la intensidad y la LUT superpuesta que tenías al empezar. **SET** guarda la elección final en Recientes. Prueba a deslizar hacia arriba desde el centro de la franja de confirmación. Antes se podía aplicar el color por accidente. Ahora la vista previa sigue abierta.
+5. **Atrás** o **DISP** recuperan la película, la variante, la intensidad y la LUT superpuesta que tenías al empezar. **SET** sobre B confirma la prueba y actualiza Recientes. Prueba a deslizar hacia arriba desde el centro de la franja de confirmación. Antes se podía aplicar el color por accidente. Ahora la vista previa sigue abierta.
 
 La navegación parte de la [petición de esmuz sobre Live LUT](https://github.com/frxncyyy/nova/issues/56), las [categorías propuestas por Elaina0510](https://github.com/frxncyyy/nova/pull/29) y la [comparación de películas en DISP de MajorTon23](https://github.com/MajorTon23/nova/commit/bf8e902db8f3ab6432a27b9dc136265e890b4e74) recogida en [la integración de la GX85](https://github.com/frxncyyy/nova/issues/74). En este fork se reutilizan el selector, el historial y las tablas de color del laboratorio.
+
+### Comparar con el color de partida
+
+| A · Al entrar en DISP | B · Prueba |
+| --- | --- |
+| ![Portra 400 con variante 2 al 70 % y Sepia al 80 %](compare-a.png) | ![Classic Chrome al 70 % con la misma LUT Sepia al 80 %](compare-b.png) |
+
+1. Activa **Portra 400**. En **Ajuste fino** elige la variante 2 y baja la intensidad al 70 %. En **Live LUT** aplica **Sepia** y baja la opacidad al 80 %. Vuelve a Películas, sitúate en **Classic Chrome** y pulsa **DISP**. Empiezas en **B**.
+2. Pulsa **C** en el navegador o toca **Ver A** (*Show A*). **A** recupera toda la combinación anterior, incluida la LUT. En la franja superior verás la película o la base, la intensidad, el número de variante si es distinta de la original, la LUT y su opacidad. Con **Ver B** regresas a la prueba. El simulador también admite el evento AF/AE dentro de DISP. Queda por comprobar el botón físico.
+3. Bloquea la tarjeta virtual **después** de cargar B y alterna varias veces. Las dos opciones siguen disponibles. Las flechas parten de la posición de B. Si falla la lectura de otra entrada mientras ves A, conservas A y la posición anterior. Desbloquea la tarjeta para continuar.
+4. Pulsa **SET** o toca el centro de la franja inferior. En A se cierra sin añadir B a Recientes. En B se aplica la prueba. **Atrás**, **DISP** o pulsar el disparador hasta la mitad cancelan desde ambos lados. Repite la prueba desde Live LUT con una película activa.
+
+El fondo del simulador es fijo. Las [pruebas de color](../../developer/host/test_library.py) comparan las tablas calculadas, el historial, los accesos a archivos y la recuperación de la película al salir de V-Log. Para juzgar el color final hacen falta fotografías.
+
+**Lecturas de tarjeta.** A y B intercambian las dos tablas de respaldo que ya usaba DISP. La carta reutiliza la LUT activa cuando coinciden la entrada y la base. Antes, pasar Sepia del 100 % al 90 % y luego al 80 % abría dos veces más el archivo. Ahora son cero aperturas adicionales y las tablas resultantes coinciden para cada opacidad. Probar otra LUT que no está en memoria sí requiere leerla. El tiempo que se gana en la GX80 queda por medir.
+
+La comparación recoge ideas de [Try Live](https://github.com/Elaina0510/nova/pull/1), la [restauración rápida de la PR 29](https://github.com/frxncyyy/nova/pull/29) y el [indicador de película del fork de la GX85](https://github.com/frxncyyy/nova/issues/74). Queda por comprobar [el tamaño y el contraste del texto](https://github.com/frxncyyy/nova/issues/53) a pleno sol. Aquí el indicador solo aparece en DISP. Para la carta se revisaron la [opacidad de la incidencia 31](https://github.com/frxncyyy/nova/issues/31) y la [caché de A墨白](https://github.com/zxy-10/lumix-gx85-by-xhs-amobai). El laboratorio conserva la tabla activa y los respaldos de la vista previa.
 
 ### Guardado y recuperación
 
@@ -200,8 +219,16 @@ Para los menús internos en español instala las dependencias del simulador ARM 
 
 ## Correcciones y contribuciones
 
-Cada [corrección independiente](../../GX80-LAB.md#standalone-fixes) parte de la base original. Se pueden revisar por separado el fallo de lectura de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. El [registro de propuestas](../../GX80-LAB.md#what-goes-into-this-fork) enlaza las incidencias, aportaciones de otros forks y pruebas pendientes.
+Las [seis correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Cada prueba prepara sus propios datos y compila el simulador en un directorio temporal con sustitutos para las barreras ARM y los periféricos.
 
-La [prueba opcional del navegador](../../developer/host/test_ui.py) usa una tarjeta temporal. Instala `playwright` en el entorno virtual del simulador y ejecuta `python3 host/test_ui.py --chromium "/ruta/al/ejecutable/de/Chrome"`. Repite con `--arm`. Comprueba el atajo G, el gesto que comienza en SET, la cancelación y la vista de 390 píxeles de ancho. La integración continua prueba el servidor HTTP por separado.
+| Rama | Qué comprobar | Prueba |
+| --- | --- | --- |
+| [fix/disp-drag](https://github.com/lpla/nova/tree/fix/disp-drag) | En upstream el arrastre vertical cerraba DISP. La corrección mantiene abierta la vista y conserva el toque y el gesto horizontal. La navegación vertical por grupos es propia del laboratorio. | `python3 host/test_disp_drag.py` |
+| [fix/lut-base](https://github.com/lpla/nova/tree/fix/lut-base) | Si se interrumpe la lectura al cambiar de base en cualquier dirección, se conservan película, LUT y base. | `python3 host/test_lut_base.py` |
+| [fix/film-variant](https://github.com/lpla/nova/tree/fix/film-variant) | Los datos incompletos, las muestras inválidas y una variante que apunta a la tabla original dejan intacto el color. Se puede reintentar. | `python3 host/test_film_variant.py` |
+
+El [registro de propuestas](../../GX80-LAB.md#what-goes-into-this-fork) enlaza las incidencias, aportaciones de otros forks y pruebas pendientes.
+
+La [prueba opcional del navegador](../../developer/host/test_ui.py) usa una tarjeta temporal. Instala `playwright` en el entorno virtual del simulador y ejecuta `python3 host/test_ui.py --chromium "/ruta/al/ejecutable/de/Chrome"`. Repite con `--arm`. Comprueba los atajos G y C, el botón de comparación, el gesto que comienza en SET, la cancelación y la vista de 390 píxeles de ancho. La integración continua prueba el servidor HTTP por separado.
 
 Antes de proponer un cambio, anota el caso mínimo, el resultado esperado y el observado. Incluye sistema, arquitectura, commit, versiones y pruebas ejecutadas. Para cambios de cámara, añade los márgenes de memoria y los dos informes de compilación. Separa los resultados de escritorio, ARM, enlace 1.3 y cámara. Quita rutas personales, números de serie y datos de usuario. Conserva en local los volcados, los archivos de la SD y los binarios.
