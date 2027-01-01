@@ -204,6 +204,27 @@ class Recipes(unittest.TestCase):
         self.assertEqual((a["bound"],a["strength"],b["bound"],b["strength"]),(PORTRA,80,CHROME,80))
         self.assertEqual([s["bound_strength"] for s in self.run_card(P,Z)],[80,80])
 
+    def test_manual_choice_after_swap_in_open_menu(self):
+        # No lens poll runs between mounting the prime and selecting Gold.
+        shelf = Z + " :home b15 S b23 :lens2 b45 =Gold_200"
+        manual, settled, zoom, prime = self.run_card(shelf + " S b40", ":close b145", Z, P)
+        self.assertEqual((settled["name"], settled["bound"]), ("SIM PRIME", PORTRA))
+        self.assertEqual((settled["film"], settled["status"]), ("Gold 200", "Manual"))
+        for key in ("table_sum", "recent", "manual"):
+            self.assertEqual(manual[key], settled[key], key)
+        self.assertEqual((zoom["film"], prime["film"]), (CHROME, PORTRA))
+
+    def test_change_lens_after_manual_selection_in_menu(self):
+        manual, prime = self.run_card(Z + " :home b15 S b23 =Gold_200 S b40", ":lens2 :close b145")
+        self.assertEqual((manual["film"], prime["film"]), ("Gold 200", PORTRA))
+
+    def test_swap_during_preview_only_committed_choice_wins(self):
+        preview = Z + " :home b15 S b23 =Gold_200 P b32 :lens2 b20 "
+        cancel, commit = self.run_card(preview + "B :close b145", preview + "S :close b145")
+        self.assertEqual((cancel["film"], cancel["status"]), (PORTRA, "Applied"))
+        self.assertEqual((commit["film"], commit["status"]), ("Gold 200", "Manual"))
+        self.assertEqual(commit["bound"], PORTRA)
+
     def test_corrupt_primary_no_partial_parse(self):
         self.run_card(Z)
         good=self.cfg.read_bytes()

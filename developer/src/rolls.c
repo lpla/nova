@@ -79,11 +79,23 @@ static int ready(void) {
 #endif
 }
 
+/* Polling pauses while a menu is open. A fresh read may invalidate the last
+ * stable identity, but only roll_poll can establish a new one. */
+static int lens_still_mounted(void) {
+    lens_info current;
+    return valid(&stable) && ready() && read_lens(&current) && same(&stable, &current);
+}
+
 int roll_count(void) { return library_count(FILM_HISTORY); }
 int roll_at(int i) { return library_at(FILM_HISTORY, i); }
 static void remember(int id) { library_remember(FILM_HISTORY, id); }
 void roll_manual(int id) {
     overlay=0; remember(id);
+    if (roll_auto && !lens_still_mounted()) {
+        /* Reserve this choice for the next stable lens, not the old one. */
+        stable.name[0] = 0;
+        samples = 0;
+    }
     locked=1; copy_lens(&visited,&stable);
     status="Manual";
 }
@@ -326,8 +338,7 @@ void roll_enable(void) {
     status=roll_auto?"Waiting":"Off";
 }
 const char *roll_bind(int remove) {
-    lens_info check;
-    if (!roll_auto || !ready() || feat_preview_active() || !valid(&stable) || !read_lens(&check) || !same(&stable,&check))
+    if (!roll_auto || feat_preview_active() || !lens_still_mounted())
         return "Close menu and wait for lens";
     int i=find(&stable);
     if (remove) {
