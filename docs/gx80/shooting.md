@@ -16,7 +16,7 @@ The `FL_EXP` flag in the [menu definitions](../../developer/src/pages.c) covers 
 | Video and live texture | Its value is checked independently of still grain type. | Live output, recorded video and heat. |
 | Optional redundant saves | A held shutter, active recording or a busy card defers writes. A simulated partial write stops automatic retries after three failures. Manual retry observes the shutter guard and the validated copy reloads. | Actual card timing and reliability. Avoid physical interruptions. |
 | Lens recipes | Two simulated lenses at 25 mm keep distinct identities. Switching waits for shutter release, card availability and the end of recording. | The automatic 1.3 reader stays disabled until lens identification is repeatable. |
-| Webcam and monitor | Allocation, colour phases, errors and cancellation. The [USB measurements](ram.md) on `b5c3f6c` include one short comparison, a disconnect and a separate sequence gap. The [recovery changes](restoration.md) have ARM coverage only. | Isolate the link failure and complete a sustained stream. HUD, Open Gate, higher 4K bitrates and video combinations remain separate experiments. |
+| Webcam and monitor | Allocation, colour phases, errors and cancellation. The [USB measurements](ram.md) on `b5c3f6c` include one short comparison, a disconnect and two separate sequence gaps. The [recovery changes](restoration.md) have ARM coverage only. | Isolate the link failure and complete a sustained stream. HUD, Open Gate, higher 4K bitrates and video combinations remain separate experiments. |
 
 ### Hardware rehearsal with the b5c3f6c diagnostic build
 

@@ -46,7 +46,7 @@ La [corrección independiente](https://github.com/lpla/nova/tree/fix/webcam-enco
 
 ## Distinguir un salto de secuencia de una desconexión
 
-Ejecuta las [cinco pruebas del lector](../../developer/host/test_stream_timing.py) desde `developer/`. Usan `Ring.frames` del cliente Python de NOVA con tres búferes simulados y un reloj controlado.
+Ejecuta las [seis pruebas del lector](../../developer/host/test_stream_timing.py) desde `developer/`. Usan `Ring.frames` del cliente Python de NOVA con tres búferes simulados y un reloj controlado.
 
 ```sh
 python3 host/test_stream_timing.py -v
@@ -58,10 +58,14 @@ A 30 Hz, una demora de 100 ms en la aplicación, la consulta de RAM, la lectura 
 
 `GapWindow` permite observar hasta tres fotogramas posteriores o 500 ms tras un único salto hacia delante. El límite se revisa entre llamadas síncronas y no interrumpe una operación USB pendiente. El salto sigue siendo un fallo de continuidad. Detén la prueba ante otro salto, un búfer sobrescrito, errores de transporte o cámara, batería baja o contadores desactualizados. Mantén el límite de tiempo total. El cliente normal de webcam sigue igual.
 
+Una [tercera tanda con la versión anterior](ram.es.md) dio otra secuencia de tiempos. En [el lector](../../webcam/engine/gx80cam.py), la misma cabecera puede confirmar el fotograma pendiente y elegir el siguiente búfer. Con una lectura lenta del 976 y una comprobación también lenta, el 976 puede seguir intacto cuando el 978 ya es el más reciente. El lector entrega el 976 y pasa al 978. Cuando se consulta la RAM tras entregar el 976, esa cabecera ya se ha leído.
+
+La sexta prueba usa tres búferes, un productor a 30 Hz, un instante de publicación elegido y tiempos redondeados a milisegundos. Una lectura de 38 ms y una verificación de 37 ms reproducen los intervalos observados de 100 y 18 ms. Aunque se quite la demora posterior de 7 ms, se sigue omitiendo el 977. En el modelo desaparece el salto si el bloque se lee en 9 ms o si la verificación tarda 2 ms. Se desconoce el instante real en que la cámara publicó cada fotograma. Las duraciones incluyen esperas del controlador y de la planificación del Mac, que tenía mucha carga. No permiten atribuir el retraso a un dispositivo concreto.
+
 ## Qué queda por probar en una GX80
 
 1. Con la batería cargada, empieza sin USB ni HDMI. Comprueba apertura y cierre de NOVA, media pulsación, reproducción, vuelta al directo y una fotografía RAW+JPEG. Hazlo antes de usar la webcam.
 2. En un ensayo aparte, usa un cable directo y el monitor de diagnóstico en reposo. Empieza sin película ni LUT. Comprueba que se recibe vídeo y que la cámara confirma el final. Registra por separado saltos de secuencia, errores de transporte y contadores de memoria.
 3. Comprueba de nuevo el visor, la pantalla, la reproducción y el disparo. Si la conexión y la parada son normales, repite después con una película, una LUT y ambas. Detente ante un aviso o falta de respuesta. Evita forzar una desconexión o un bloqueo del codificador en la cámara.
 
-Los dos incidentes [observados con la versión anterior](ram.es.md) tuvieron finales distintos. No hay constancia de que la cámara alcanzara esas etapas de recuperación. La causa del primer corte USB sigue abierta.
+Las [pruebas con la versión anterior](ram.es.md) incluyen una desconexión y dos saltos de secuencia en tandas distintas. No hay constancia de que la cámara alcanzara esas etapas de recuperación. La causa del primer corte USB sigue abierta.

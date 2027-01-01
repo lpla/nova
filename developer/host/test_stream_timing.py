@@ -33,7 +33,10 @@ class Producer:
     def header(self):
         if self.elapsed > 17:
             self.delay("header")
-        seq = 815 + self.elapsed * 30 // 1000
+        return self.slots(815 + self.elapsed * 30 // 1000)
+
+    @staticmethod
+    def slots(seq):
         slots = [None] * 3
         for q in range(seq - 2, seq + 1):
             slots[q % 3] = (q, 32, q, 0)
@@ -48,6 +51,26 @@ class Producer:
         if self.loads == 2 and self.mode != "normal":
             delay = 127 if self.mode == "torn" else 26
         self.elapsed += delay
+        return bytes(n)
+
+
+class DelayedVerification(Producer):
+    """Approximate the third GX80 trace. Slot publication phase is synthetic."""
+    def __init__(self, payload, verify):
+        super().__init__("verification")
+        self.payload, self.verify = payload, verify
+        self.elapsed = 9  # 25 ms until slot 976 becomes available
+        self.pending = None
+
+    def header(self):
+        if self.pending is not None:
+            self.elapsed += {975: 0, 976: self.verify}.get(self.pending, 2)
+            self.pending = None
+        return self.slots(975 + self.elapsed * 30 // 1000)
+
+    def read(self, addr, n):
+        self.pending = addr
+        self.elapsed += {975: 0, 976: self.payload}.get(addr, 9)
         return bytes(n)
 
 
@@ -71,6 +94,35 @@ def receive(mode, instrument):
 
 
 class Timing(unittest.TestCase):
+    def test_slow_read_and_verification_can_skip_an_intact_slot(self):
+        def replay(payload_ms, verify_ms, consumer_ms):
+            clock = DelayedVerification(payload_ms, verify_ms)
+            ring = cam.Ring(clock, 0)
+            ring.hdr = clock.header
+            stats, frames = {}, []
+            with patch.object(cam, "time", clock):
+                it = ring.frames(stats=stats, timeout=2)
+                for _ in range(6):
+                    frame = next(it)
+                    frames.append((frame.seq, clock.elapsed - 9))
+                    if frame.seq == 976:
+                        clock.elapsed += consumer_ms
+                it.close()
+            return frames, stats
+
+        # The header verifying 976 already advertises 978 before the
+        # application processes 976. No slot overwrite or USB error required.
+        frames, stats = replay(38, 37, 7)
+        self.assertEqual(frames[:3], [(975, 0), (976, 100), (978, 118)])
+        self.assertEqual([seq for seq, _ in frames[3:]], [979, 980, 981])
+        self.assertEqual(stats, {"skipped": 1})
+        self.assertEqual(replay(38, 37, 0)[1], stats)
+        for delays in ((9, 37, 7), (38, 2, 7), (9, 2, 7)):
+            with self.subTest(delays=delays):
+                frames, stats = replay(*delays)
+                self.assertEqual([seq for seq, _ in frames], list(range(975, 981)))
+                self.assertEqual(stats, {})
+
     def test_normal_or_overwritten_slot(self):
         for mode in ("normal", "torn"):
             with self.subTest(mode=mode):
