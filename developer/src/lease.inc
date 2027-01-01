@@ -20,10 +20,15 @@ void *p_lease(u32 size)
     u32 r[3] = {0, 0, 0};
     void *p = 0;
     if (lease_p) return lease_refuse(size, LEASE_BUSY);
-    if (p_recording()) return lease_refuse(size, LEASE_REC);
+    if (pool3_recording()) return lease_refuse(size, LEASE_REC);
     if (p_pool3(r)) return lease_refuse(size, LEASE_QUERY);
     nova_lease_stats[3] = r[2];
+#ifdef NOVA_RAM
+    /* The diagnostic harness also exercises arbitrary request sizes. */
     if (size > r[2] || r[2] - size < reserve) return lease_refuse(size, LEASE_SMALL);
+#else
+    if (r[2] < size + reserve) return lease_refuse(size, LEASE_SMALL);
+#endif
     if (pool3_get(size, &p) || !p) return lease_refuse(size, LEASE_ALLOC);
     lease_p = p;
     nova_lease_stats[0]++;

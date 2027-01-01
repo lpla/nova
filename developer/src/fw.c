@@ -150,6 +150,7 @@ int p_fsize(void)
  * 0x47d50 free in live view): ref_mpl 0x33c68 {wtskid, fmplsz, fblksz}, pget_mpl 0x2ea1c (never blocks), rel_mpl
  * 0x2f244. NOVA leases only while its menu is open, never while recording, and only if 128 KiB stay free after it. */
 #include "ramdiag.h"
+static int pool3_recording(void) { return st_recording(); }
 int p_pool3(u32 info[3]) { return (int)p_call(0x33c68u | 1, 3, (u32)info, 0, 0); }
 static int pool3_get(u32 size, void **p) { return (int)p_call(0x2ea1cu | 1, 3, size, (u32)p, 0); }
 static int pool3_release(void *p) { return (int)p_call(0x2f244u | 1, 3, (u32)p, 0, 0); }

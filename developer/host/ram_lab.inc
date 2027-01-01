@@ -10,6 +10,7 @@ static int bars = 3, shooting = 1;
 volatile ucam_hdr *ucam_ram_header(void) { return &lab_header; }
 int p_plain_shooting(void) { return shooting; }
 int p_battery_bars(void) { return bars; }
+static int pool3_recording(void) { return p_recording(); }
 int p_pool3(u32 r[3])
 {
     if (faults & 1) return -1;

@@ -60,6 +60,9 @@ int can_width(int s) { return 2 * RC * s / 256; }
  * downsample at paint time, then use the usual cylinder and label renderer. */
 enum { FULL_BYTES = TW * TH / 2, SMALL_W = 128, SMALL_H = 75,
        SMALL_BYTES = SMALL_W * SMALL_H / 2 };
+/* The regular firmware has exactly one fixed-size pool request. Keep its
+ * existing reserve addition in range without growing the camera image. */
+_Static_assert((SLOTS - 1) * FULL_BYTES <= ~0u - 128u * 1024, "pool 3 request");
 typedef char texture_budget[(SLOTS * SMALL_BYTES <= FULL_BYTES) ? 1 : -1];
 typedef struct { int film; u32 used, mark; u16 pal[16]; int npal, gloss, leader_ramp, leader_lv; u8 *tex; } slot;
 static slot *cur, pool[SLOTS];
