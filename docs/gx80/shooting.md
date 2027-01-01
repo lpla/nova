@@ -28,7 +28,7 @@ The same operator repeated the saved colour test below with Portra 400 at 60% an
 
 For individual shots with Portra at 60%, Live LUT and video texture off, the operator reported normal focusing, visible grain on Lumix Low and a longer wait after shutter release. These were visual observations without a stopwatch.
 
-The operator also reported that a short burst appeared to work. This is a visual check. The individual JPEGs, capture times and frame count have not been independently checked. The [upstream grain report](https://github.com/frxncyyy/nova/issues/77) warrants a separate comparison at Standard strength before relying on bursts.
+The operator also reported that a short burst appeared to work. This is a visual check. The individual JPEGs, capture times and frame count have not been independently checked.
 
 ### Why a grain change could show “29:59 limit restored”
 
@@ -41,6 +41,8 @@ Three additional linked tests observe the messages sent by the menu, including t
 ### On-camera check of diagnostic build 8554119
 
 On a GX80 with firmware 1.3 the operator started in P without USB and opened Fine tuning. With grain off, the operator switched from Lumix to Rough and back to Lumix, then changed the level from Off to Low and back to Off. The values changed without messages and the next photo looked fine. Video settings were left alone. Both compatibility warnings were checked only in emulation.
+
+To follow up on the [upstream grain report](https://github.com/frxncyyy/nova/issues/77), the operator took three single shots of the same scene using the same film with Live LUT and video texture disabled. The operator compared Off, Rough Standard and Lumix Standard. Only Lumix produced a noticeable extra wait after shutter release. The operator noticed no difference while focusing. This was one shot per setting without a stopwatch. Duration, sharpness and burst consistency still need measuring.
 
 ### Three grain caveats
 

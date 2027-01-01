@@ -28,7 +28,7 @@ El mismo operador repitió la prueba de color guardado descrita más abajo con P
 
 En las tomas sueltas con Portra al 60 %, sin Live LUT ni textura de vídeo, el operador observó enfoque normal, grano visible en Lumix Bajo y más espera después del disparo. Se trata de observaciones visuales sin cronómetro.
 
-El operador también informó de que la ráfaga corta parecía funcionar. Es una comprobación visual. No se han revisado de forma independiente los JPEG, los tiempos ni el número de archivos. A raíz de la [incidencia de grano de upstream](https://github.com/frxncyyy/nova/issues/77), falta una comparación específica a intensidad Estándar antes de depender de la ráfaga.
+El operador también informó de que la ráfaga corta parecía funcionar. Es una comprobación visual. No se han revisado de forma independiente los JPEG, los tiempos ni el número de archivos.
 
 ### Por qué al cambiar el grano aparecía «29:59 limit restored»
 
@@ -41,6 +41,8 @@ Tres pruebas adicionales del componente enlazado observan los mensajes enviados 
 ### Ensayo físico del perfil de diagnóstico 8554119
 
 En una GX80 con firmware 1.3, el operador arrancó en P sin USB y abrió Ajuste fino. Con el grano apagado, pasó de Lumix a Rough y volvió a Lumix. Después cambió el nivel de Off a Bajo y volvió a Off. Los valores cambiaron sin avisos y la foto posterior salió bien. El ajuste de vídeo se dejó intacto. Los dos avisos de incompatibilidad se comprobaron solo en el emulador.
+
+Como contraste para la [incidencia de grano de upstream](https://github.com/frxncyyy/nova/issues/77), el operador hizo tres tomas sueltas de la misma escena con la misma película, sin Live LUT ni textura. Comparó Off, Rough Estándar y Lumix Estándar. Solo notó más espera con Lumix, después de disparar. No percibió una diferencia al enfocar. Es una observación sin cronómetro, con una toma por ajuste. Quedan por medir la duración, la nitidez y la repetibilidad en ráfaga.
 
 ### Tres precauciones con el grano
 
