@@ -20,7 +20,9 @@ Mantén pulsado **MENU/SET** para abrir NOVA y entra en **Herramientas → Monit
 
 La consulta se hace desde la tarea principal de NOVA, como máximo una vez cada 250 ms. Un guion indica que falta una lectura válida, por ejemplo durante la grabación. Un cero es una medición válida. Se pueden perder picos más breves que el intervalo de muestreo.
 
-Al abrir el menú, NOVA solicita 96.000 bytes para cuatro etiquetas adicionales y deja al menos 128 KiB de reserva. En el emulador, con 280.000 bytes libres en total, un bloque de 227.071 bytes obliga a usar cinco etiquetas compactas. Con 227.072 la petición cabe exactamente. También hay rechazos si ya se está usando la reserva, al grabar o si falla una llamada del sistema. Por eso conviene revisar el motivo junto a los contadores.
+La portada usa una etiqueta de tamaño completo en los 24.000 bytes que NOVA ya tiene. Abrir el menú, Live LUT o el monitor desde la portada no pide memoria adicional. Al mostrar por primera vez un selector con varias películas, NOVA intenta reservar 96.000 bytes para cuatro etiquetas más. Si vuelves a la portada y entras de nuevo en el selector, conserva la decisión hasta que cierres NOVA. Si el menú recuerda que estabas en el selector y lo abre directamente, esa apertura ya puede pedir memoria.
+
+La petición requiere un bloque de al menos 227.072 bytes para dejar un margen de 128 KiB. Con 227.071 se muestran cinco etiquetas compactas. También hay rechazos si ya hay una reserva, al grabar o si falla una llamada del sistema. Una reserva de cero con cero rechazos al abrir directamente el monitor es normal.
 
 El grupo 3 es una parte de la memoria. Los búferes del codificador y el área de trabajo de vídeo R1 tienen otras restricciones. Los márgenes del enlazador y la región FAR se comprueban por separado en la [guía de compilación](build-13.md). Ningún valor individual permite calcular la RAM total de la cámara.
 

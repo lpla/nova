@@ -96,7 +96,7 @@ static void emit_state(void) {
            "\"writes\":%u,\"errors\":%u,\"loaded\":%d,\"rec\":%d,\"table\":%d,\"lut\":%d,"
            "\"strength\":%d,\"grain\":%d,\"awb\":%d,\"warm\":%d,\"tint\":%d,\"variant\":%d,"
            "\"manual\":%d,\"recent\":[",
-           roll_auto,can_compact(),menu_is_open(),menu_test_screen(),menu_test_sel(),
+           roll_auto,lab_low || can_compact(),menu_is_open(),menu_test_screen(),menu_test_sel(),
            cfg_stats[0],cfg_stats[1],cfg_load_result,p_recording(),ok,
            feat_film_lut_index(cfg.look,cfg.film_var),cfg.look_strength,cfg.grain,
            film_wb_on,wb_shift_ab,wb_shift_gm,cfg.film_var,roll_saved(&cfg.look));

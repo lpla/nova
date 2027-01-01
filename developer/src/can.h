@@ -24,7 +24,7 @@ void can_draw(int film, const can_pose *p);        /* draws the parts of the can
 void can_shadow(int cx, int y, int rx, int ry, int strength);     /* soft contact shadow under a canister */
 void can_stage(int floor_y, int spot_y);          /* the shelf stage: backdrop with a spotlight, floor with a pool of light (current band) */
 void can_backdrop(void);                           /* the plain dark backdrop with a little light from above (current band) */
-void can_lease(int on);                            /* build 2: label slots 1..4 from the firmware's pool 3 while the menu is open */
+void can_lease(int on);                            /* 1: first multi-label shelf frame. 0: end this menu session. */
 int  can_slots(void);                              /* label slots available now, also in compact mode */
 void can_lease_forget(void);
 extern int can_ms;                                 /* time spent painting labels (statistics) */

@@ -68,38 +68,45 @@ typedef struct { int film; u32 used, mark; u16 pal[16]; int npal, gloss, leader_
 static slot *cur, pool[SLOTS];
 static u8 resident[FULL_BYTES], *leased;
 #define slots(i) pool[i]
-static const int nslots = SLOTS;
+/* One full-size resident label is enough for the home and detail cards.
+ * The first shelf frame decides the layout for the rest of this opening. */
+static enum { SINGLE, FULL_SHELF, COMPACT_SHELF } labels;
 static u32 clock_, frame_no;
+
+int can_slots(void) { return labels == SINGLE ? 1 : SLOTS; }
+int can_compact(void) { return labels == COMPACT_SHELF; }
 
 static void layout(void) {
     cur = 0;
     for (int i = 0; i < SLOTS; i++) {
         slot *s = &slots(i);
         s->film = -999; s->mark = frame_no - 1; s->used = 0;
-        s->tex = !leased ? resident + i * SMALL_BYTES :
-                  i == 0 ? resident : leased + (i - 1) * FULL_BYTES;
+        if (can_compact()) s->tex = resident + i * SMALL_BYTES;
+        else if (!i) s->tex = resident;
+        else s->tex = leased ? leased + (i - 1) * FULL_BYTES : 0;
     }
 }
+void can_lease_forget(void) { leased = 0; labels = SINGLE; layout(); }
 void can_lease(int on) {
-    if (on && !leased) {
+    if (on && labels == SINGLE) {
         leased = (u8 *)p_lease((SLOTS - 1) * FULL_BYTES);
-        if (leased) layout();
-    } else if (!on && leased) {
-        u8 *old = leased; leased = 0; layout(); p_unlease(old);
+        labels = leased ? FULL_SHELF : COMPACT_SHELF;
+        layout();
+    } else if (!on && labels != SINGLE) {
+        u8 *old = leased;
+        can_lease_forget();
+        if (old) p_unlease(old);
     }
 }
-int can_slots(void) { return SLOTS; }
-int can_compact(void) { return !leased; }
-void can_lease_forget(void) { leased = 0; layout(); }
 static inline int tex_index(int u, int v) {
-    return leased ? u * TH + v : (u * SMALL_W / TW) * SMALL_H + (v >> 1);
+    return can_compact() ? (u * SMALL_W / TW) * SMALL_H + (v >> 1) : u * TH + v;
 }
 static inline int tget(const slot *c, int u, int v) {
     int i = tex_index(u,v);
     u8 b = c->tex[i >> 1]; return (i & 1) ? b >> 4 : b & 15;
 }
 static inline void tset(slot *c, int u, int v, int k) {
-    if (!leased && ((v & 1) || u * SMALL_W / TW == (u + 1) * SMALL_W / TW)) return;
+    if (can_compact() && ((v & 1) || u * SMALL_W / TW == (u + 1) * SMALL_W / TW)) return;
     int i = tex_index(u,v); u8 *b = &c->tex[i >> 1];
     *b = (i & 1) ? (u8)((*b & 15) | k << 4) : (u8)((*b & 0xf0) | k);
 }
@@ -279,7 +286,7 @@ static void paint(slot *c, int film)
 {
     u32 t0 = p_ticks(); cur = c;
     c->film = film; c->npal = 0; c->gloss = 220; c->leader_ramp = R_LEADER; c->leader_lv = LV12(120);
-    p_memset(c->tex, 0, leased ? FULL_BYTES : SMALL_BYTES);
+    p_memset(c->tex, 0, can_compact() ? SMALL_BYTES : FULL_BYTES);
     const filmspec *s = spec_of(film);
     const char *seed = film > 0 && film <= look_count() ? look_get(film)->name : "NOVA";
     if (s->painter) paint_builtin(s->painter, s->process, s->iso, seed);
@@ -289,13 +296,13 @@ static void paint(slot *c, int film)
 }
 void can_init(void) { if (!ready) ramps_init(); layout(); }
 void can_frame(void) { frame_no++; }
-static slot *find_slot(int film) { for (int i = 0; i < nslots; i++) if (slots(i).film == film) return &slots(i); return 0; }
+static slot *find_slot(int film) { for (int i = 0; i < can_slots(); i++) if (slots(i).film == film) return &slots(i); return 0; }
 int can_want(int film)
 {
     if (!ready) can_init();
     slot *s = find_slot(film);
     if (!s) {                                   /* the least recently used slot not already wanted in this frame */
-        for (int i = 0; i < nslots; i++) if (slots(i).mark != frame_no && (!s || slots(i).used < s->used)) s = &slots(i);
+        for (int i = 0; i < can_slots(); i++) if (slots(i).mark != frame_no && (!s || slots(i).used < s->used)) s = &slots(i);
         if (!s) return 0;
         paint(s, film);
     }

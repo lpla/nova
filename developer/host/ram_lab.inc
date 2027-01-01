@@ -20,7 +20,7 @@ int p_pool3(u32 r[3])
 }
 static int pool3_get(u32 bytes, void **p)
 {
-    if (faults & 2 || bytes > sizeof ram_labels || held) return -1;
+    if (lab_low || faults & 2 || bytes > sizeof ram_labels || held) return -1;
     *p = ram_labels;
     held = bytes;
     return 0;
@@ -77,6 +77,7 @@ int lab_ram(int op, u32 a, u32 b)
     case 10: cfg.look = a; cfg.lut = b; break;
     case 11: (void)p_lease(a); break;
     case 12: cfg.lang = a; i18n_tick(); break;
+    case 13: menu_open_classic(); break;
     default: return -1;
     }
     return 0;

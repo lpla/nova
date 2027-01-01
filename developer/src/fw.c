@@ -518,7 +518,7 @@ static void nova_task(u32 exinf)
         if (app != last_app) { diag(EV_APP, app); last_app = app; }
         if (menu_is_open() && !was_open) {
             nova_diag.opens++; diag(EV_OPEN, 0);
-            ovl_menu(1); can_lease(1);                                  /* label slots 1..4 from pool 3 while open (refused while recording) */
+            ovl_menu(1);                                              /* the shelf requests its extra labels on demand */
             if (ovl_init()) { if (disp_own()) diag(EV_HOLD_ON, 0); }
             hash_valid = 0; dirty = 1;
         }

@@ -261,12 +261,13 @@ of program + postboot1/2/5 + loader3 for literals/movw-movt into the range; summ
   at start (code initialises before use), present in every mode, survives warm restarts like the rest of this RAM.
   Holds the theme2 pool (120 KiB: images / font the firmware's UI draws from while the theme is on) and the LUT work
   tables (Live LUT, mix, film, composed, two previews, two file-record buffers: 7 × 2.2 KiB).
-- **Firmware pool 3 (lease)**: the 4 extra film-label slots of the shelf (96,240 B) come from µITRON variable pool 3
+- **Firmware pool 3 (lease)**: the 4 extra film-label slots of the shelf (96,000 B) come from µITRON variable pool 3
   (0x48400 B at 0x02e2baa0, ~0x47d50 free in live view; owner: postboot2's movie/playback engine, which allocates
-  objects > 0xff bytes there) only while NOVA's menu is open: `ref_mpl` 0x33c68 first (largest free block ≥ lease +
+  objects > 0xff bytes there) on the first multi-film shelf frame. `ref_mpl` 0x33c68 first (largest free block ≥ lease +
   128 KiB, else refused), `pget_mpl` 0x2ea1c (never blocks), `rel_mpl` 0x2f244 on close; never while recording; pool
   memory is static (outside the mode-dependent R1 area); after a warm restart the pools are re-created, so the
-  pointer is forgotten, not freed. Refused → the shelf draws only the middle canister (slot 0 stays in the image).
+  pointer is forgotten. The home card uses a full resident label. On refusal the shelf shares that resident
+  texture between five compact labels and waits until the next opening before trying again.
   `nova_lease_stats` = granted / refused / released / last largest block.
 - **R1 arena**: the USB webcam's 144 KiB JPEG ring at 0x0c400000, only in memory mode 0x18, checked per frame.
 - Looks: 96 looks without per-look 144-byte family arrays (pointer to shared tables): `looks` 23 KiB → ~7 KiB.

@@ -1187,6 +1187,10 @@ void menu_tick(u32 now_ms)
 {
     int dt = (int)(now_ms - last_tick); if (dt < 0 || dt > 60) dt = 33; last_tick = now_ms; now = now_ms;
     s9_tick(now_ms);                                                          /* S9: */
+#ifdef CUBE_HOST
+    /* fw.c normally handles the display hand-back, including delegated screens. */
+    if (!menu_is_open()) can_lease(0);
+#endif
     if (T.accent != accent_set) { accent_src = T.accent; ui_theme(accent_src); accent_set = T.accent = C_ACCENT; T.accent_text = ui_gray(14); T.text = C_TEXT; T.dim = C_TEXT3; T.line = C_LINE; T.row = C_CARD; T.row_sel = C_ROW; }
     if (!g_open) return;
     if (toast_pending) { menu_toast(toast_pending, 1500); toast_pending = 0; }
@@ -1205,6 +1209,7 @@ void menu_tick(u32 now_ms)
     can_frame();
     if (s == SC_HOME) { spring_step(&home_spin, 0, dt, 90, 70); if (cfg.look) can_want(cfg.look); }
     if (s == SC_SHELF) {
+        if (sh_n > 1) can_lease(1);  /* before painting any of this frame's labels */
         int goal = (sh_target << 16) + sh_nudge * Q16(18) / 100;
         if (!(tc.down && tc.drag && tc.mode == 2)) spring_step(&sh_pos, goal, dt, 210, 86);
         if (sh_nudge && ABS(sh_pos.x - goal) < Q16(5) / 100) sh_nudge = 0;

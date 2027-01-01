@@ -83,6 +83,6 @@ int p_fread(void *d,u32 n) {
 }
 #ifndef NOVA_RAM
 static u32 lease[25000];
-void *p_lease(u32 n) { return n<=sizeof lease?lease:0; }
+void *p_lease(u32 n) { return !lab_low && n<=sizeof lease?lease:0; }
 void p_unlease(void *p) { (void)p; }
 #endif

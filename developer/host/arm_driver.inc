@@ -25,7 +25,7 @@ void lab_start(int low) {
         film_wb_on=1; wb_shift_ab=wb_shift_gm=0; cfg.lang=5; i18n_tick();
     }
 #endif
-    feat_apply_look(); pages_init(); can_lease(!low); menu_open();
+    feat_apply_look(); pages_init(); lab_low = low; menu_open();
 }
 int lab_input(int action,int a,int b) {
     switch(action) {
@@ -46,7 +46,7 @@ int lab_input(int action,int a,int b) {
     case 5: menu_close(); menu_open_classic(); menu_goto_tab(-99); menu_test_select("Film Simulation"); break;
     case 6: return menu_test_select(lab_selector);
     case 7: menu_set_touch_mode(a); break;
-    case 8: can_lease(a); break;
+    case 8: lab_pressure(!a); break;
     case 9: roll_auto=a; roll_enable(); break;
     case 10: zoom=a; break;
     case 11: sim_ready=a; break;
@@ -87,7 +87,7 @@ void lab_render(void) {
 void lab_report(void) {
     u8 t[2187];
     u32 fields[]={now_ms,cfg.look,(u32)arm_film(cfg.look),sim_lens.wide,sim_lens.tele,mounted==1?zoom:sim_lens.wide,
-        mounted,(u32)roll_name(),(u32)arm_film(roll_map()),(u32)roll_status(),roll_auto,can_compact(),
+        mounted,(u32)roll_name(),(u32)arm_film(roll_map()),(u32)roll_status(),roll_auto,lab_low || can_compact(),
         menu_is_open(),menu_test_screen(),menu_test_sel(),cfg_stats[0],cfg_stats[1],cfg_load_result,p_recording(),
         feat_hw_table(t),feat_film_lut_index(cfg.look,cfg.film_var),cfg.look_strength,cfg.grain,film_wb_on,
         wb_shift_ab,wb_shift_gm,cfg.film_var,roll_saved(&cfg.look),roll_count()};

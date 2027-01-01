@@ -25,6 +25,8 @@ The build verifies both link layouts, checks that the diagnostic symbol is prese
 
 ## Simulator checks
 
+The home card fits one full label in the existing 24,000 bytes. Only the first frame of a multi-film shelf asks for four more labels. The shelf keeps its full or compact layout through navigation, with at most one attempt per menu session. Closing the menu returns a successful lease. A warm restart forgets the old pointer because the firmware has recreated the pool. Reopening straight into the shelf can request labels immediately. Opening the monitor or Live LUT directly from home should leave both request and refusal counters unchanged.
+
 ```sh
 make -j2 CC=clang ram-test ram-unicorn
 make CC=clang ram-sanitize

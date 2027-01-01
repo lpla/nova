@@ -33,6 +33,10 @@ void pages_init(void);
 static unsigned char fwmem[0x1000]; static u32 bb[SCR_W * SCR_H], now_ms;
 static u8 *prog; static long proglen;
 static unsigned lab_opens;   /* p_fopen attempts, including reads refused while busy */
+/* Keep the selected pressure across simulated menu closes. Changing the
+ * override invalidates existing textures. Only the shelf requests new ones. */
+static int lab_low;
+static void lab_pressure(int low) { can_lease(0); lab_low = low; }
 #ifdef NOVA_LAB_ARM
 #include "arm_io.inc"
 #else
@@ -45,7 +49,7 @@ void p_fclose(void) { if (strm) fclose(strm); strm = 0; }
 int p_fseek(u32 off) { return strm && !fseek(strm, (long)off, SEEK_SET) ? 0 : -1; }
 int p_fsize(void) { if (!strm) return -1; long c = ftell(strm); fseek(strm, 0, SEEK_END); long n = ftell(strm); fseek(strm, c, SEEK_SET); return (int)n; }
 #ifndef NOVA_RAM
-void *p_lease(u32 n) { return getenv("LAB_NO_LEASE") ? NULL : malloc(n); } void p_unlease(void *p) { free(p); }
+void *p_lease(u32 n) { return lab_low || getenv("LAB_NO_LEASE") ? NULL : malloc(n); } void p_unlease(void *p) { free(p); }
 #endif
 #endif
 static u8 *mem(u32 a) { static u8 ov[0x200000]; static u32 ova[4096]; static int n; (void)ova; (void)n;
@@ -200,7 +204,7 @@ int main(int argc, char **argv)
 #ifdef NOVA_RAM
     ram_boot();
 #endif
-    pages_init(); can_lease(!getenv("LAB_LOW")); menu_open();
+    pages_init(); lab_low = getenv("LAB_LOW") != 0; menu_open();
     const char *dir = argc > 1 ? argv[1] : "."; char *sc = argc > 2 ? argv[2] : "!main";
 #ifdef NOVA_RAM
     if (!strcmp(sc, "--ram")) {
@@ -221,8 +225,8 @@ int main(int argc, char **argv)
     for (char *t = strtok(sc, " "); t; t = strtok(0, " ")) {
         u32 k = 0; int frames = 6;
         if (lab_token(t)) continue;
-        if (!strcmp(t, "low")) { can_lease(0); continue; }
-        if (!strcmp(t, "normal")) { can_lease(1); continue; }
+        if (!strcmp(t, "low")) { lab_pressure(1); continue; }
+        if (!strcmp(t, "normal")) { lab_pressure(0); continue; }
         if (t[0] == '=' && t[1]) { for(char *c=t+1;*c;c++) if(*c=='_') *c=' '; if(menu_test_select(t+1)<0){fprintf(stderr,"Unknown selector %s\n",t);return 3;} continue; }
         if (t[0] == '@') { save(dir, t + 1, 1); continue; }
         if (t[0] == '#') { overlay = atoi(t + 1); continue; }

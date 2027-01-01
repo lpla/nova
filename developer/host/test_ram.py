@@ -51,6 +51,14 @@ class Bench:
     def step(self, op=0, a=250, b=0):
         return monitor.decode(self.raw(op, a, b))
 
+    def key(self, mask):
+        self.raw(6, mask)
+        return self.step()
+
+    def reopen(self):
+        self.raw(13)
+        return self.step()
+
     def arm(self):
         self.raw(7)
         self.raw()
@@ -93,6 +101,53 @@ class TestRAM(unittest.TestCase):
         self.b = Bench(temp.name)
         self.addCleanup(self.b.close)
 
+    def test_home_and_monitor_need_no_extra_labels(self):
+        b = self.b
+        b.raw(10, 84, 0)  # a film on the home card still fits in resident memory
+        for _ in range(3):
+            self.assertEqual(b.step()["requested"], 0)
+            self.assertFalse(b.key(1)["flags"] & monitor.MENU)
+            self.assertFalse(b.reopen()["flags"] & monitor.COMPACT)
+        b.raw(7)
+        r = b.step()
+        self.assertTrue(r["flags"] & monitor.PAGE)
+        self.assertEqual((r["requested"], r["granted"], r["refused"], r["released"]), (0, 0, 0, 0))
+
+    def test_only_first_shelf_frame_requests_labels(self):
+        b = self.b
+        self.assertEqual(b.step()["leased"], 0)
+        self.assertEqual(b.key(4096)["leased"], 96000)
+        b.key(128)  # back to home, same menu session
+        b.key(4096)
+        for _ in range(6):
+            self.assertEqual(b.step()["granted"], 1)
+        closed = b.key(1)
+        self.assertEqual((closed["leased"], closed["released"], closed["refused"]), (0, 1, 0))
+        self.assertEqual(b.reopen()["granted"], 2)  # menu resumes directly on the shelf
+        b.raw(8)  # warm restart has already destroyed the previous pool
+        r = b.step()
+        self.assertEqual((r["leased"], r["released"], r["release_errors"]), (0, 0, 0))
+
+    def test_refusal_lasts_until_next_opening(self):
+        b = self.b
+        b.raw(1, 280000, 160000)
+        self.assertTrue(b.key(4096)["flags"] & monitor.COMPACT)
+        b.raw(1, 280000, 256000)
+        b.key(128)
+        b.key(4096)
+        r = b.step()
+        self.assertEqual((r["granted"], r["refused"], r["lease_reason"]), (0, 1, 4))
+        b.key(1)
+        self.assertEqual(b.reopen()["leased"], 96000)
+
+    def test_paired_cycle_after_visiting_shelf_returns_lease(self):
+        b = self.b
+        b.key(4096)
+        b.key(128)
+        b.arm()
+        rows = b.run()
+        self.assertEqual((rows[0]["leased"], rows[-1]["released"], rows[-1]["leased"]), (96000, 1, 0))
+
     def test_paired_cycle_and_restoration(self):
         b = self.b
         self.assertEqual(b.arm()["phase"], 1)
@@ -100,9 +155,10 @@ class TestRAM(unittest.TestCase):
         self.assertEqual((b.starts, b.stops), (1, 1))
         self.assertEqual(set(r["phase"] for r in rows), set(range(1, 12)))
         first, last = rows[0], rows[-1]
-        self.assertEqual((first["leased"], first["largest"], first["free_bytes"]), (96000, 160000, 184000))
+        self.assertEqual((first["leased"], first["largest"], first["free_bytes"]), (0, 256000, 280000))
         self.assertEqual((last["leased"], last["largest"], last["free_bytes"]), (0, 256000, 280000))
-        self.assertEqual((last["film"], last["lut"], last["released"]), (0, 0, 1))
+        self.assertEqual((last["film"], last["lut"], last["released"]), (0, 0, 0))
+        self.assertTrue(all(not r["requested"] and not r["flags"] & monitor.COMPACT for r in rows))
         self.assertEqual([r["film"] for r in rows if r["phase"] == 4][0], 84)
         self.assertFalse(list(b.card.iterdir()))
         if ARM:
@@ -152,14 +208,16 @@ class TestRAM(unittest.TestCase):
         low = b.step()
         self.assertTrue(low["flags"] & monitor.COMPACT)
         self.assertEqual((low["lease_reason"], low["refused"], low["leased"]), (4, 1, 0))
+        b.raw(3, 0)
         b.raw(1, 280000, 96000+131072)
         b.raw(3, 1)
         enough = b.step()
-        self.assertEqual((enough["largest"], enough["leased"], enough["granted"]), (131072, 96000, 2))
+        self.assertEqual((enough["largest"], enough["leased"], enough["granted"]), (131072, 96000, 1))
         self.assertFalse(enough["flags"] & monitor.COMPACT)
 
     def test_busy_record_query_alloc_and_release_failures(self):
         b = self.b
+        b.raw(3, 1)
         b.raw(11, 96000)
         self.assertEqual(b.step()["lease_reason"], 1)
         b.raw(3, 0)
@@ -169,9 +227,11 @@ class TestRAM(unittest.TestCase):
         self.assertEqual((r["lease_reason"], r["largest"], r["query_errors"]), (2, None, 0))
         b.raw(4, 0, 1)
         for fault, reason in ((1, 3), (2, 5)):
+            b.raw(3, 0)
             b.raw(2, fault)
             b.raw(3, 1)
             self.assertEqual(b.step()["lease_reason"], reason)
+        b.raw(3, 0)
         b.raw(2, 4)
         b.raw(3, 1)
         b.raw(3, 0)
@@ -337,7 +397,9 @@ class TestRAM(unittest.TestCase):
         b.raw(3, 1)
         b.arm()
         rows = b.run()
-        self.assertTrue(all(r["flags"] & monitor.COMPACT and r["leased"] == 0 for r in rows))
+        self.assertTrue(all(r["flags"] & monitor.COMPACT and not r["leased"]
+                            for r in rows if r["flags"] & monitor.MENU))
+        self.assertFalse(rows[-1]["flags"] & monitor.COMPACT)
         self.assertEqual(rows[-1]["lease_reason"], 4)
 
     def test_cycle_rejects_reboot_during_capture(self):
