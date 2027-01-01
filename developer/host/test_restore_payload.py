@@ -11,42 +11,16 @@ import unittest
 
 from unicorn import UC_HOOK_CODE, arm_const as arm
 
-from payload_vm import ArmImage, HEADER, RW, RX
+from payload_vm import StubImage, HEADER, RX
 
 
-class Device(ArmImage):
+class Device(StubImage):
     """Addresses below describe the test fixture for the 1.3 build only."""
 
     def __init__(self, path):
         super().__init__(path, local=("gui_in", "hdr_mem", "HPD_ORIG", "HPD_ON", "FMT_ORIG", "FMT_1080"))
         self.now = 2000
-        self.pages = {}
         self.stub("p_ticks", lambda *_: self.now)
-
-    def page(self, addr, protection=RW):
-        base = addr & ~4095
-        if base not in self.pages:
-            self.vm.mem_map(base, 4096, protection)
-            self.pages[base] = protection
-        elif self.pages[base] != protection:
-            raise ValueError("Conflicting mock page permissions")
-
-    def read(self, addr):
-        return struct.unpack("<I", self.vm.mem_read(addr, 4))[0]
-
-    def stub(self, fn, handler):
-        if isinstance(fn, str):
-            addr = self.symbols[fn]
-        else:
-            addr = fn
-            self.page(addr, RX)
-
-        def invoke(vm, pc, size, _):
-            result = handler(*(vm.reg_read(arm.UC_ARM_REG_R0 + i) for i in range(3)))
-            vm.reg_write(arm.UC_ARM_REG_R0, result or 0)
-            vm.reg_write(arm.UC_ARM_REG_PC, vm.reg_read(arm.UC_ARM_REG_LR))
-
-        self.vm.hook_add(UC_HOOK_CODE, invoke, begin=addr, end=addr)
 
 
 class DisplayRelease(unittest.TestCase):

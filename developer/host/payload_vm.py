@@ -3,7 +3,7 @@ import hashlib
 import json
 import struct
 
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_PROT_EXEC, UC_PROT_READ, UC_PROT_WRITE
+from unicorn import Uc, UC_HOOK_CODE, UC_ARCH_ARM, UC_MODE_THUMB, UC_PROT_EXEC, UC_PROT_READ, UC_PROT_WRITE
 from unicorn import arm_const as arm
 
 BASE = 0x800000
@@ -57,3 +57,36 @@ class ArmImage:
         if m.reg_read(arm.UC_ARM_REG_PC) != RETURN or m.reg_read(arm.UC_ARM_REG_SP) != STACK:
             raise RuntimeError("Return or stack check failed in " + name)
         return m.reg_read(arm.UC_ARM_REG_R0)
+
+
+class StubImage(ArmImage):
+    """Provide explicit stand-ins for firmware calls and peripheral pages."""
+
+    def __init__(self, path, **options):
+        super().__init__(path, **options)
+        self.pages = {}
+
+    def page(self, addr, protection=RW):
+        base = addr & ~4095
+        if base not in self.pages:
+            self.vm.mem_map(base, 4096, protection)
+            self.pages[base] = protection
+        elif self.pages[base] != protection:
+            raise ValueError("Conflicting mock page permissions")
+
+    def read(self, addr):
+        return struct.unpack("<I", self.vm.mem_read(addr, 4))[0]
+
+    def stub(self, fn, handler):
+        if isinstance(fn, str):
+            addr = self.symbols[fn]
+        else:
+            addr = fn
+            self.page(addr, RX)
+
+        def invoke(vm, pc, size, _):
+            result = handler(*(vm.reg_read(arm.UC_ARM_REG_R0 + i) for i in range(3)))
+            vm.reg_write(arm.UC_ARM_REG_R0, result or 0)
+            vm.reg_write(arm.UC_ARM_REG_PC, vm.reg_read(arm.UC_ARM_REG_LR))
+
+        self.vm.hook_add(UC_HOOK_CODE, invoke, begin=addr, end=addr)
