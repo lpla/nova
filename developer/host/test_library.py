@@ -92,6 +92,26 @@ class Library(unittest.TestCase):
         self.assertEqual(c["lut_recent"], [recent[5]] + recent[:5] + recent[6:])
         self.assertEqual((d["live_name"], d["lut_recent"]), ("-", c["lut_recent"]))
 
+    def test_group_jumps_skip_headings_without_activating_a_lut(self):
+        states = boot(self.card, ":close :gx33 b45 " + LUT + " =Sepia S b24",
+                      "R b22", "R b22", "L b22", "L b22", "L b22", "R b22")
+        self.assertEqual([s["focus"] for s in states],
+                         ["Sepia", "False colour", "Agfa Ultra 100", "False colour",
+                          "Identity (test)", "Twin", "Identity (test)"])
+        for s in states:
+            self.assertEqual((s["live_name"], s["lut_recent"]), ("Sepia", ["Sepia"]))
+            self.assertEqual(s["table_sum"], states[0]["table_sum"])
+
+    def test_swipe_across_a_lut_row_browses_packs_without_tapping(self):
+        start, short, forward, back = boot(
+            self.card, SEPIA + " M1 b12", "d320,400,280,400,160 b24",
+            "d320,400,110,400,240 b24", "d110,400,320,400,240 b24")
+        self.assertEqual([s["focus"] for s in (start, short, forward, back)],
+                         ["Sepia", "Sepia", "False colour", "Identity (test)"])
+        for s in (short, forward, back):
+            for key in ("table_sum", "live", "lut_recent", "luts", "opacity", "writes"):
+                self.assertEqual(s[key], start[key], key)
+
     def test_film_history_focus_and_favorite_removal(self):
         a, b, c, d = boot(self.card, SHELF + STAR, ":browse2,1 S b42", ":browse0,0" + STAR, SAVE)
         self.assertEqual(a["recent"], [CHROME, PORTRA])

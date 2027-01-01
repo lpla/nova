@@ -588,6 +588,22 @@ static void toggle_star(void)
     }
 }
 
+/* Each nonempty pack starts with a LUT immediately after a heading. Search
+ * for those rows, skipping the extra Built-in heading and any empty packs. */
+static void lut_step_group(int row, int dir)
+{
+    if (dir < 0) {
+        while (row > 0 && lr_kind[row] == LR_LUT) --row;
+    }
+    for (int i = row + dir; i > 0 && i < nlr; i += dir) {
+        if (lr_kind[i] != LR_LUT || lr_kind[i - 1] != LR_HEADER) continue;
+        L.sel = i;
+        list_show(i, 1);
+        help_t0 = now;
+        return;
+    }
+}
+
 static void key_lut(u32 k)
 {
     if (k & K_PLAY) {
@@ -603,7 +619,7 @@ static void key_lut(u32 k)
     if (k & (K_LEFT | K_RIGHT)) {
         int d = k & K_LEFT ? -1 : 1;
         if (lr_kind[r] == LR_STRENGTH || lr_kind[r] == LR_MODE || lr_kind[r] == LR_BASE) lut_activate(r, d);
-        else { int i = r + d; while (i >= 0 && i < nlr && lr_kind[i] != LR_HEADER) i += d; if (i >= 0 && i < nlr) { L.sel = i; list_move(1, 0); } else if (d < 0) { L.sel = 1; list_move(-1, 0); } }
+        else lut_step_group(r, d);
     }
     if (k & K_MENU) lut_activate(r, 0);
 }
@@ -901,6 +917,9 @@ static int drag_mode(void)
     if ((s == SC_PAGE || s == SC_LUT) && in_list(tc.x0, tc.y0)) {
         if (tc.axis == 2) return M_SCROLL;
         if (tc.kind & HK_SCRUB) return M_SCRUB;
+        /* Consume horizontal drags even in a filtered list. They must never
+         * turn into taps on the LUT below the finger. */
+        if (s == SC_LUT) return M_SWIPE;
         if (s == SC_PAGE && section_page()) return M_SWIPE;
         return M_NONE; }
     if (s == SC_PAGE && tc.axis == 1 && section_page()) return M_SWIPE;
@@ -965,6 +984,12 @@ void menu_touch(int x, int y, int state)
     case M_EDGE: if (dx > 70) { pop(); tap_t = now; tap_x = x; tap_y = y; } break;
     case M_SWIPE:
         if (compact) { if (dx < -50 || dx > 50) key_peek(dx < 0 ? K_RIGHT : K_LEFT); }
+        else if (stk[sp].scr == SC_LUT) {
+            int row = tc.id & 0xfff;
+            if (lut_view == LUT_ALL && tc.id >= 0 && (tc.id >> 12) == T_ROW &&
+                row < nlr && lr_kind[row] == LR_LUT && ABS(dx) > 90)
+                lut_step_group(row, dx < 0 ? 1 : -1);
+        }
         else if (stk[sp].scr == SC_DETAIL) { if (dx < -50 || dx > 50) detail_step(dx < 0 ? 1 : -1); }
         else if (dx < -90 || dx > 90) section_step(dx < 0 ? 1 : -1);
         break;
