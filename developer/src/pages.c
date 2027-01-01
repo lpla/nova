@@ -251,7 +251,17 @@ static item it_tools[] = {
  G9P_TOOLS_ITEMS,   /* G9P */
 };
 static const char *inf_shots(item *it) { (void)it; static char b[16]; fmt_int(b, (int)p_peek32(0x41e04)); return b; }
-static const char *inf_fw(item *it) { (void)it; return "1.2 + loader v6"; }
+static const char *inf_fw(item *it)
+{
+    (void)it;
+#if defined(CUBE_HOST)
+    return "Simulator";
+#elif NOVA_FW == 13
+    return "GX80 1.3";
+#else
+    return "1.2 + loader v6";
+#endif
+}
 static const char *inf_ver(item *it) { (void)it; return NOVA_VERSION; }
 static item it_about[] = {
  {"NOVA", IT_INFO, 0, IC_AUTO_AWESOME, 0, 0,0, 0,0,0,0, 0, 0, "Runs from the SD card, in RAM only. Battery out = gone.", inf_ver},
