@@ -1265,12 +1265,40 @@ static void companion_lut(void)
         }                                                                /* same film again (tuning): leave the LUT as it is */
     } else if (auto_look) { if (cfg.lut == auto_lut) cfg.lut = lut_before; auto_look = 0; auto_lut = 0; }
 }
+/* Monochrome and L.Monochrome are tone records. Their strength is already
+ * applied to the curve. Blending a second time with an identity LUT would
+ * bring colour back. Leave LUT films (including L.Monochrome D), user
+ * records, tone-only choices and the zero-strength endpoint alone. */
+static int mono_curve_active(void)
+{
+    if (cfg.look < 1 || cfg.look > n_looks || !cfg.look_colour || cfg.look_strength <= 0)
+        return 0;
+    const look *l = &looks[cfg.look - 1];
+    return l->mono && l->lut < 0 && !lut_vbase();
+}
+
+static void mono_curve_table(u8 *table)
+{
+    /* Absolute six-bit YCbCr. Same nodes as "Mono (luma only)" without
+     * a pack dependency or another buffer. Runs only on a plan change. */
+    for (int y = 0; y < 9; y++) {
+        u8 luma = y == 8 ? 63 : 8 * y;
+        for (int i = 0; i < 81; i++) {
+            *table++ = luma;
+            *table++ = 32;
+            *table++ = 32;
+        }
+    }
+}
+
 void feat_apply_engine(void)
 {
     int want_lut = cfg.lut > 0 && cfg.lut <= n_luts, have_look = cfg.look > 0 && cfg.look <= look_count();
     int want_tone = cfg.live && (have_look || tone_active()), want_sat = cfg.live && cfg.look_sat, want_tex = cfg.texture > 0 && cfg.texture <= 3;
     if (want_lut && !lut_load(cfg.lut - 1)) { want_lut = 0; cfg.lut = 0; set_status("Could not read that LUT (file missing or not a 3D .cube)"); }
     int want_film = lutfilm_active() && !lut_vbase();
+    int want_mono = mono_curve_active();
+    int want_table = want_lut || want_film || want_mono;
     int fab = 0, fgm = 0;
     if (film_wb_on && want_film && cfg.look <= n_looks) {
         film_wb_of(cfg.look, &fab, &fgm);
@@ -1280,15 +1308,16 @@ void feat_apply_engine(void)
     int ab = fab + wb_shift_ab; if (ab < -15) ab = -15; if (ab > 15) ab = 15;
     int gm = fgm + wb_shift_gm; if (gm < -15) gm = -15; if (gm > 15) gm = 15;
     int want_wb = (ab != 0 || gm != 0);
-    if (!want_lut && !want_film && !want_tone && !want_sat && !want_tex && !want_wb) { cur_plan = 0; p_ip_hook(0); return; }
+    if (!want_table && !want_tone && !want_sat && !want_tex && !want_wb) { cur_plan = 0; p_ip_hook(0); return; }
     plan *p = &plans[plan_idx ^= 1];                                      /* the block the hook is not looking at */
-    p->lut_on = (u8)(want_lut || want_film); p->lut_flags = 7;      /* absolute output: with 0x05 the camera applies only the chroma part (hardware result) */ p->tone_on = (u8)want_tone; p->sat_on = (u8)want_sat;
+    p->lut_on = (u8)want_table; p->lut_flags = 7;      /* absolute output: with 0x05 the camera applies only the chroma part (hardware result) */ p->tone_on = (u8)want_tone; p->sat_on = (u8)want_sat;
     p->texture = (u8)(want_tex ? cfg.texture : 0);
     p->wb_on = (u8)want_wb; p->wb_r = (short)(100 + 2 * ab - gm); p->wb_g = (short)(100 + gm); p->wb_b = (short)(100 - 2 * ab - gm);
     p->sat = 100 + cfg.look_sat;
     if (want_tone) { g_tune = tone_active(); rec_blend(rec_standard, have_look ? look_get(cfg.look)->rec : rec_standard, have_look ? cfg.look_strength : 0, p->rec); g_tune = 0; }
-    if (want_film) {                                                      /* film at its strength, then the user's camera-style LUT at its opacity on top */
-        lut9_strength(film_tab, comp_tab, cfg.look_strength);
+    if (want_film || want_mono) {  /* apply the user's camera-style LUT last */
+        if (want_mono) mono_curve_table(comp_tab);
+        else lut9_strength(film_tab, comp_tab, cfg.look_strength);
         if (want_lut) { lut_blend(lut_tab, lut_mix, ui_lut_strength, 0); lut9_compose(comp_tab, lut_mix, comp_tab); }
         lut3d_pack(p->packed, comp_tab); p->serial = ++lut_serial;
     } else if (want_lut) { lut_blend(lut_tab, lut_mix, ui_lut_strength, lut_vbase()); lut3d_pack(p->packed, lut_mix); p->serial = ++lut_serial; }
@@ -1299,7 +1328,7 @@ void feat_apply_engine(void)
 int feat_hw_table(u8 *dst)
 {
     const plan *p = cur_plan; if (!p || !p->lut_on) return 0;
-    if (lutfilm_active() && !lut_vbase()) { for (int i = 0; i < 2187; i++) dst[i] = comp_tab[i]; return 1; }
+    if (mono_curve_active() || (lutfilm_active() && !lut_vbase())) { for (int i = 0; i < 2187; i++) dst[i] = comp_tab[i]; return 1; }
     for (int i = 0; i < 2187; i++) dst[i] = lut_mix[i]; return 1;
 }
 /* ---------- camera UI theme (theme.c): recolours the camera's own menus through its palette copies and re-points button
