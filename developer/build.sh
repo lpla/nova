@@ -53,8 +53,9 @@ one() {   # $1 = flavour (release|test), $2 = output dir
   for f in $LIST; do X=""; if [ "$S9" = 1 ]; then case $f in s9menu|natmenu) X="-Os";; esac; else case $f in fw|menu|pages|feat) X="-DNOVA_NO_S9";; esac; fi
     # Limit code growth on the cold path. Retain the original linker bounds.
     case $f in rolls|library|pages|menu) X="$X -Os";; esac
-    # Keep colour and webcam optimisation identical to the regular build.
-    if [ "$RAM_DIAG" = 1 ]; then case $f in g9_camset|g9menu) X="$X -Os";; esac; fi
+    # Keep the Spanish block even with LLVM 18. Leave grain, colour and
+    # webcam optimisation identical to the regular build.
+    if [ "$RAM_DIAG" = 1 ]; then case $f in g9_camset|g9menu|ui) X="$X -Os";; esac; fi
     [ -f src/$f.c ] && clang $CF $FX $X -c src/$f.c -o $T/$f.o & done; wait
   clang $CF $FX -c src/tramp.S -o $T/tramp.o
   ld.lld -T nova.ld --defsym=NOVA_BASE=$BASE --gc-sections $LU $T/*.o -o $T/nova.elf
