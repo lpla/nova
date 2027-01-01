@@ -127,6 +127,33 @@ class TestRAM(unittest.TestCase):
         self.assertTrue(r["flags"] & monitor.PAGE)
         self.assertEqual((r["requested"], r["granted"], r["refused"], r["released"]), (0, 0, 0, 0))
 
+    def test_lens_page_leaves_colour_and_memory_alone(self):
+        b = self.b
+        b.raw(10, 84, 1)
+        b.raw(21, 1, 1)
+        b.raw(20)
+        for key in (0, 4096, 2048, 32, 64):
+            r = b.key(key)
+            self.assertTrue(r["flags"] & monitor.MENU)
+            self.assertFalse(r["flags"] & (monitor.PREVIEW | monitor.PAGE))
+            self.assertEqual((r["phase"], r["camera"], r["requested"]), (0, 0, 0))
+            self.assertEqual((r["film"], r["lut"]), (84, 1))
+        self.assertTrue(b.key(128)["flags"] & monitor.MENU)
+        self.assertFalse(b.key(1)["flags"] & monitor.MENU)
+
+    def test_lens_only_redraws_when_readings_change(self):
+        b = self.b
+        b.raw(20)
+        for lens, dial in ((1, 1), (2, 1), (2, 2), (2, 3), (0, 3)):
+            b.raw(21, lens, dial)
+            for _ in range(4 if lens else 1):
+                b.step()
+                self.assertEqual(b.draws(), 1)
+            b.step()
+            self.assertEqual(b.draws(), 0)
+            self.assertEqual(b.draws(630), 10)
+        self.assertFalse(b.key(1)["flags"] & monitor.MENU)
+
     def test_grain_history_is_read_only_and_replays_while_idle(self):
         b = self.b
         b.raw(16)

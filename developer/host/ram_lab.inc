@@ -2,6 +2,7 @@
  * No firmware, host USB or camera I/O. Inputs are scenarios, never pointers. */
 #include "../src/usbcam.h"
 #include "../src/graindiag.h"
+#include "../src/rolls.h"
 
 ucam_hdr lab_header;
 static u32 total = 280000, largest = 256000, held, faults;
@@ -126,6 +127,14 @@ int lab_ram(int op, u32 a, u32 b)
         grain_diag_band(GRAIN_CONTINUE, b, 0, 1, 37, 42, a == GRAIN_LUMIX ? 56 : 42);
         break;
     case 18: grain_diag_reject(); break;
+    case 20: lens_diag_open(); break;
+    case 21: {
+        static const lens_info samples[] = {{"", 0, 0}, {"SIM ZOOM", 12, 32}, {"SIM PRIME", 25, 25}};
+        if (a > 2 || b > 3) return -1;
+        p_memcpy(&sim_lens, &samples[a], sizeof sim_lens);
+        sim_mode = sim_dial = b;
+        break;
+    }
     default: return -1;
     }
     return 0;
