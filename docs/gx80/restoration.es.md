@@ -2,7 +2,7 @@
 
 [English](restoration.md) · [Guía del fork](README.es.md) · [Mediciones físicas anteriores](ram.es.md) · [Pruebas ARM](../../developer/host/test_restore_payload.py)
 
-**Estado experimental.** Se han comprobado las funciones de NOVA con periféricos simulados. Falta validar en una cámara la versión que incorpora estos cambios. Todavía no se ha completado una tanda de tres minutos por USB.
+**Estado experimental.** Una GX80 con el nuevo diagnóstico superó las comprobaciones ordinarias de pantalla, disparo y parada. La coincidencia de tareas de la #47 y las dos etapas de recuperación se han reproducido solo en ARM emulado. Todavía no se ha completado una tanda de tres minutos por USB.
 
 ## Qué se ha corregido
 
@@ -46,7 +46,7 @@ La [corrección independiente](https://github.com/lpla/nova/tree/fix/webcam-enco
 
 ## Distinguir un salto de secuencia de una desconexión
 
-Ejecuta las [seis pruebas del lector](../../developer/host/test_stream_timing.py) desde `developer/`. Usan `Ring.frames` del cliente Python de NOVA con tres búferes simulados y un reloj controlado.
+Ejecuta las [siete pruebas del lector](../../developer/host/test_stream_timing.py) desde `developer/`. Usan `Ring.frames` del cliente Python de NOVA con tres búferes simulados y un reloj controlado.
 
 ```sh
 python3 host/test_stream_timing.py -v
@@ -60,12 +60,14 @@ A 30 Hz, una demora de 100 ms en la aplicación, la consulta de RAM, la lectura 
 
 Una [tercera tanda con la versión anterior](ram.es.md) dio otra secuencia de tiempos. En [el lector](../../webcam/engine/gx80cam.py), la misma cabecera puede confirmar el fotograma pendiente y elegir el siguiente búfer. Con una lectura lenta del 976 y una comprobación también lenta, el 976 puede seguir intacto cuando el 978 ya es el más reciente. El lector entrega el 976 y pasa al 978. Cuando se consulta la RAM tras entregar el 976, esa cabecera ya se ha leído.
 
-La sexta prueba usa tres búferes, un productor a 30 Hz, un instante de publicación elegido y tiempos redondeados a milisegundos. Una lectura de 38 ms y una verificación de 37 ms reproducen los intervalos observados de 100 y 18 ms. Aunque se quite la demora posterior de 7 ms, se sigue omitiendo el 977. En el modelo desaparece el salto si el bloque se lee en 9 ms o si la verificación tarda 2 ms. Se desconoce el instante real en que la cámara publicó cada fotograma. Las duraciones incluyen esperas del controlador y de la planificación del Mac, que tenía mucha carga. No permiten atribuir el retraso a un dispositivo concreto.
+La prueba correspondiente usa tres búferes, un productor a 30 Hz, un instante de publicación elegido y tiempos redondeados a milisegundos. Una lectura de 38 ms y una verificación de 37 ms reproducen los intervalos observados de 100 y 18 ms. Aunque se quite la demora posterior de 7 ms, se sigue omitiendo el 977. En el modelo desaparece el salto si el bloque se lee en 9 ms o si la verificación tarda 2 ms. Se desconoce el instante real en que la cámara publicó cada fotograma. Las duraciones incluyen esperas del controlador y de la planificación del Mac, que tenía mucha carga. No permiten atribuir el retraso a un dispositivo concreto.
 
-## Qué queda por probar en una GX80
+La siguiente prueba usa los [tiempos del diagnóstico nuevo](ram.es.md). Entre el 552 y el 554 el Mac pasó 61,151 ms dentro de una lectura de cabecera. La consulta de RAM duró 0,748 ms y la lectura del siguiente JPEG, 10,578 ms. Al simular que la cabecera se tomó antes de la demora, el lector entrega el 554 tras 84 ms y el 555 otros 15 ms después, como en la cámara. Si se reduce la demora de esa cabecera a 1 ms en el modelo, la secuencia es continua. Una petición real puede esperar en el ordenador, el controlador, el enlace o la cámara. El ensayo no localiza esa espera.
+
+## Comprobaciones en una GX80
 
 1. Con la batería cargada, empieza sin USB ni HDMI. Comprueba apertura y cierre de NOVA, media pulsación, reproducción, vuelta al directo y una fotografía RAW+JPEG. Hazlo antes de usar la webcam.
 2. En un ensayo aparte, usa un cable directo y el monitor de diagnóstico en reposo. Empieza sin película ni LUT. Comprueba que se recibe vídeo y que la cámara confirma el final. Registra por separado saltos de secuencia, errores de transporte y contadores de memoria.
-3. Comprueba de nuevo el visor, la pantalla, la reproducción y el disparo. Si la conexión y la parada son normales, repite después con una película, una LUT y ambas. Detente ante un aviso o falta de respuesta. Evita forzar una desconexión o un bloqueo del codificador en la cámara.
+3. Comprueba de nuevo el visor, la pantalla, la reproducción y el disparo. Cuando se complete una tanda entera de referencia, repite después con una película, una LUT y ambas. Detente ante un aviso o falta de respuesta. Evita forzar una desconexión o un bloqueo del codificador en la cámara.
 
 Las [pruebas con la versión anterior](ram.es.md) incluyen una desconexión y dos saltos de secuencia en tandas distintas. No hay constancia de que la cámara alcanzara esas etapas de recuperación. La causa del primer corte USB sigue abierta.

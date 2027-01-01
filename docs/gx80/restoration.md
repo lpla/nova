@@ -2,7 +2,7 @@
 
 [Español](restoration.es.md) · [Lab guide](../../GX80-LAB.md) · [Earlier camera measurements](ram.md) · [ARM tests](../../developer/host/test_restore_payload.py)
 
-**Experimental.** The linked NOVA code has run with simulated peripherals. The changes below still need a camera test. No three-minute USB trial has completed yet.
+**Experimental.** One GX80 running the new diagnostic build passed ordinary screen, shutter and webcam stop checks. The rare display race and the two recovery stages have only been exercised in ARM emulation. No three-minute USB trial has completed yet.
 
 ## What changed
 
@@ -46,7 +46,7 @@ The [standalone fix](https://github.com/lpla/nova/tree/fix/webcam-encoder-restar
 
 ## Distinguishing a sequence gap from a disconnect
 
-Run the [six reader checks](../../developer/host/test_stream_timing.py) from `developer/`. They use NOVA's Python `Ring.frames` with a synthetic three-slot producer and a controlled clock.
+Run the [seven reader checks](../../developer/host/test_stream_timing.py) from `developer/`. They use NOVA's Python `Ring.frames` with a synthetic three-slot producer and a controlled clock.
 
 ```sh
 python3 host/test_stream_timing.py -v
@@ -60,12 +60,14 @@ At 30 Hz, a 100 ms delay in the consumer, a RAM query, header polling or keep-al
 
 A [third trial on the old build](ram.md) supplied a different trace. In [the reader](../../webcam/engine/gx80cam.py), the same header can confirm the pending frame and select the next slot. A slow read of 976 followed by slow verification can leave 976 valid while 978 is already the newest. The reader delivers 976 and moves to 978. The RAM query after delivery happens after this header has been read.
 
-The sixth test uses three slots, a 30 Hz producer, a chosen publication phase and delays rounded to milliseconds. A 38 ms payload read and a 37 ms verification reproduce the observed 100 ms and 18 ms delivery intervals. Removing the subsequent 7 ms client delay still skips 977. Substituting either a 9 ms payload read or a 2 ms verification removes the gap in this model. The real device's slot timings were not recorded. These wall times include driver waits and scheduling delays on a heavily loaded host. They cannot establish which system was responsible.
+The corresponding test uses three slots, a 30 Hz producer, a chosen publication phase and delays rounded to milliseconds. A 38 ms payload read and a 37 ms verification reproduce the observed 100 ms and 18 ms delivery intervals. Removing the subsequent 7 ms client delay still skips 977. Substituting either a 9 ms payload read or a 2 ms verification removes the gap in this model. The real device's slot timings were not recorded. These wall times include driver waits and scheduling delays on a heavily loaded host. They cannot establish which system was responsible.
 
-## What still needs a GX80
+The next test uses the [new diagnostic build's trace](ram.md). Between 552 and 554 the host spent 61.151 ms inside one header query, compared with 0.748 ms for the RAM query and 10.578 ms reading the next JPEG. In a model where that slow header was sampled before the delay, the reader delivers 554 after 84 ms and 555 after another 15 ms, matching the trace. Reducing the header delay to 1 ms in that model restores continuity. A real request can wait in the host, driver, connection or camera. This test does not locate the wait.
+
+## Checks on a GX80
 
 1. Start with a charged battery and no USB or HDMI. Open and dismiss NOVA, half-press the shutter, check playback, return to live view and take a RAW+JPEG pair before testing video.
 2. In a separate trial, use a direct cable with the diagnostic monitor idle. Start without film or LUT. Check reception and a confirmed stop. Record sequence gaps, transport errors and memory counters separately.
-3. Check EVF, LCD, playback and a fresh exposure afterwards. If the connection and stop are normal, repeat later with film, LUT and both. Stop on warnings or loss of control. Avoid forcing a physical disconnect or encoder stall.
+3. Check EVF, LCD, playback and a fresh exposure afterwards. Once a full baseline run passes, repeat later with film, LUT and both. Stop on warnings or loss of control. Avoid forcing a physical disconnect or encoder stall.
 
 The [previous camera trials](ram.md) include a disconnect and two separate sequence gaps. There is no evidence that either recovery stage was reached on the camera. The initial USB link loss remains unexplained.

@@ -17,7 +17,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 
 ## Monitor de RAM opcional
 
-La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. En una GX80 con `b5c3f6c`, tres visitas a la portada conservaron el mayor bloque y la comparación breve terminó correctamente. Una transferencia más larga falló por USB tras 635 JPEG recibidos. Evita depender de la webcam prolongada.
+La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. En una GX80 con `b5c3f6c`, tres visitas a la portada conservaron el mayor bloque y la comparación breve terminó correctamente. Una transferencia más larga falló por USB tras 635 JPEG recibidos. Con las [correcciones de pantalla y vídeo](restoration.es.md), la cámara confirmó la parada y volvió a disparar, pero se omitió un fotograma. Evita depender de la webcam prolongada.
 
 ## Clonar la rama correcta
 

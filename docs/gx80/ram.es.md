@@ -83,6 +83,14 @@ En los tramos centrales con el monitor abierto se midieron 28,07 fps sin efecto,
 
 Si el firmware rechaza una devolución, ambas compilaciones conservan la reserva como pendiente e impiden otra hasta que se reconstruyen los grupos de memoria. Una [prueba de la versión normal](../../developer/host/test_lease.c) reproduce este fallo por simulación. El perfil de diagnóstico ya tenía la protección y cuenta el error.
 
+### Primera tanda con las correcciones de pantalla y webcam
+
+Una GX80 con firmware 1.3 ejecutó el [diagnóstico df9cc3b](https://github.com/lpla/nova/commit/df9cc3b83d1bcf7768646fbd013085275e43e1c5). El operador comprobó arranque, cierre de NOVA por toque y medio disparo, visor, captura RAW+JPEG y reproducción ampliada. Tras otro arranque se usó el mismo lector con tres barras, sin efectos y con conexión USB directa.
+
+Llegaron **555 JPEG de 1920 × 1080 en 18,5156 s**. La primera secuencia observada fue la 2. El único salto interno fue del 552 al 554. Llegaron los fotogramas 555–557 y el lector detuvo la prueba según lo previsto. No hubo excepciones USB ni búferes sobrescritos registrados. La cámara confirmó el reposo y cinco muestras más lo corroboraron. Tras desconectar, sin reiniciar, el operador volvió a comprobar el directo, el visor, el menú, el disparo y la reproducción.
+
+Las 81 muestras indicaron 294.232 bytes libres en el grupo 3, 294.224 contiguos, cero solicitudes de reserva y cero bloqueos o descartes comunicados por el codificador. En las dos tandas instrumentadas quedaron sin leer dos actualizaciones de contadores durante el arranque, aparte del salto posterior de vídeo. Las muestras cubren un grupo de memoria. Pueden existir otros límites de memoria o de tiempo. Variaron la carga del Mac y el tamaño de los JPEG. La duración de cada tanda no permite ordenar las versiones por estabilidad. Las [pruebas de tiempos](restoration.es.md) reproducen ambos saltos sin cámara. No hay indicios de que se activaran las etapas de recuperación reproducidas en el emulador. Ninguna tanda alcanzó los 180 s previstos.
+
 ## Una tanda de comparación en la cámara
 
 Para el propietario de una unidad de pruebas con el perfil de diagnóstico ya preparado. Esta guía no instala NOVA ni modifica el firmware de Panasonic.

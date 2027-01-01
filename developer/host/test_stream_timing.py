@@ -74,6 +74,39 @@ class DelayedVerification(Producer):
         return bytes(n)
 
 
+class DelayedHeader(Producer):
+    """Model the post-update trace with a header sampled before its reply is delayed."""
+    def __init__(self, delay):
+        super().__init__("header")
+        # Two initial headers select and validate 552. Then poll for changes.
+        self.delays = iter((0, 0, 3, 1, delay, 1, 2))
+
+    def header(self):
+        seq = 552 + (self.elapsed + 13) * 30 // 1000
+        self.elapsed += next(self.delays, 1)
+        return self.slots(seq)
+
+    def read(self, addr, n):
+        if addr != 552:
+            self.elapsed += 10
+        return bytes(n)
+
+
+def replay_trace(clock, waits, count):
+    origin = clock.elapsed
+    ring = cam.Ring(clock, 0)
+    ring.hdr = clock.header
+    stats, frames = {}, []
+    with patch.object(cam, "time", clock):
+        it = ring.frames(stats=stats, timeout=2)
+        for _ in range(count):
+            frame = next(it)
+            frames.append((frame.seq, clock.elapsed - origin))
+            clock.elapsed += waits.get(frame.seq, 0)
+        it.close()
+    return frames, stats
+
+
 def receive(mode, instrument):
     clock = Producer(mode)
     ring = cam.Ring(clock, 0)
@@ -94,21 +127,19 @@ def receive(mode, instrument):
 
 
 class Timing(unittest.TestCase):
+    def test_slow_header_before_payload_can_skip_one_frame(self):
+        frames, stats = replay_trace(DelayedHeader(61), {552: 2, 554: 2}, 5)
+        self.assertEqual(frames[:3], [(552, 0), (554, 84), (555, 99)])
+        self.assertEqual([seq for seq, _ in frames[3:]], [556, 557])
+        self.assertEqual(stats, {"skipped": 1})
+        self.assertEqual(replay_trace(DelayedHeader(61), {}, 5)[1], stats)
+        control, stats = replay_trace(DelayedHeader(1), {552: 2, 554: 2}, 5)
+        self.assertEqual([seq for seq, _ in control], list(range(552, 557)))
+        self.assertEqual(stats, {})
+
     def test_slow_read_and_verification_can_skip_an_intact_slot(self):
         def replay(payload_ms, verify_ms, consumer_ms):
-            clock = DelayedVerification(payload_ms, verify_ms)
-            ring = cam.Ring(clock, 0)
-            ring.hdr = clock.header
-            stats, frames = {}, []
-            with patch.object(cam, "time", clock):
-                it = ring.frames(stats=stats, timeout=2)
-                for _ in range(6):
-                    frame = next(it)
-                    frames.append((frame.seq, clock.elapsed - 9))
-                    if frame.seq == 976:
-                        clock.elapsed += consumer_ms
-                it.close()
-            return frames, stats
+            return replay_trace(DelayedVerification(payload_ms, verify_ms), {976: consumer_ms}, 6)
 
         # The header verifying 976 already advertises 978 before the
         # application processes 976. No slot overwrite or USB error required.

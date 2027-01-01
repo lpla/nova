@@ -17,7 +17,7 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 
 ## Optional GX80 RAM monitor
 
-The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records shelf allocations. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. On one GX80, `b5c3f6c` preserved the largest free block through three home visits and completed the short colour test. A longer stream failed with a USB error after 635 received JPEGs. Avoid relying on sustained webcam use.
+The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records shelf allocations. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. On one GX80, `b5c3f6c` preserved the largest free block through three home visits and completed the short colour test. A longer stream failed with a USB error after 635 received JPEGs. With the [display and webcam fixes](docs/gx80/restoration.md), the camera confirmed stop and returned to still capture after one skipped frame. Avoid relying on sustained webcam use.
 
 ## What to try
 

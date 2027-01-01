@@ -69,6 +69,14 @@ Within the settled portions of the monitor phases the rates were 28.07 fps at ba
 
 If firmware rejects a return, both builds keep that lease outstanding and block a second allocation until the pools are recreated. The [standard policy test](../../developer/host/test_lease.c) injects the failure. The diagnostic build already had this guard and counts the error.
 
+### First run with the display and webcam fixes
+
+One GX80 on 1.3 ran the [df9cc3b diagnostic build](https://github.com/lpla/nova/commit/df9cc3b83d1bcf7768646fbd013085275e43e1c5). The operator checked startup, dismissing NOVA by touch and half-press, EVF, RAW+JPEG capture and enlarged playback. After another boot the same timed client ran with three battery bars, no effects and a direct USB connection.
+
+It received **555 JPEGs at 1920 × 1080 in 18.5156 s**. The first sequence seen was 2. The only internal gap was 552 to 554. Frames 555–557 arrived, then the client stopped as planned. No USB exceptions or overwritten slots were reported. The camera acknowledged idle and five more samples confirmed it. The operator checked live view, EVF, menu, capture and playback again after unplugging, without a power cycle.
+
+All 81 samples reported 294,232 bytes free in pool 3, 294,224 contiguous, zero lease requests, no reported encoder stalls and no reported drops. Both timed runs missed two counter updates during startup, separate from the later frame gaps. The RAM samples cover one pool. They cannot rule out other memory or timing constraints. Host load and JPEG sizes varied between runs. Neither elapsed time ranks the two builds. [The timing tests](restoration.md) reproduce both gaps without a camera. There is no indication that either recovery stage ran. Neither trial completed the intended 180 s.
+
 ## Host operation
 
 For a prepared development camera only. Confirm DMC-GX80 firmware 1.3 and the instrumented build before proceeding. Use a separate test card, live view, a charged battery, no HDMI, no recording and a USB data cable. Close other USB clients. The engine requires libusb and the [existing NOVA Webcam interface](../webcam.md). The reader is idle with no options. No network service or driver is started.
