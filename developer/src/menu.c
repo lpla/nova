@@ -120,12 +120,27 @@ static void value_text(const item *it, char *b)
     else if (it->type == IT_CHOICE && it->val && it->choices) s_cat(b, it->choices[clampi(*it->val, 0, it->nch - 1)]);
     else if (it->type == IT_INT && it->val) { if (*it->val > 0 && it->min < 0) s_cat(b, "+"); fmt_int(b + (b[0] ? 1 : 0), *it->val); if (it->unit) s_cat(b, it->unit); }
 }
+/* Key steps, SET wrap and touch adjustment all commit here. Keep the current
+ * variant until the replacement table has been validated. */
+static void commit_int(item *it, int v)
+{
+    if (!it->val) return;
+    int variant = it->val == &cfg.film_var;
+    v = clampi(v, it->min, variant ? feat_film_nvar(cfg.look) : it->max);
+    if (*it->val == v) return;
+    if (variant && !feat_prepare_variant(v)) {
+        menu_toast("Film variant unavailable", 1600);
+        return;
+    }
+    *it->val = v;
+    if (it->changed) it->changed(it);
+}
 static void change(item *it, int d)
 {
     if (!it || !it->val) return;
     if (it->type == IT_TOGGLE) *it->val = !*it->val;
     else if (it->type == IT_CHOICE) *it->val = (*it->val + d + it->nch) % it->nch;
-    else if (it->type == IT_INT) { int v = *it->val + d * (it->step ? it->step : 1); if (v < it->min) v = it->min; if (v > it->max) v = it->max; if (v == *it->val) return; *it->val = v; }
+    else if (it->type == IT_INT) { commit_int(it, *it->val + d * (it->step ? it->step : 1)); return; }
     else return;
     if (it->changed) it->changed(it);
 }
@@ -417,8 +432,9 @@ static item lut_op_item = { "Opacity", IT_INT, 0, IC_LAYERS, &ui_lut_strength, 0
 static int rep_mult = 1;
 static void set_int(item *it, int v)
 {
-    int st = it->step ? it->step : 1; v = clampi(v, it->min, it->max); v = it->min + (v - it->min + (v >= it->min ? st / 2 : 0)) / st * st; v = clampi(v, it->min, it->max);
-    if (it->val && *it->val != v) { *it->val = v; if (it->changed) it->changed(it); }
+    int st = it->step ? it->step : 1;
+    v = clampi(v, it->min, it->max);
+    commit_int(it, it->min + (v - it->min + st / 2) / st * st);
 }
 static void open_adjust(item *it) { adj = it; }
 #define ADJ_TRACK_X 160
@@ -438,7 +454,11 @@ static void activate(item *it, int from_touch_x)
     case IT_ACTION: if ((it->flags & FL_DANGER) || s_has(it->label, "restore default")) { confirm = it; conf_focus = 1; } else if (it->changed) it->changed(it); break;
     case IT_SUB: if (it->sub) push(SC_PAGE, -1, it->sub); break;
     case IT_INT: if (from_touch_x >= 0 && it->val) { open_adjust(it); break; }
-        if (from_touch_x < 0 && it->val) { int st = it->step ? it->step : 1; if (*it->val + st > it->max) { *it->val = it->min; if (it->changed) it->changed(it); } else change(it, 1); } break;
+        if (from_touch_x < 0 && it->val) {
+            int next = *it->val + (it->step ? it->step : 1);
+            commit_int(it, next > it->max ? it->min : next);
+        }
+        break;
     default: break;
     }
 }

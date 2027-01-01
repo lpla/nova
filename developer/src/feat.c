@@ -721,6 +721,21 @@ int feat_film_nvar(int lk) { return lk > 0 && lk <= n_looks ? looks[lk - 1].nvar
 const char *feat_film_var_name(int lk, int var) { int i = feat_film_lut_index(lk, var); return i >= 0 ? lut_name[i] : "-"; }
 /* the film's table (variant var) at 100 %: for the detail screen's previews too; 1 = ok */
 int feat_film_table(int lk, int var, u8 *dst) { int i = feat_film_lut_index(lk, var); return i >= 0 && feat_lut_table(i, dst); }
+/* The menu task also owns the file scratch buffer. Only replace the cached
+ * film after a complete read. A shifted pack may map a variant back to base. */
+int feat_prepare_variant(int var)
+{
+    int id = cfg.look;
+    if (!feat_film_is_lut(id) || var < 0 || var > feat_film_nvar(id)) return 0;
+    if (var && feat_film_lut_index(id, var) == feat_film_lut_index(id, 0)) return 0;
+    u8 *candidate = (u8 *)nova_scratch;
+    if (!feat_film_table(id, var, candidate)) return 0;
+    for (unsigned i = 0; i < sizeof film_tab; ++i) if (candidate[i] > 63) return 0;
+    p_memcpy(film_tab, candidate, sizeof film_tab);
+    film_key = id * 8 + var;
+    film_ok = 1;
+    return 1;
+}
 static int film_load(int lk, int var)
 {
     int key = lk * 8 + var; if (key == film_key) return film_ok;
