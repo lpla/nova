@@ -6,7 +6,7 @@
  * tables, choices, titles, toasts and help lines need no changes. A string that is not in the table (numbers, film names,
  * file names, a text changed since it was translated) is drawn as it is.
  * Card file a:\NOVALANG.BIN (gen/mklang.py from lang/<code>.txt): a directory and one block per language; only the block of
- * the current language is read, into the free RAM between NOVA's image and 0x90f800 (no fixed buffer: the payload build
+ * the current language is read, into the free RAM between NOVA's image and the restart journal (the payload build
  * has ~48 KiB more there than NOVA.BIN). A block = the sorted id table + UTF-8 texts + glyph packs for the letters the
  * language needs that the built-in fonts do not have (Cyrillic, Greek), one pack per text font (FONTS[] order).
  * Language: cfg.lang 0 = follow the camera (its language byte 0x3c64e70, mapped in CAM[]), else LANGS[cfg.lang]. */
@@ -72,31 +72,125 @@ static u8 *arena(u32 *len) { *len = sizeof sim_arena; return sim_arena; }
 #endif
 static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 static void unload(void) { nents = 0; ents = 0; pool = 0; for (int i = 0; i < I18N_NFONTS; i++) packs[i].n = 0; loaded = 1; gen_no++; }
-static int load(int li)                                 /* 0 = ok; English needs nothing */
+/* Version 1 is the packed layout emitted by gen/mklang.py. Validate the
+ * selected block once, before making any of its pointers visible to draw
+ * calls. The block is at most the arena size, including all alignment. */
+static int valid_text(const u8 *p, u32 bytes)
 {
-    unload(); if (li <= 1) return 0;
-    u8 hd[8]; if (p_fopen(LANG_PATH)) { i18n_stats[1]++; return -1; }
-    int r = -2; u32 al; u8 *A = arena(&al);
-    if (p_fread(hd, 8) == 8 && hd[0] == 'N' && hd[1] == 'L' && hd[2] == 'N' && hd[3] == 'G') {
-        u32 n = hd[6] | hd[7] << 8, off = 0, size = 0; u8 d[I18N_DIRENT];
-        for (u32 i = 0; i < n && i < 64; i++) { if (p_fread(d, I18N_DIRENT) != I18N_DIRENT) break;
-            const char *c = LANGS[li].code; if (d[0] == (u8)c[0] && d[1] == (u8)c[1] && d[2] == 0) { off = rd32(d + 4); size = rd32(d + 8); } }
-        if (!off) r = -3;
-        else if (size > al || size < 16) r = -4;            /* does not fit the free RAM (NOVA.BIN builds have less than the payload) */
-        else if (p_fseek(off) == 0 && p_fread(A, size) == (int)size && A[0] == 'L' && A[1] == 'B' && A[2] == 'L' && A[3] == 'K') {
-            u32 ns = rd32(A + 4), np = rd32(A + 8), sb = rd32(A + 12); const u8 *q = A + 16;
-            ents = (const ent_t *)q; q += ns * 8; pool = (const char *)q; q += (sb + 3) & ~3u;
-            for (u32 i = 0; i < np && i < I18N_NFONTS; i++) {
-                pack_t *p = &packs[i]; p->n = rd32(q); p->blob = rd32(q + 4); q += 8;
-                p->cp = (const u16 *)q; q += (p->n * 2 + 3) & ~3u; p->g = (const glyph *)q; q += p->n * sizeof(glyph); p->data = q; q += (p->blob + 3) & ~3u;
-            }
-            if ((u32)(q - A) <= size) { nents = ns; loaded = li; i18n_stats[2] = ns; i18n_stats[4] = size; r = 0; }
-            else { for (int i = 0; i < I18N_NFONTS; i++) packs[i].n = 0; ents = 0; r = -5; }
+    if (!bytes || p[bytes - 1]) return 0;
+    for (u32 i = 0; i < bytes;) {
+        unsigned c = p[i++];
+        if (c < 0x80) continue;
+        if (c < 0xc2 || c > 0xf4) return 0;
+        unsigned n = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (n > bytes - i) return 0;
+        if ((c == 0xe0 && p[i] < 0xa0) || (c == 0xed && p[i] >= 0xa0) ||
+            (c == 0xf0 && p[i] < 0x90) || (c == 0xf4 && p[i] >= 0x90)) return 0;
+        while (n--) if ((p[i++] & 0xc0) != 0x80) return 0;
+    }
+    return 1;
+}
+
+static int read_pack(pack_t *p, const u8 **cursor, const u8 *end)
+{
+    const u8 *q = *cursor;
+    if (end - q < 8) return 0;
+    p->n = rd32(q);
+    p->blob = rd32(q + 4);
+    q += 8;
+    if (p->n > (u32)(end - q) / (sizeof(u16) + sizeof(glyph))) return 0;
+    p->cp = (const u16 *)q;
+    q += (p->n * 2 + 3) & ~3u;
+    p->g = (const glyph *)q;
+    q += p->n * sizeof(glyph);
+    if (p->blob > (u32)(end - q)) return 0;
+    p->data = q;
+
+    /* Both renderers consume runs until exactly w*h pixels are produced.
+     * Each glyph starts at the end of the previous one, so validation is
+     * linear even for a block with many small glyphs. */
+    u32 pos = 0;
+    for (u32 i = 0; i < p->n; i++) {
+        const glyph *g = &p->g[i];
+        if ((i && p->cp[i] <= p->cp[i-1]) || g->off != pos) return 0;
+        u32 pixels = g->w * g->h;
+        while (pixels) {
+            if (pos == p->blob) return 0;
+            u8 b = q[pos++];
+            u32 run = (b & 0x80 ? b & 0x7f : b >> 4) + 1;
+            if (run > pixels) return 0;
+            pixels -= run;
         }
     }
-    p_fclose(); i18n_stats[3] = al;
-    if (r) i18n_stats[1]++; else i18n_stats[0]++;
-    gen_no++; return r;
+    if (pos != p->blob) return 0;
+    *cursor = q + ((pos + 3) & ~3u);
+    return 1;
+}
+
+static int read_block(const u8 *a, u32 size)
+{
+    if (size < 16 || (size & 3) || a[0] != 'L' || a[1] != 'B' || a[2] != 'L' || a[3] != 'K')
+        return 0;
+    u32 ns = rd32(a + 4), np = rd32(a + 8), sb = rd32(a + 12);
+    if (!ns || ns > (size - 16) / sizeof(ent_t) || np != I18N_NFONTS) return 0;
+    const ent_t *table = (const ent_t *)(a + 16);
+    const u8 *text = a + 16 + ns * sizeof(ent_t), *end = a + size;
+    if (sb > (u32)(end - text) || !valid_text(text, sb)) return 0;
+    for (u32 i = 0; i < ns; i++) {
+        u32 off = table[i].off;
+        if ((i && table[i].id <= table[i-1].id) || off >= sb || (off && text[off-1])) return 0;
+    }
+    const u8 *q = text + ((sb + 3) & ~3u);
+    pack_t pending[I18N_NFONTS];
+    for (u32 i = 0; i < np; i++)
+        if (!read_pack(&pending[i], &q, end)) return 0;
+    if (q != end) return 0;
+    p_memcpy(packs, pending, sizeof packs);
+    ents = table;
+    pool = (const char *)text;
+    nents = ns;
+    return 1;
+}
+
+static int read_language(const char *code, u8 *a, u32 capacity)
+{
+    u8 hd[8], d[I18N_DIRENT];
+    if (p_fread(hd, 8) != 8 || hd[0] != 'N' || hd[1] != 'L' || hd[2] != 'N' ||
+        hd[3] != 'G' || hd[4] != 1 || hd[5] != 0) return -2;
+    u32 n = hd[6] | hd[7] << 8, off = 0, size = 0;
+    if (!n || n > 64) return -2;
+    for (u32 i = 0; i < n; i++) {
+        if (p_fread(d, sizeof d) != sizeof d) return -2;
+        if (d[0] != (u8)code[0] || d[1] != (u8)code[1] || d[2]) continue;
+        if (off) return -2;
+        off = rd32(d + 4);
+        size = rd32(d + 8);
+        if (off < 8 + n * sizeof d || off > ~0u - size) return -2;
+    }
+    if (!off) return -3;
+    if (size > capacity || size < 16) return -4;
+    if (p_fseek(off) || p_fread(a, size) != (int)size) return -2;
+    if (!read_block(a, size)) return -5;
+    i18n_stats[2] = nents;
+    i18n_stats[4] = size;
+    return 0;
+}
+
+static int load(int li)
+{
+    unload();
+    i18n_stats[2] = i18n_stats[4] = 0;
+    if (li <= 1) return 0;
+    if (p_fopen(LANG_PATH)) { i18n_stats[1]++; return -1; }
+    u32 capacity;
+    u8 *a = arena(&capacity);
+    int r = read_language(LANGS[li].code, a, capacity);
+    p_fclose();
+    i18n_stats[3] = capacity;
+    if (r) i18n_stats[1]++;
+    else { loaded = li; i18n_stats[0]++; }
+    gen_no++;
+    return r;
 }
 int i18n_wanted(void) { int l = cfg.lang; if (l > 0 && l < NL) return l; int cam = nm_language(); return cam >= 0 && cam < 28 ? CAM[cam] : 1; }   /* the camera language byte 0x3c64e70 (natmenu.c) */
 int i18n_last_error;
