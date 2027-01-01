@@ -2,11 +2,19 @@
 
 [Guía del fork](README.es.md) · [English](lens.md) · [Perfil de diagnóstico](ram.es.md) · [Lector](../../developer/src/lensdiag.inc)
 
-**Pendiente de contrastar en la cámara.** Queremos comprobar si el zoom y el fijo se distinguen incluso cuando ambos están a 25 mm. El perfil de diagnóstico `--ram` reúne las tres herramientas en la misma compilación. Si tenías el prototipo independiente de D13, la entrada se ha movido a **Herramientas → Objetivo D13**. La compilación normal no incluye esta pantalla.
+**El modelo y los extremos del zoom 12–32 mm se han leído en una GX80 1.3.** Aún falta comprobar la pantalla corregida y distinguir el zoom del fijo cuando ambos están a 25 mm. El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13** junto con los monitores de memoria y grano. La compilación normal omite esta pantalla.
 
 ![Ejemplo en el simulador ARM con un zoom ficticio y dial P](lens.png)
 
 La imagen procede del simulador. Los datos «SIM ZOOM», 12–32 mm y los códigos son un ejemplo. Usa la inscripción de tus objetivos para comprobar lo que dice la cámara.
+
+## Por qué aparecía «Invalid block 0/4»
+
+Con `f930887`, el panel indicaba objetivo presente pero rechazaba la referencia antes de leer el nombre. Mostraba `Invalid block 0/4`, `No identification` y los códigos 11/11/1/8. El contador mide lecturas válidas consecutivas. El aviso afecta a los datos del objetivo y no indica un problema con la SD.
+
+Con el menú cerrado, una lectura independiente en directo devolvió `0x00059000`. En una segunda comprobación, la referencia coincidió antes y después de leer `[LUMIX G VARIO 12-32/F3.5-5.6  ]` (30 bytes, dos espacios finales) y los extremos 12 y 32 mm. Coinciden con el zoom montado. Estas lecturas no acreditan todavía cuatro muestras seguidas en el panel ni la posición del anillo.
+
+La primera prueba ARM colocaba el modelo en `0x021A1000`, dentro de un intervalo supuesto de 29 a 64 MiB. La ubicación real quedaba fuera. El [perfil de diagnóstico de 1.3](../../developer/build.sh) ahora exige la referencia exacta verificada en esa cámara. Si cambia, D13 muestra **Ref. desconocida** y descarta la identificación sin leer el bloque. Anota el aviso y detén la serie. Puede aparecer con otro objetivo o después de reiniciar.
 
 ## En la cámara
 
@@ -32,7 +40,7 @@ Ficha para cada fila, por ejemplo `1 · [SIM ZOOM] · 8 bytes · 12–32 mm · D
 
 - El rango corresponde a los extremos declarados del modelo. La focal instantánea se apunta a mano. Buscamos el mismo nombre y rango en 1, 2, 3 y 7, y otra pareja estable en 4, 5 y 6. Dos unidades del mismo modelo pueden ser indistinguibles.
 - **Dial** es el código del último evento y puede ir retrasado. **Modo** es el modo efectivo. La [cabecera de estado](../../developer/src/gx80_state.h) sugiere 11/11 en P y 16/16 en A. **Cámara** y **Disparo** son códigos de estado y avance. Un 4/4 con Dial y Modo distintos solo acredita que la discrepancia se repite. No permite identificar C1, C2 o C3.
-- **En pausa** indica que falla una condición de lectura, por ejemplo pantalla distinta del directo, grabación, señal de tarjeta ocupada, disparador, webcam o código de avance 13. El indicador de acceso a tarjeta es orientativo. **Sin objetivo**, **Sin bloque válido**, **Cambio detectado**, **Nombre no válido** o **Rango no válido** descartan la identidad anterior. Sal y vuelve al directo. Evita desmontar la óptica para forzar un cambio en el panel.
+- **En pausa** indica que falla una condición de lectura, por ejemplo pantalla distinta del directo, grabación, señal de tarjeta ocupada, disparador, webcam o código de avance 13. El indicador de acceso a tarjeta es orientativo. **Sin objetivo**, **Ref. desconocida**, **Cambio detectado**, **Nombre no válido** o **Rango no válido** descartan la identidad anterior. Sal y vuelve al directo. Evita desmontar la óptica para forzar un cambio en el panel.
 - D13 funciona solo con su panel abierto. No cambia la película, la LUT, el enfoque, la exposición ni los ajustes guardados. No crea archivos ni publica la identidad por USB. Las [recetas por objetivo](README.es.md#recetas-por-objetivo) siguen en el simulador. Antes de plantear su activación en 1.3 faltan las lecturas repetidas y comprobar el estado de disparo fuera del menú.
 
 ## Cómo reproducir las pruebas
@@ -45,6 +53,6 @@ python3 host/test_lens_payload.py out/gx80-fw13/first
 python3 host/test_lens_payload.py out/gx80-fw13/ram-a
 ```
 
-El [monitor](../../developer/src/ramdiag.inc) toma como máximo una muestra cada 250 ms. Cuatro lecturas válidas e idénticas requieren al menos 750 ms. Una interrupción superior a 1,5 s o volver a entrar reinicia la cuenta. El lector comprueba los límites del bloque, nombre ASCII imprimible de 1 a 31 bytes con al menos un carácter distinto de espacio, terminador y rango ordenado de 1 a 2000 mm. Lee ambos extremos del mismo bloque y comprueba de nuevo presencia, referencia y estado. Estos filtros no garantizan la exactitud física del modelo.
+El [monitor](../../developer/src/ramdiag.inc) toma como máximo una muestra cada 250 ms. Cuatro lecturas válidas e idénticas requieren al menos 750 ms. Una interrupción superior a 1,5 s o volver a entrar reinicia la cuenta. El lector comprueba la referencia antes de calcular las direcciones de los campos. Exige un nombre ASCII imprimible de 1 a 31 bytes con al menos un carácter distinto de espacio, terminador y rango ordenado de 1 a 2000 mm. Lee ambos extremos del mismo bloque y comprueba de nuevo presencia, referencia y estado. Estos filtros no garantizan la exactitud física del modelo.
 
-Las pruebas de menú nativa y ARM comprueban salida, controles, memoria y redibujado. La [prueba del componente enlazado](../../developer/host/test_lens_payload.py) ejecuta el ARM generado para 1.3 en Unicorn con páginas de cámara sintéticas de solo lectura. Comprueba el perfil normal y, en el diagnóstico, cambios durante la lectura, datos incompletos, pausas, reinicio de la cuenta y desbordamiento del reloj. No arranca el firmware de Panasonic.
+Las pruebas de menú nativa y ARM comprueban salida, controles, memoria y redibujado. La [prueba del componente enlazado](../../developer/host/test_lens_payload.py) ejecuta el ARM generado para 1.3 en Unicorn con páginas de cámara sintéticas de solo lectura. Reproduce el zoom observado, incluidos los espacios y el código de avance 8. Comprueba qué bytes se leen, el rechazo de las direcciones vecinas y de la ubicación ficticia anterior, la recuperación, cambios durante la lectura, datos incompletos, pausas y desbordamiento del reloj. No arranca el firmware de Panasonic.

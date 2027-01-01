@@ -2,11 +2,19 @@
 
 [Lab guide](../../GX80-LAB.md) · [Español](lens.es.md) · [Diagnostic profile](ram.md) · [Reader](../../developer/src/lensdiag.inc)
 
-**Physical identification remains unverified.** Can a zoom set to 25 mm be distinguished from a 25 mm prime? The optional `--ram` build brings all three tools together. Users of the standalone D13 prototype will find the page under **Tools → Lens D13**. The ordinary build omits this page.
+**A GX80 running 1.3 reported the model and range of a 12–32 mm zoom.** The corrected panel and the comparison with a prime at 25 mm still need a field check. The optional `--ram` build includes **Tools → Lens D13** alongside the memory and grain monitors. The ordinary build omits this page.
 
 ![ARM simulator with a fictional zoom in P and the Spanish menu](lens.png)
 
 The screenshot uses simulated data. Check the actual model and focal range against the markings on the lens.
+
+## Why the panel showed “Invalid block 0/4”
+
+On `f930887`, the camera reported a lens attached but the panel rejected the reference before reading the name. It showed `Invalid block 0/4`, `No identification` and codes 11/11/1/8. The counter tracks consecutive valid readings. This message concerns lens data and does not indicate an SD card problem.
+
+An independent live-view check with the menu closed returned `0x00059000`. A second check confirmed that reference before and after reading `[LUMIX G VARIO 12-32/F3.5-5.6  ]` (30 bytes, two trailing spaces) and endpoints 12 and 32 mm. These match the mounted zoom. This does not establish four consecutive panel readings or the zoom ring position.
+
+The original ARM test placed a model at `0x021A1000` within an assumed 29–64 MiB window. The actual location fell outside it. The [1.3 diagnostic build](../../developer/build.sh) now requires the exact reference verified on that body. Any other location produces **Unknown reference** and clears the identity without reading the block. Record that status and stop the series if it occurs, including after a restart or lens change.
 
 ## Field procedure
 
@@ -32,7 +40,7 @@ One sample record would be `1 · [SIM ZOOM] · 8 bytes · 12–32 mm · Dial 11 
 
 - The endpoints describe the model. Record the current zoom position manually. Look for an identical name and range in 1, 2, 3 and 7, and a distinct repeatable pair in 4, 5 and 6. Two copies of the same model can share the same identity.
 - **Dial** comes from the last event and may lag behind **Mode**, the effective mode. The [state header](../../developer/src/gx80_state.h) suggests 11/11 for P and 16/16 for A. **Camera** and **Drive** are raw state codes. Stable mismatched codes only establish a repeatable mismatch. They do not identify C1, C2 or C3.
-- **Paused** indicates an unmet condition such as leaving live view, recording, card activity, shutter input, webcam or drive code 13. The card signal is provisional. **No lens**, **Invalid block**, **Changed**, **Invalid name** and **Invalid range** clear the previous identity. Exit to live view. Never remove the lens to force an on-screen change.
+- **Paused** indicates an unmet condition such as leaving live view, recording, card activity, shutter input, webcam or drive code 13. The card signal is provisional. **No lens**, **Unknown reference**, **Changed**, **Invalid name** and **Invalid range** clear the previous identity. Exit to live view. Never remove the lens to force an on-screen change.
 - D13 only samples while its own panel is open. It leaves film, LUT, focus, exposure and saved settings alone. It writes no files and adds no lens data to USB. [Lens recipes](../../GX80-LAB.md#film-by-lens) remain a simulation on this target. Automatic use on 1.3 still needs repeated readings and a separate check of shooting conditions outside the menu.
 
 ## Reproducing the tests
@@ -45,6 +53,6 @@ python3 host/test_lens_payload.py out/gx80-fw13/first
 python3 host/test_lens_payload.py out/gx80-fw13/ram-a
 ```
 
-The [monitor](../../developer/src/ramdiag.inc) samples at most once per 250 ms. Four identical valid readings take at least 750 ms. Gaps over 1.5 s or reopening the panel restart the count. The reader checks block boundaries, 1–31 printable ASCII bytes including at least one non-space, a terminator and ordered endpoints from 1 to 2000 mm. It reads both endpoints from the same block and rechecks attachment, reference and state. These filters cannot establish physical accuracy.
+The [monitor](../../developer/src/ramdiag.inc) samples at most once per 250 ms. Four identical valid readings take at least 750 ms. Gaps over 1.5 s or reopening the panel restart the count. The reader checks the reference before calculating field addresses. It requires 1–31 printable ASCII bytes including at least one non-space, a terminator and ordered endpoints from 1 to 2000 mm. It reads both endpoints from the same block and rechecks attachment, reference and state. These filters cannot establish physical accuracy.
 
-Native and ARM menu tests cover exit, controls, memory and redraws. The [linked test](../../developer/host/test_lens_payload.py) runs the generated 1.3 component in Unicorn with synthetic read-only camera pages. It checks the ordinary profile and exercises changes during sampling, incomplete data, pauses, resets and clock wrap in the diagnostic build. No Panasonic firmware is booted.
+Native and ARM menu tests cover exit, controls, memory and redraws. The [linked test](../../developer/host/test_lens_payload.py) runs the generated 1.3 component in Unicorn with synthetic read-only camera pages. It replays the observed zoom including the padding and drive code 8. It checks which bytes are read, rejection of neighbouring addresses and the old synthetic location, recovery, changes during sampling, incomplete data, pauses and clock wrap. No Panasonic firmware is booted.
