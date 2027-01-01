@@ -49,7 +49,8 @@ int  feat_vlog_companion(int look);           /* built-in LUT a V-Log film loads
 u32  feat_lut_key(int lut1);
 int  feat_try_lut(int lut1);                /* explicit menu selection, preserve previous LUT on read failure */
 void feat_lut_select(int lut1);               /* 1-based, 0 = off; applies the base rules */
-int  feat_lut_base(int idx); int feat_lut_is_card(int idx); void feat_lut_set_base(int idx, int vlog);
+int  feat_lut_base(int idx); int feat_lut_is_card(int idx);
+int  feat_lut_set_base(int idx, int vlog);   /* 0 = unchanged on read failure or full override list */
 int  feat_lut_hw_table(int idx, u8 *dst);     /* the table before opacity, base composed in */
 int  feat_lut_preview(int idx, u8 *dst);      /* at the current opacity; returns the base (1 V-Log) or -1 */
 int feat_preview_lut(int lut, u8 backup[2187], u8 live_backup[2187]);

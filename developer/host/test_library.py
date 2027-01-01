@@ -224,6 +224,27 @@ class Library(unittest.TestCase):
         for s in (nav, end):
             self.assertEqual((s["table_sum"], s["lut_recent"]), (start["table_sum"], ["Sepia"]))
 
+    def test_base_change_requires_a_readable_table_in_both_directions(self):
+        start, failed, vlog, blocked, back, saved = boot(
+            self.card, ":close :gx31 :lens1 b145 " + LUT + " =Twin S b22 =Input_base",
+            ":busy R b20", ":free R b22", ":busy L b20", ":free L b22", SAVE)
+        self.assertEqual((start["film"], vlog["film"], back["film"]), (CHROME, "-", CHROME))
+        for before, after in ((start, failed), (vlog, blocked), (start, back)):
+            for key in ("film", "variant", "live", "live_name", "table", "table_sum",
+                        "manual", "status", "recent", "lut_recent", "writes"):
+                self.assertEqual(after[key], before[key], key)
+        self.assertTrue(all(s["table"] and s["live_name"] == "Twin" for s in (start, vlog, saved)))
+        self.assertFalse(saved["pending"])
+        self.assertIn(b"lutbase.LUT01.GX3=0\n", self.cfg.read_bytes())
+
+    def test_base_failure_never_persists_a_new_override(self):
+        start, saved = boot(
+            self.card, ":close :gx31 :lens1 b145 " + LUT + " =Twin S b22 =Input_base",
+            ":busy R b20 :free" + SAVE)
+        self.assertFalse(saved["pending"])
+        self.assertNotIn(b"lutbase.", self.cfg.read_bytes())
+        self.assertEqual((saved["film"], saved["table_sum"]), (CHROME, start["table_sum"]))
+
     def test_full_lists_no_eviction_then_reuse(self):
         names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
         picks = ["=" + name.replace(" ", "_") + " K80000" for name in names[:49]]
