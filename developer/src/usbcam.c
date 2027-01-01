@@ -717,7 +717,10 @@ __attribute__((noinline, minsize)) static void heal_step(u32 t)                 
         p_call(UCAM_FW_ENC_ONOFF | 1u, 0, 0, 0, 0);
         sl_s("heal 2 (encoder off/on) "); sl_x(t); sl_words("enc ", UCAM_FW_ENC, 12);
     } else if (heal_stage == 2 && heal_enc_off && t - heal_t >= 300u) {
-        heal_enc_off = 0; p_call(UCAM_FW_ENC_ONOFF | 1u, 1, 0, 0, 0); lay_synced = 0; lay_tick = t - 1000u;
+        /* Count this start for lay_post's retry delay too. The worker may
+         * still report stopped on the next poll while the job is queued. */
+        heal_enc_off = 0; lay_restart_tick = t;
+        p_call(UCAM_FW_ENC_ONOFF | 1u, 1, 0, 0, 0); lay_synced = 0; lay_tick = t - 1000u;
         sl_s("encoder on "); sl_x(t); sl_words("enc ", UCAM_FW_ENC, 12); sl_flush();
     } else if (heal_stage == 2 && t - heal_t >= 2500u) {   /* 3: re-assert the virtual cable */
         heal_stage = 3; heal_t = t;
@@ -758,7 +761,8 @@ void ucam_poll(void)
     else if (H->format == UCAM_FMT_MJPEG && H->state == UCAM_ST_RUN) {
         u32 f = p_peek32(UCAM_FW_ENC + 0x44), t = p_ticks();
         { u32 rc = (u32)p_recording(); if (rc != rec_prev) { rec_prev = rc; rec_change_tick = t; } }
-        if (lay_on) lay_post(0);
+        /* During the deliberate 300 ms pause only heal_step may restart the encoder. */
+        if (lay_on && !heal_enc_off) lay_post(0);
         if (lay_on && heal_t0 && lay_done_tick - heal_t0 < 0x80000000u && lay_done_tick != heal_t0) {   /* frames are back */
             sl_s("resumed "); sl_x(lay_done_tick); sl_s("after stage "); sl_x(heal_stage); sl_s("\n"); sl_flush();
             heal_t0 = 0; heal_stage = 0; heal_enc_off = 0;
