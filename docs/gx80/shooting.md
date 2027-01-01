@@ -46,13 +46,13 @@ To follow up on the [upstream grain report](https://github.com/frxncyyy/nova/iss
 
 ### Three grain caveats
 
-1. **A saved level can be inactive.** By design, [the colour code](../../developer/src/feat.c) leaves still grain disabled after a cold start until a film is loaded or the grain control is changed in that session. Inspect an enlarged JPEG. Live view cannot show this effect.
+1. **A saved level can be inactive.** At startup [NOVA](../../developer/src/feat.c) leaves grain inactive until you manually load a film or activate grain. If you see **Inactive (SET)**, press SET on Grain (photos) and confirm the level with SET. On older versions, change from Off to the desired level. Inspect an enlarged JPEG. Live view cannot show this effect.
 2. A refusal at the first stage turns grain off. If only the Lumix stage fails, **Rough** grain can remain. Both warnings are tested with simulated failures. Disable the effect and review a frame on any compatibility warning. These refusals were not observed on a physical GX80 during these tests.
-3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each shot. Once it detects a backlog, it keeps Rough until there has been at least 1,500 ms of idle time since the last processed band. The menu help oversimplifies this interval by tying it to the time between shutter releases. Check each JPEG when consistent grain matters.
+3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each processing pass. Once it detects a backlog, it keeps Rough until there has been at least 1,500 ms of idle time since the last processed band. The menu help oversimplifies this interval by tying it to the time between shutter releases. Check each JPEG when consistent grain matters.
 
 In the emulator, the same series ran at Lumix Low, Standard and High. Two shots 200 ms apart without a queue both used Lumix. With requests queued, both bands of the third shot kept Rough. The fourth shot, 1,499 ms after the last band, also kept Rough. The fifth returned to Lumix after a further 1,500 ms of idle time. These times are synthetic.
 
-Earlier on-camera profiles did not record individual decisions. The new diagnostic adds [Grain timing](grain-timing.md) under Tools to review the last 16 observed shots. It cannot recover results from bursts taken before the update.
+The diagnostic profile shows the last 16 processing passes in **Tools → [Grain timing](grain-timing.md)**. A GX80 in RAW+JPEG showed two Lumix Low rows. Check how many passes one isolated exposure generates before attributing a change to any particular burst frame. It cannot recover results from bursts taken before the update.
 
 Five of the [eight ARM checks](../../developer/host/test_grain_payload.py) use 32 × 4 synthetic bands. They verify luma and chroma writes, the worker priority requests, the decision across two bands of one picture, queued requests, 1,499 vs 1,500 ms idle and pass-through cases. A sentinel stands in for the camera's native effect. These tests cannot measure focus speed, write time or actual image appearance. From `developer/`, using the two output names in the [1.3 recovery guide](restoration.md), run the following checks.
 

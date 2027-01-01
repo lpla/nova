@@ -1,44 +1,83 @@
-# Tiempos de grano por foto en la GX80 1.3
+# Tiempos de grano en la GX80 1.3
 
 [English](grain-timing.md) · [Pruebas de disparo](shooting.es.md) · [Monitor de RAM](ram.es.md) · [Volver a la guía](README.es.md)
 
-**Solo en el perfil de diagnóstico `--ram`.** La opción **Herramientas → Tiempos de grano** muestra las últimas 16 fotos completas que han pasado por el procesado de Lumix, con la más reciente arriba. Se pueden consultar sin cable. En la compilación normal no se añade esta medición.
+**Herramientas → Tiempos de grano** conserva en memoria los últimos 16 pases completos del procesado de Lumix, con el más reciente arriba. Está disponible en el perfil opcional `--ram`. Se consulta sin USB. **Una fila mide un pase de procesado.** Para saber cuántos corresponden a una foto, empieza con un disparo aislado.
 
-![Simulación ARM del historial de grano en español](grain-timing.png)
+![Historial simulado en ARM con tamaño por pase](grain-timing.png)
 
-*Captura del simulador ARM con datos inventados para comprobar la interfaz. Ninguna cifra de la imagen es una medida de la cámara.*
+*La captura del emulador usa tiempos y tamaños de prueba. Las medidas físicas se detallan más abajo.*
 
-## Primera comprobación sin USB
+## Al volver a encender
 
-1. Arranca en P sin pulsar DISP. Usa una escena fija, disparo simple, la misma película y el mismo encuadre. Deja Live LUT y textura de vídeo desactivadas. Para comparar con las pruebas anteriores puedes usar Portra 400 al 60 %.
-2. En **NOVA → Ajuste fino**, selecciona tipo **Lumix** y cambia explícitamente **Grano (fotos)** de Off a Bajo. Tras encender, ver un nivel guardado no garantiza que el efecto esté activo. Cierra el menú.
-3. Haz una foto, espera a que acabe la escritura y abre **NOVA → Herramientas → Tiempos de grano**. Comprueba que hay una sola fila nueva y pone **Lumix**. Anota el número y los tres tiempos. Si no aparece, hay una alerta, un bloqueo o una discrepancia de recuento, detén la prueba. No pulses SET en el Monitor de RAM.
-4. Si todo responde, cierra con medio disparo, suelta y espera cinco segundos después de la escritura. Haz una ráfaga corta de unas tres fotos. Espera al final de las escrituras. Anota las filas nuevas en orden de número y compáralas con el número de fotos en reproducción. El RAW y el JPEG de una captura cuentan como una sola toma.
-5. Vuelve al disparo simple y, tras otros cinco segundos de reposo, haz una foto más. Comprueba si vuelve a aparecer **Lumix**. Si no hubo sustitución en la ráfaga, anota ese resultado sin alargarla. Utiliza las flechas izquierda y derecha para recorrer el historial y Fn2 para volver.
-6. Si la primera serie sale bien, puedes repetirla con **Estándar**. Anota los números inicial y final de cada serie. Deja el grano en Off al terminar. Consulta o lee los resultados antes de apagar la cámara.
+NOVA guarda la selección y deja el grano de foto inactivo al arrancar. La [versión revisada](https://github.com/lpla/nova/commit/671c6ee3810a8f82ea0e08d85839089451a43ba8) muestra **Inactivo (SET)** en **Ajuste fino → Grano (fotos)** cuando hay un nivel efectivo pendiente. Pulsa SET para abrir el selector. Comprueba el nivel resaltado y pulsa SET otra vez para activarlo. Abrir y volver con Fn2 conserva el estado inactivo. Si el nivel efectivo es Off, no se pide confirmación. La elección se vuelve a guardar como antes.
 
-**No hace falta armar una prueba.** El registro se llena mientras Lumix está activo. Seleccionar Rough a mano o apagar el grano desactiva la rutina observada. En esos casos no se genera una fila de referencia. Se conservan las filas anteriores hasta que otras las sustituyen o se reinicia NOVA. La numeración es local a la sesión y no corresponde al contador del obturador ni al nombre del JPEG.
+![Ajuste fino tras reiniciar en el emulador ARM](grain-inactive.png)
+
+Con el primer diagnóstico, la pantalla muestra el nivel guardado aunque esté inactivo. Confirmar el mismo valor no hace nada. Cambia de Off a Bajo para activarlo. Cargar una película manualmente también puede activar el efecto. Comprueba el JPEG ampliado, ya que el directo no muestra el grano de foto.
+
+## Comprobación sin USB
+
+1. Arranca en P sin pulsar DISP. Usa una escena fija, disparo simple, la misma película, encuadre, formato, tamaño y calidad. Empieza con RAW+JPEG, sin Live LUT ni textura de vídeo. Para repetir las condiciones anteriores puedes usar Portra 400 al 60 %.
+2. En **Ajuste fino**, elige tipo Lumix y activa **Grano (fotos) → Bajo**. Anota el número superior del historial, o cero si está vacío. Cierra, suelta el disparador y espera cinco segundos.
+3. Haz **una sola foto**. Espera al final de las escrituras. Anota todas las filas nuevas en orden ascendente, con sus MP, nivel, resultado y tiempos. Un RAW+JPEG cuenta como una exposición. Si no aparece ningún pase, sale un aviso o la cámara deja de responder, detente. Si ves varios pases, repite el disparo aislado tras cinco segundos de reposo y compara el número y orden de sus tamaños. Si varían o no se pueden distinguir, conserva los datos por pase y detén la prueba.
+4. Usa el último disparo aislado como referencia. Si hay espacio para conservar la referencia, la serie y la recuperación en 16 filas, espera al menos cinco segundos desde el final de las escrituras y haz una ráfaga de unas tres fotos. Cuenta las exposiciones en reproducción. Anota los pases nuevos. No alargues la ráfaga para forzar un cambio.
+5. Vuelve a disparo simple. Tras cinco segundos de reposo haz una sola foto y comprueba si vuelve Lumix. Las flechas recorren el historial y Fn2 vuelve atrás. No pulses SET en el Monitor de RAM. Revisa los datos antes de apagar y deja el grano en Off al terminar.
+6. Si necesitas aislar la influencia del formato, compara disparos simples en RAW+JPEG y solo JPEG con idéntico tamaño y encuadre. Restablece la calidad original al terminar. Obtén una referencia nueva para cada cambio de formato, tamaño o nivel.
 
 ## Leer cada fila
 
-| Resultado | Qué decidió NOVA al comenzar esa foto |
-| --- | --- |
-| Lumix | Aplicó el cálculo de Lumix sobre la luminancia. |
-| Rough / cola | Dejó el resultado Rough porque había más peticiones que fotos iniciadas. |
-| Rough / espera | La cola dejó de ir por delante, pero seguía vigente la espera para volver a Lumix. |
-| Nativo | La petición no llevaba la marca de efecto forzado por NOVA. No se atribuye al cambio automático a Rough. |
+**MP** es el ancho por el alto de la imagen procesada, redondeado a décimas de megapíxel. El guion indica que el tamaño no está disponible. Este dato ayuda a distinguir pases de diferente tamaño. Se desconoce el destino de cada uno. La numeración se reinicia al arrancar NOVA y es independiente del contador de disparos y del nombre del JPEG.
 
-El paso de una fila Lumix a una fila **Rough / cola** identifica la primera sustitución visible. **Rough / espera** puede continuar varias fotos después. El criterio de reanudación son 1.500 ms desde el final de la última banda hasta la decisión de la foto siguiente. No equivale al intervalo entre pulsaciones. La velocidad de disparo por sí sola no determina el cambio.
+| Resultado | Decisión al comenzar el pase |
+| --- | --- |
+| Lumix | NOVA aplicó el cálculo de Lumix a la luminancia. |
+| Rough / cola | La rutina conservó Rough al detectar más peticiones que pases iniciados. |
+| Rough / espera | La cola dejó de ir por delante y sigue vigente la espera para volver a Lumix. |
+| Nativo | La petición no llevaba la marca de efecto forzado por NOVA. Se trata por separado. |
+
+La primera fila **Rough / cola** señala la primera sustitución visible por acumulación de peticiones. **Rough / espera** puede continuar después. La reanudación requiere al menos 1.500 ms entre el final de la última banda y la decisión del pase siguiente. La separación entre pulsaciones no basta para predecirla.
 
 | Columna en ms | Qué incluye |
 | --- | --- |
-| Tramo | Desde la entrada en la primera banda, antes de la mezcla nativa, hasta el final de la última banda. Incluye las pausas entre bandas. |
+| Tramo | Desde la entrada de la primera banda, antes de la mezcla nativa, hasta el final de la última. Incluye las pausas entre bandas. |
 | Trabajo | Suma de los intervalos dentro de la rutina de cada banda. Incluye la mezcla nativa y cualquier espera mientras se ejecuta la rutina. |
-| Extra | Parte de Trabajo desde que vuelve la mezcla nativa hasta el final de cada banda Lumix. Incluye el cálculo, la copia de crominancia y las operaciones de caché. Vale cero si se conservó el resultado nativo. |
+| Extra | Parte de Trabajo desde que vuelve la mezcla nativa hasta el final de cada banda Lumix. Incluye cálculo, copia de crominancia y operaciones de caché. Vale cero si se conservó el resultado nativo. |
 
-No sumes las tres columnas. **Tramo − Trabajo** aproxima la espera entre bandas. **Extra** ya está incluido en Trabajo. Son milisegundos del reloj de la cámara con resolución limitada. Un cero es válido. Ni el enfoque, ni el tiempo completo de codificación y escritura, ni el momento en que vuelve a responder el disparador se miden aquí.
+**Extra ya está incluido en Trabajo.** Tramo menos Trabajo aproxima las pausas entre bandas. El reloj tiene resolución de milisegundos. Un cero es válido. Con una foto aislada confirmada se pueden sumar los trabajos de sus pases y, por separado, los extras. No sumes los tramos para deducir la espera total. Faltan los intervalos entre pases, el enfoque y parte de la codificación y escritura. Tampoco se mide cuándo vuelve a responder el disparador.
 
-Si aparece **Registro incompleto**, alguna petición se rechazó, cambió de tamaño o nivel antes de acabar, o no se pudo reconocer una foto completa. Se descartan las mediciones dudosas. El aviso permanece hasta reiniciar. No asignes las filas a archivos concretos cuando falten tomas. **Últimas 16** significa que las más antiguas ya se han sobrescrito.
+El registro se llena automáticamente con Lumix activo. Rough manual y Off no producen filas. **Últimas 16** indica que se han sobrescrito filas. **Registro incompleto** permanece hasta reiniciar si se rechazó una petición, cambió el tamaño o nivel durante un pase o se perdió una medición. En ese caso no atribuyas el resultado a una fotografía concreta.
+
+## Qué se ha medido en la GX80
+
+El primer diagnóstico [488dfc1](https://github.com/lpla/nova/commit/488dfc124ad72de6534d63696df2827cccaea54f) mostró dos filas tras la prueba en RAW+JPEG. El operador indicó que había reiniciado la cámara y que el grano parecía inactivo hasta cambiar los ajustes. La lectura posterior se conserva aparte. Ambos pases leídos por USB tenían dos bandas y el historial no indicaba pérdidas.
+
+| Observación | Pase | Resultado | Tramo | Trabajo | Extra |
+| --- | --- | --- | ---: | ---: | ---: |
+| Pantalla | 1 | Lumix Bajo | 2396 | 2320 | 2000 |
+| Pantalla | 2 | Lumix Bajo | 425 | 410 | 352 |
+| Cabecera USB | 1 | Lumix Bajo | 2398 | 2321 | 1999 |
+| Cabecera USB | 2 | Lumix Bajo | 435 | 414 | 352 |
+
+Estas observaciones no determinan el número exacto de disparos, el tamaño de las imágenes ni el destino de cada pase. Queda por comprobar en la cámara el indicador de activación, la columna MP y la primera sustitución en ráfaga. Los resultados del emulador no cubren la velocidad real de la GX80.
+
+## Lectura opcional en el Mac
+
+Sin apagar la cámara, espera al final de las escrituras y cierra los menús. Conecta el USB de datos directamente al Mac con la webcam apagada. Desde `developer/`, con [libusb](ram.md#host-operation) accesible, indica la carpeta exacta de la compilación instalada. El nombre del ejemplo corresponde a la compilación de abajo. Usa un archivo nuevo para cada serie.
+
+```sh
+python3 host/grain_monitor.py --usb out/gx80-fw13/grain-ram > grain-run.json
+```
+
+El [lector](../../developer/host/grain_monitor.py) solo solicita la cabecera de 512 bytes. No busca direcciones, activa vídeo, lee imágenes, escribe en la SD ni reinicia el puerto. Rechaza cambios durante la lectura y ventanas incompletas. Por compatibilidad, la lista `shots` contiene **pases**, con `mp`, `bands`, `span_ms`, `work_ms` y `extra_ms`. En el primer diagnóstico `mp` será nulo. `overwritten` cuenta las filas sobrescritas e `incomplete` indica mediciones descartadas.
+
+El [informe sin conexión](../../developer/host/grain_report.py) necesita el primer y último pase de una foto de referencia confirmada. Si la referencia produjo los pases 1 y 2, seguidos de tres exposiciones en ráfaga y una de recuperación, usa este ejemplo.
+
+```sh
+python3 host/grain_report.py grain-run.json --reference 1 2 --burst 3
+```
+
+Sustituye los números por los observados. Una referencia de un solo pase usa el mismo número dos veces. Omite `--burst` si el historial termina justo en la referencia. Para una serie se necesita la versión con MP. El informe exige el mismo nivel, patrón de tamaños y bandas en el mismo orden y un recuento compatible con reproducción. Si falla una condición, conserva las filas originales sin agrupar. `first_rough` identifica la primera sustitución dentro de la serie inferida. Comprueba también los pases de cada exposición por si difieren. Esta agrupación no identifica archivos.
 
 ## Repetir las pruebas de software
 
@@ -55,16 +94,6 @@ python3 host/test_ram_payload.py out/gx80-fw13/grain-ram
 python3 host/test_restore_payload.py out/gx80-fw13/grain-ram
 ```
 
-El [ensayo ARM](../../developer/host/test_grain_timing.py) ejecuta el componente enlazado y sustituye los servicios físicos por entradas controladas. Una prueba de dos bandas hace avanzar el reloj 7 ms en la mezcla y 11 ms en la fase adicional por banda, con una pausa de 13 ms entre ambas. El resultado esperado es 49 ms de tramo, 36 ms de trabajo y 22 ms de extra, incluso si el reloj da la vuelta. También se ensayan los tres niveles, la recuperación a 1.500 ms, la reproducción, las bandas no válidas, 40 fotos seguidas y un reinicio. El [simulador del menú](../../developer/host/test_ram.py) comprueba por separado la consulta, las lecturas parciales y el cierre. La duración real y la correspondencia entre filas y fotos requieren una GX80.
+El [ensayo ARM](../../developer/host/test_grain_timing.py) ejecuta el componente enlazado con servicios simulados. Una prueba hace avanzar el reloj 7 ms en la mezcla y 11 ms en la fase adicional por banda, con una pausa de 13 ms entre ambas. El resultado es 49 ms de tramo, 36 ms de trabajo y 22 ms de extra, incluso si el reloj da la vuelta. Otra reproduce las dos filas de la pantalla inyectando tiempos sintéticos con el mismo contador de peticiones. Demuestra que un contador repetido no permite agrupar filas de forma fiable. Las [pruebas del menú](../../developer/host/test_ram.py) cubren la lectura, el historial y una sustitución entre dos pases en un ejemplo ficticio.
 
-La [verificación de 488dfc1](https://github.com/lpla/nova/actions/runs/53189893725) pasó en Linux con LLVM 18. El primer intento falló porque el compilador emitió una llamada a `__aeabi_memclr8` al inicializar una fila vacía. La [corrección](https://github.com/lpla/nova/commit/488dfc124ad72de6534d63696df2827cccaea54f) usa la función de la plataforma `p_memset`. Conserva los límites de memoria y no requiere añadir bibliotecas al enlazar.
-
-## Lectura opcional en el Mac
-
-Sin apagar la cámara, espera al final de las escrituras y cierra los menús. Conecta el USB de datos directamente al Mac. No inicies la webcam. Con la [dependencia USB del lector](ram.md#host-operation) disponible, usa el directorio exacto de la compilación instalada. Un binario recompilado con otras herramientas puede situar la cabecera en otro lugar.
-
-```sh
-python3 host/grain_monitor.py --usb out/gx80-fw13/grain-ram
-```
-
-El [lector](../../developer/host/grain_monitor.py) consulta únicamente la cabecera de 512 bytes, sin buscar direcciones, activar vídeo, leer imágenes, escribir en la SD ni reiniciar el puerto USB. Imprime JSON en orden de captura, con `bands`, `span_ms`, `work_ms` y `extra_ms`. `overwritten` indica cuántas filas antiguas salieron del historial e `incomplete` avisa de mediciones descartadas. Si cambia la serie durante la lectura, se reinicia NOVA o no llega la ventana completa, el lector se detiene. Deja de disparar y comprueba la pantalla antes de repetir. La consulta en la cámara funciona sin el Mac.
+La [primera corrección de enlace](https://github.com/lpla/nova/commit/488dfc124ad72de6534d63696df2827cccaea54f) usa `p_memset` para evitar `__aeabi_memclr8` en LLVM 18. Al añadir MP, la [compilación de Linux](https://github.com/lpla/nova/actions/runs/53192156092) dejó 25.600 bytes antes del diario en NOVA.BIN. Se requieren 26.100 para el español. La [revisión 9fc11a2](https://github.com/lpla/nova/actions/runs/53192364919) compila también `ui.c` con `-Os` solo en el diagnóstico y deja 30.208 bytes en Linux. Se mantienen los límites y la optimización del procesado de imagen.
