@@ -21,9 +21,12 @@ out/test-cube: host/test_cube.c src/cube.c $(HEADERS) | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
 out/test-utf8: host/test_utf8.c src/utf8.h | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
+out/test-language: host/test_language.c src/i18n.c $(HEADERS) | out
+	$(CC) -std=c11 $(CFLAGS) $< -o $@
 out/test-lease: host/test_lease.c src/lease.inc src/ramdiag.h src/plat.h | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
-test: all check test-reader out/test-cube out/test-utf8 out/test-lease
+test: all check test-reader out/test-cube out/test-utf8 out/test-lease out/test-language
+	./out/test-language
 	./out/test-lease
 	./out/test-utf8
 	./out/test-cube
@@ -45,6 +48,8 @@ arm-test:
 run: all
 	$(PYTHON) host/desk.py
 sanitize: all
+	$(CC) -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_language.c -o out/language-asan
+	./out/language-asan
 	$(CC) $(COMMON) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_utf8.c -o out/utf8-asan
 	./out/utf8-asan
 	$(CC) $(COMMON) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_cube.c -o out/cube-asan
@@ -58,6 +63,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_saves.py
 clean:
+	rm -f out/test-language out/language-asan
 	rm -f out/test-lease
 	rm -f out/ram-sim out/ram-asan out/ram-arm.elf out/ram-arm.bin out/ram-arm.sym
 	rm -f out/test-cube out/cube-asan

@@ -52,7 +52,7 @@ one() {   # $1 = flavour (release|test), $2 = output dir
   if [ "$1" = test ]; then FX="-DNOVA_TEST"; for s in $TESTSYMS; do LU="$LU -u $s"; done; fi
   for f in $LIST; do X=""; if [ "$S9" = 1 ]; then case $f in s9menu|natmenu) X="-Os";; esac; else case $f in fw|menu|pages|feat) X="-DNOVA_NO_S9";; esac; fi
     # Limit code growth on the cold path. Retain the original linker bounds.
-    case $f in rolls|library|pages|menu) X="$X -Os";; esac
+    case $f in rolls|library|pages|menu|i18n) X="$X -Os";; esac
     # Keep the Spanish block even with LLVM 18. Leave grain, colour and
     # webcam optimisation identical to the regular build.
     if [ "$RAM_DIAG" = 1 ]; then case $f in g9_camset|g9menu|ui) X="$X -Os";; esac; fi
