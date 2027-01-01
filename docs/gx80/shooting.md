@@ -38,12 +38,17 @@ On df9cc3b the operator saw the message repeatedly while adjusting grain. The [u
 
 Three additional linked tests observe the messages sent by the menu, including their duration. They reproduce the startup message, exercise both recording limit settings and verify error and retry behavior. All three failed on both earlier 1.3 images and passed on both corrected images. The tests use simulated firmware functions and check the recording limit flag and write count separately. On a camera, leave the video settings alone, switch grain type and level, then return to Off. A normal adjustment should only change the selected row.
 
+### On-camera check of diagnostic build 8554119
+
+On a GX80 with firmware 1.3 the operator started in P without USB and opened Fine tuning. With grain off, the operator switched from Lumix to Rough and back to Lumix, then changed the level from Off to Low and back to Off. The values changed without messages and the next photo looked fine. Video settings were left alone. Both compatibility warnings were checked only in emulation.
+
 ### Three grain caveats
 
 1. **A saved level can be inactive.** By design, [the colour code](../../developer/src/feat.c) leaves still grain disabled after a cold start until a film is loaded or the grain control is changed in that session. Inspect an enlarged JPEG. Live view cannot show this effect.
 2. A refusal at the first stage turns grain off. If only the Lumix stage fails, **Rough** grain can remain. Both warnings are tested with simulated failures. Disable the effect and review a frame on any compatibility warning. These refusals were not observed on a physical GX80 during these tests.
+3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each shot. Once it detects a backlog, it keeps Rough until there has been at least 1,500 ms of idle time since the last processed band. The menu help oversimplifies this interval by tying it to the time between shutter releases. Check each JPEG when consistent grain matters.
 
-3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each shot. When requests are ahead of the worker it can keep the native Rough result until there is an idle interval of at least 1,500 ms since the last band. Two close shots without a backlog can both use Lumix. This interval is internal and cannot be timed exactly from the shutter button. Check each JPEG when consistent grain matters.
+In the emulator, the same series ran at Lumix Low, Standard and High. Two shots 200 ms apart without a queue both used Lumix. With requests queued, both bands of the third shot kept Rough. The fourth shot, 1,499 ms after the last band, also kept Rough. The fifth returned to Lumix after a further 1,500 ms of idle time. These times are synthetic. The [RAM monitor](../../developer/src/ramdiag.h) in this profile does not publish the [grain counters](../../developer/src/g9grain.h), so the camera test cannot identify which treatment each burst JPEG received.
 
 Five of the [eight ARM checks](../../developer/host/test_grain_payload.py) use 32 × 4 synthetic bands. They verify luma and chroma writes, the worker priority requests, the decision across two bands of one picture, queued requests, 1,499 vs 1,500 ms idle and pass-through cases. A sentinel stands in for the camera's native effect. These tests cannot measure focus speed, write time or actual image appearance. From `developer/`, using the two output names in the [1.3 recovery guide](restoration.md), run the following checks.
 
