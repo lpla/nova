@@ -34,6 +34,8 @@ extern int menu_touch_on;                                /* touch pass: Interfac
 void menu_set_touch_mode(int on);                        /* touch pass: the simulator shows a screen as after a touch (no key hints) */
 #ifdef CUBE_HOST
 int menu_test_is_lut(void);
+int menu_test_groups(void);
+int menu_test_group_pos(void);
 int menu_test_focus(void);
 int menu_test_list(void);
 int menu_test_browse(int list, int index);

@@ -123,6 +123,22 @@ class Desk(unittest.TestCase):
                 self.assertEqual(act("restart")["bound"],"Portra 400")
             finally:
                 app.close()
+    def test_group_shortcut_only_moves_the_lut_cursor(self):
+        shelf = self.get("shelf")
+        self.assertEqual(self.get("groups")["screen"], shelf["screen"])
+        start = self.get("luts")
+        opened = self.get("groups")
+        self.assertGreater(opened["groups"], 1)
+        self.assertEqual(self.get("right")["group_pos"], 1)
+        moved = self.get("set")
+        self.assertEqual((moved["groups"], moved["focus"]), (0, "False colour"))
+        for key in ("table_sum", "live", "lut_recent", "writes"):
+            self.assertEqual(start[key], moved[key], key)
+        self.get("disp")
+        self.assertEqual(self.get("groups")["groups"], 0)
+        self.get("back")
+        self.get("shelf")
+
     def test_http_boundaries(self):
         for action,args in [("drag",dict(x=100,y=100,x1=300,y1=290,ms=95000)),
                             ("drag",dict(x=100,y=100,x1=False,y1=80,ms=90)),

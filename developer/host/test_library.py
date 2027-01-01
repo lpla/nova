@@ -173,6 +173,57 @@ class Library(unittest.TestCase):
         for s in (filtered, still):
             self.assertEqual((s["list"], s["live_name"], s["preview"]), (1, "Sepia", 1))
 
+    def test_group_index_cancel_and_jump_from_favorites(self):
+        start, opened, moved, cancel, jump, same_group, apply = boot(
+            self.card, SEPIA + " K100 b22",
+            "K400 b22", "R R b22", "B b24", "K400 R R S b22",
+            "=Sepia K400 S b22", "S b22")
+        self.assertGreaterEqual(opened["groups"], 3)
+        self.assertEqual((opened["group_pos"], moved["group_pos"]), (0, 2))
+        self.assertEqual((cancel["list"], cancel["focus"]), (1, "Sepia"))
+        self.assertEqual((jump["list"], jump["focus"]), (-1, "Agfa Ultra 100"))
+        self.assertEqual(same_group["focus"], "Identity (test)")
+        for s in (opened, moved, cancel, jump, same_group):
+            for key in ("table_sum", "live", "lut_recent", "luts", "opacity", "writes"):
+                self.assertEqual(s[key], start[key], key)
+        self.assertEqual(apply["lut_recent"], ["Identity (test)", "Sepia"])
+
+    def test_group_index_touch_from_recents_and_last_tile(self):
+        start, opened, cancel, go, last, jump = boot(
+            self.card, SEPIA + " K100 K100 M1 b22", "t590,301 b26", "t620,111 b24",
+            "t590,301 b26 t589,189 b24", "K400 L L L b24", "S b24")
+        self.assertEqual((opened["list"], cancel["list"], cancel["focus"]), (3, 3, "Sepia"))
+        self.assertEqual((go["focus"], go["list"]), ("Agfa Ultra 100", -1))
+        self.assertEqual(last["group_pos"], last["groups"] - 1)
+        self.assertNotEqual(jump["focus"], go["focus"])
+        self.assertEqual((jump["groups"], jump["live_name"], jump["lut_recent"]), (0, "Sepia", ["Sepia"]))
+        self.assertEqual(jump["table_sum"], start["table_sum"])
+
+    def test_group_index_card_first_and_only_nonempty_groups(self):
+        # A sparse catalog has a gap between NOVA (0) and Black & white (9).
+        raw = bytearray(PACK.read_bytes())
+        for offset in range(8, len(raw), 2212):
+            raw[offset + 20] = 9 if offset == 8 + 4 * 2212 else 0
+        pack = self.card / "sparse.bin"
+        pack.write_bytes(raw)
+        first, card, sparse, no_card, exited = boot(
+            self.card, ":close :gx33 b45 " + LUT + " =Sepia K400 b22",
+            "L S b22", "K400 L S b22", ":close :gx30 b45 " + LUT + " K400 b22",
+            "H b20", pack=pack)
+        self.assertEqual((first["groups"], first["group_pos"]), (3, 1))
+        self.assertEqual((card["focus"], sparse["focus"]), ("Twin", "Bleach bypass"))
+        self.assertEqual((no_card["groups"], no_card["group_pos"]), (2, 0))
+        self.assertEqual((exited["open"], exited["groups"]), (0, 0))
+        self.assertTrue(all(not s["live"] and not s["lut_recent"] for s in (card, sparse, exited)))
+
+    def test_group_index_stays_out_of_preview_and_unavailable_card(self):
+        start, ignored, nav, end = boot(
+            self.card, SEPIA + " P b16", "K400 b16", "B :busy K400 R S b22", "S b22")
+        self.assertEqual((ignored["groups"], ignored["preview"]), (0, 1))
+        self.assertEqual((nav["focus"], nav["groups"]), ("False colour", 0))
+        for s in (nav, end):
+            self.assertEqual((s["table_sum"], s["lut_recent"]), (start["table_sum"], ["Sepia"]))
+
     def test_full_lists_no_eviction_then_reuse(self):
         names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
         picks = ["=" + name.replace(" ", "_") + " K80000" for name in names[:49]]

@@ -5,7 +5,7 @@ extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
 u32 lab_state[52];
-u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[6];
+u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[8];
 char lab_selector[64];
 static int mounted, zoom=18;
 static const lens_info optics[]={
@@ -90,6 +90,8 @@ void lab_report(void) {
     lab_focus[3] = menu_test_list();
     lab_focus[4] = menu_test_is_lut();
     lab_focus[5] = library_hidden(FILM_HISTORY);
+    lab_focus[6] = menu_test_groups();
+    lab_focus[7] = menu_test_group_pos();
     for (int i = 0; i < 3; ++i) {
         int kind = lab_kinds[i], n = library_count(kind);
         lab_lists[i][0] = n;

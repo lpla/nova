@@ -89,6 +89,13 @@ enum { LR_OFF, LR_STRENGTH, LR_MODE, LR_HEADER, LR_LUT, LR_BASE };
 enum lut_view { LUT_ALL, LUT_FAVORITES, LUT_RECENTS };
 static enum lut_view lut_view;
 static unsigned char lr_kind[MAXR]; static short lr_val[MAXR]; static int nlr; static item *lut_mode_item;
+/* The index holds references to the catalog, including when a filter is active. */
+static struct {
+    const char *names[N_LUT_GROUPS];
+    short first[N_LUT_GROUPS], count[N_LUT_GROUPS];
+    int current;
+} groups;
+static item group_picker = { .type = IT_CHOICE, .val = &groups.current, .choices = groups.names };
 /* Extra shelf lives outside the generated film database. */
 enum { SH_FAVORITES = SH_COUNT, SHELF_COUNT };
 static int sh_list[160], sh_n, sh_group, sh_target, sh_group_at[SHELF_COUNT], sh_nudge, sh_loading; static u32 sh_load_t0;
@@ -263,6 +270,11 @@ static const char *favorites_label(void)
     return i18n_lang() == LANG_ES ? "FAVORITOS" : "FAVORITES";
 }
 
+static int group_in_order(int k)
+{
+    return k == 0 ? LUT_GROUP_CARD : k - 1;
+}
+
 static void build_lut(void)
 {
     nlr = 0; lut_mode_item = 0;
@@ -279,7 +291,7 @@ static void build_lut(void)
             lr_val[nlr++] = (short)(library_at(list, i) - 1);
         }
     } else for (int k = 0; k < N_LUT_GROUPS; k++) {                     /* "On the card" first (Lumix: card LUTs are V-Log LUTs), then "Built-in" */
-        int g = k == 0 ? N_LUT_GROUPS - 1 : k - 1, first = 1;
+        int g = group_in_order(k), first = 1;
         if (k == 1) { lr_kind[nlr] = LR_HEADER; lr_val[nlr] = -2; nlr++; }
         for (int i = 0; i < n_luts && nlr < MAXR - 1; i++) if (lut_group[i] == g) { if (first) { lr_kind[nlr] = LR_HEADER; lr_val[nlr] = (short)g; nlr++; first = 0; } lr_kind[nlr] = LR_LUT; lr_val[nlr] = (short)i; nlr++; }
     }
@@ -459,6 +471,11 @@ void menu_goto_tab(int t) { feat_end_preview(0); compact = 0; picker = confirm =
 #define OPT_H 84
 static int risky(const item *it) { return it && (it->flags & FL_DANGER); }
 static int pick_rows(void) { return picker ? (picker->nch + pick_cols - 1) / pick_cols : 0; }
+static int chip_height(void)
+{
+    /* Fit all twelve groups in the same sheet without scrolling. */
+    return picker == &group_picker ? (SCR_H - SHEET_TOP_MIN - 84 - GAP) / 4 - GAP : CHIP_H;
+}
 static int sheet_h(void)
 {
     if (adj) return 252;
@@ -466,7 +483,7 @@ static int sheet_h(void)
     if (!picker) return 0;
     int extra = pick_pend >= 0 ? 96 : 0;
     if (pick_list) return SCR_H - SHEET_TOP_MIN;
-    return 84 + pick_rows() * (CHIP_H + GAP) + 12 + extra;
+    return 84 + pick_rows() * (chip_height() + GAP) + GAP + extra;
 }
 static int pick_list_vis(void) { return SCR_H - SHEET_TOP_MIN - 84 - (pick_pend >= 0 ? 96 : 8); }
 static int pick_list_max(void) { int m = picker->nch * OPT_H - pick_list_vis(); return m > 0 ? m : 0; }
@@ -480,6 +497,12 @@ static void pick_show(int k, int snap)
 static void open_picker(item *it)
 {
     picker = it; pick_sel = it->val ? clampi(*it->val, 0, it->nch - 1) : 0; pick_pend = -1;
+    if (it == &group_picker && it->nch <= 12) {
+        pick_cols = 3;
+        pick_chip_w = (SCR_W - 48 - 2 * GAP) / 3;
+        pick_list = 0;
+        return;
+    }
     int mw = 0; for (int k = 0; k < it->nch; k++) { int w = g_textb_w(&F_MDB, it->choices[k], 0); if (w > mw) mw = w; }
     int cw3 = (SCR_W - 48 - 2 * GAP) / 3, cw2 = (SCR_W - 48 - GAP) / 2;
     pick_cols = mw + 64 <= cw3 ? 3 : mw + 64 <= cw2 ? 2 : 1;
@@ -487,9 +510,38 @@ static void open_picker(item *it)
     pick_list = pick_cols == 1 || pick_rows() > 3;
     if (pick_list) { pick_cols = 1; sh_scroll_to = 0; pick_show(pick_sel, 1); if (pick_sel > 1) { sh_scroll_to = clampi((pick_sel - 1) * OPT_H, 0, pick_list_max()); sh_scroll.x = sh_scroll_to << 16; } }
 }
+static void open_lut_groups(void)
+{
+    int selected = selected_lut();
+    int n = 0;
+    groups.current = -1;
+    for (int k = 0; k < N_LUT_GROUPS; ++k) {
+        int g = group_in_order(k), count = 0;
+        for (int i = 0; i < n_luts; ++i) {
+            if (lut_group[i] != g) continue;
+            if (!count) groups.first[n] = (short)(i + 1);
+            if (i + 1 == selected) groups.current = n;
+            ++count;
+        }
+        if (!count) continue;
+        groups.names[n] = g == LUT_GROUP_CARD ? "On the card" : LUT_GROUP[g];
+        groups.count[n++] = (short)count;
+    }
+    if (!n) return;
+    group_picker.label = i18n_lang() == LANG_ES ? "Grupos de LUT" : "LUT groups";
+    group_picker.nch = n;
+    L.fling = 0;
+    open_picker(&group_picker);
+}
+
 static void pick_apply(int k)
 {
     item *it = picker; picker = 0; pick_pend = -1;
+    if (it == &group_picker) {
+        /* Selecting the current group also jumps to its first row. No LUT load. */
+        if (k >= 0 && k < it->nch) show_luts(LUT_ALL, groups.first[k]);
+        return;
+    }
     if (it && it->val && k >= 0 && k < it->nch && *it->val != k) { *it->val = k; if (it->changed) it->changed(it); }
 }
 static void lut_op_changed(item *it) { (void)it; lp_idx = -2; if (cfg.lut) feat_apply_engine(); }
@@ -622,6 +674,7 @@ static void lut_step_group(int row, int dir)
 
 static void key_lut(u32 k)
 {
+    if (k & K_AFAE) { open_lut_groups(); return; }
     if (k & K_PLAY) {
         enum lut_view next = lut_view == LUT_ALL ? LUT_FAVORITES :
                              lut_view == LUT_FAVORITES ? LUT_RECENTS : LUT_ALL;
@@ -892,7 +945,7 @@ static void lut_preview_tick(void)
  * (momentum, rubber band), horizontal on a number row scrubs the value, from the left edge goes back, elsewhere on a section
  * page switches section; a release off the target cancels. Steppers repeat while held (380 ms, then faster). */
 #define HT(t, i) ((t) << 12 | ((i) & 0xfff))
-enum { T_ROW = 1, T_TILE, T_CARD, T_FT, T_OPT, T_OK, T_CANCEL, T_DONE, T_SCRIM, T_MINUS, T_PLUS, T_SLIDE, T_SHTAB, T_CAN, T_INFO, T_DTBTN, T_DTNAV, T_PEEK, T_STAR, T_FILTER };
+enum { T_ROW = 1, T_TILE, T_CARD, T_FT, T_OPT, T_OK, T_CANCEL, T_DONE, T_SCRIM, T_MINUS, T_PLUS, T_SLIDE, T_SHTAB, T_CAN, T_INFO, T_DTBTN, T_DTNAV, T_PEEK, T_STAR, T_FILTER, T_GROUPS };
 static int section_page(void) { const frame *f = &stk[sp]; return f->scr == SC_PAGE && !f->pg && f->sect >= 0 && f->sect < nsects && !s9_ret; }
 static int section_next(int d) { for (int i = stk[sp].sect + d; i >= 0 && i < nsects; i += d) if (sects[i].kind == SK_PAGES) return i; return -1; }
 static void section_step(int d)
@@ -935,6 +988,7 @@ static void fire(int id, int x, int y)
     case T_MINUS: case T_PLUS: if (adj) { int st = adj->step ? adj->step : 1; set_int(adj, *adj->val + (t == T_PLUS ? 1 : -1) * st * rep_mult); } break;
     case T_STAR: if (i == current_item()) toggle_star(); break;
     case T_FILTER: if (s == SC_LUT) show_luts(i, selected_lut()); break;
+    case T_GROUPS: if (s == SC_LUT) open_lut_groups(); break;
     case T_SHTAB: if (i != sh_group && shelf_visible(i)) { int g = 0; while (sh_group != i && g++ < SHELF_COUNT) shelf_switch(i > sh_group ? 1 : -1); } break;
     case T_CAN: if (!sh_loading) { int d = i - 8; if (!d) shelf_load(); else sh_target = clampi(sh_target + d, 0, sh_n - 1); } break;
     case T_INFO: if (sh_n && !sh_loading) { dt_film = sh_list[sh_target]; push(SC_DETAIL, -1, 0); } break;
@@ -1372,15 +1426,21 @@ static void preview_lut(void)
     const char *nm = idx >= 0 && idx < n_luts ? lut_name[idx] : "No LUT";
     g_textb_cfit(&F_MDB, cx, PV_Y + 32, nm, C_TEXT, 0, PV_W - 24);
     upper(b, idx >= 0 && idx < n_luts ? lut_src(idx) : "Camera colour", sizeof b); g_textb_cfit(&F_XS, cx, PV_Y + 52, b, C_ACCENT2, 32, PV_W - 24);
-    int x0 = PV_X + 14, y0 = PV_Y + 68, pw = (PV_W - 28 - 5 * 4) / 6, ph = 28;
+    int x0 = PV_X + 14, y0 = PV_Y + 60, pw = (PV_W - 28 - 5 * 4) / 6, ph = 20;
     for (int i = 0; i < 24; i++) { int x = x0 + (i % 6) * (pw + 4), y = y0 + (i / 6) * (ph + 4);
         g_rrect(x, y, pw, ph, 4, lp_patch[i]);
         if (lp_ok) { int t[6] = { (x + 2) * 256, (y + 2) * 256, (x + 12) * 256, (y + 2) * 256, (x + 2) * 256, (y + 12) * 256 }; g_convex(t, 3, lp_orig[i]); } }
-    int wy = y0 + 4 * (ph + 4) + 10, ww = PV_W - 28;
+    int wy = y0 + 4 * (ph + 4) + 6, ww = PV_W - 28;
     for (int i = 0; i < 11; i++) { int xa = x0 + i * ww / 11, xb = x0 + (i + 1) * ww / 11; g_fill(xa, wy, xb - xa, 22, lp_wedge[i]); }
     g_rframe(x0 - 1, wy - 1, ww + 2, 24, 2, 1, ui_gray(60));
     int id = selected_lut(), es = i18n_lang() == LANG_ES;
     int y = wy + 33, x = PV_X + 10;
+    int index = HT(T_GROUPS, 0);
+    ui_button(x, y, PV_W - 20, 40, es ? "Grupos" : "Groups", 0, 0, pressed_id() == index);
+    ui_hit(x, y, PV_W - 20, 40, index, 0);
+    for (int i = 0; i < 4; ++i)
+        g_fill(x + 24 + (i % 2) * 8, y + 13 + (i / 2) * 8, 6, 6, C_ACCENT);
+    y += 44;
     if (id) {
         int starred = library_contains(LUT_STARS, id);
         const char *action = starred ? (es ? "Quitar" : "Unstar") : (es ? "Favorito" : "Star");
@@ -1650,6 +1710,18 @@ static void sheet_frame(int y, int h, const char *title, int done_btn)
     if (done_btn) { int pid = pressed_id(); ui_button(SCR_W - 160, y + 20, 128, 48, done_btn == 2 ? "Cancel" : "Done", 0, 0, pid == HT(T_DONE, 0));
         ui_hit(SCR_W - 176, y, 168, 84, HT(T_DONE, 0), 0); }
 }
+static void draw_group(int x, int y, int w, int h, int k, int focused, int pressed)
+{
+    int current = groups.current == k;
+    char count[16];
+    fmt_int(count, groups.count[k]);
+    s_cat(count, " LUT");
+    g_rrect(x, y, w, h, 14, current ? C_ACCENT : pressed ? ui_gray(46) : C_PANEL_HI);
+    if (focused) g_rframe(x - 3, y - 3, w + 6, h + 6, 17, 2, current ? C_TEXT : C_ACCENT);
+    g_textb_cfit(&F_MDB, x + w / 2, y + 28, groups.names[k], current ? ui_gray(14) : C_TEXT, 0, w - 12);
+    g_textb_c(&F_SM, x + w / 2, y + 51, count, current ? ui_gray(34) : C_TEXT2, 0);
+}
+
 static void draw_sheets(void)
 {
     if (sheet.x <= 200) return;
@@ -1661,10 +1733,17 @@ static void draw_sheets(void)
         const item *it = picker; int n = it->nch, pend = pick_pend >= 0;
         sheet_frame(y, h, it->label, 2);
         if (!pick_list) {
-            for (int k = 0; k < n; k++) { int r = k / pick_cols, c = k % pick_cols, cx = 24 + c * (pick_chip_w + GAP), cy = y + 84 + r * (CHIP_H + GAP);
+            int height = chip_height();
+            for (int k = 0; k < n; k++) {
+                int cx = 24 + (k % pick_cols) * (pick_chip_w + GAP);
+                int cy = y + 84 + (k / pick_cols) * (height + GAP);
                 int on = pend ? k == pick_pend : (it->val && *it->val == k);
-                ui_hit(cx - GAP / 2, cy - GAP / 2, pick_chip_w + GAP, CHIP_H + GAP, HT(T_OPT, k), 0);
-                if (band_vis(cy - 6, cy + CHIP_H + 6)) ui_chip(cx, cy, pick_chip_w, CHIP_H, it->choices[k], on, kf && k == pick_sel, pid == HT(T_OPT, k)); }
+                ui_hit(cx - GAP / 2, cy - GAP / 2, pick_chip_w + GAP, height + GAP, HT(T_OPT, k), 0);
+                if (!band_vis(cy - 6, cy + height + 6)) continue;
+                int focus = kf && k == pick_sel, down = pid == HT(T_OPT, k);
+                if (it == &group_picker) draw_group(cx, cy, pick_chip_w, height, k, focus, down);
+                else ui_chip(cx, cy, pick_chip_w, height, it->choices[k], on, focus, down);
+            }
         } else {
             int top = y + 84, vis = pick_list_vis(), sc = sh_scroll.x >> 16;
             g_clip(8, top, SCR_W - 16, vis);
@@ -1715,6 +1794,8 @@ int menu_test_screen(void) { return g_open ? (stk[sp].scr | sp << 8 | compact <<
 int menu_test_sel(void) { return stk[sp].scr == SC_SHELF ? sh_target : L.sel; }
 #ifdef CUBE_HOST
 int menu_test_is_lut(void) { return g_open && stk[sp].scr == SC_LUT; }
+int menu_test_groups(void) { return picker == &group_picker ? picker->nch : 0; }
+int menu_test_group_pos(void) { return picker == &group_picker ? pick_sel : -1; }
 int menu_test_focus(void)
 {
     return g_open && !picker && !confirm && !adj ? current_item() : 0;

@@ -67,6 +67,7 @@ static void emit_state(void) {
     printf(",\"live_name\":"); json_text(lut_title(cfg.lut));
     printf(",\"starred\":%d,\"list\":%d", focus_starred(), menu_test_list());
     printf(",\"lut_screen\":%d,\"recent_hidden\":%d", menu_test_is_lut(), library_hidden(FILM_HISTORY));
+    printf(",\"groups\":%d,\"group_pos\":%d", menu_test_groups(), menu_test_group_pos());
     const char *names[] = {"films", "luts", "lut_recent"};
     for (int i = 0; i < 3; ++i) {
         int kind = lab_kinds[i];

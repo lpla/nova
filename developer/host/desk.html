@@ -88,6 +88,7 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 <div class="keys"><button data-a="back">Atrás</button><button class="arw" data-a="left" aria-label="Izquierda">←</button><button class="arw" data-a="up" aria-label="Arriba">↑</button><button class="set" data-a="set">SET</button><button class="arw" data-a="down" aria-label="Abajo">↓</button><button class="arw" data-a="right" aria-label="Derecha">→</button><button data-a="disp">DISP</button><button data-a="detail">Detalles</button><button data-a="save" title="Cierra el menú, deja que NOVA guarde y vuelve a la estantería">Cerrar y guardar</button></div>
 <div class="row now">
 <button data-a="star" id="star" aria-keyshortcuts="F" title="Marcar o quitar de Favoritos (F)">☆ Marcar</button>
+<button data-a="groups" id="groups" aria-keyshortcuts="G" title="Ver los grupos de Live LUT (G)" hidden>Grupos</button>
 <small id="active" aria-live="polite"></small>
 </div>
 <p id="guide">Pulsa F para marcar. Elige un nombre para situar el cursor. DISP permite probar, SET confirma y Atrás cancela.</p>
@@ -152,6 +153,12 @@ const $=id=>document.getElementById(id);
 const tr={"Applied":"Automática","Manual":"Manual","Off":"Desactivada","Waiting":"En espera","No lens":"Sin objetivo","Unassigned":"Sin asociación","Live LUT active":"Live LUT activa","Film unavailable":"No disponible","Linked":"Asociada"};
 let state,chain=Promise.resolve();
 function updateLibrary(s){
+ $('groups').hidden=!s.lut_screen;
+ $('groups').disabled=!!s.preview||!!s.groups;
+ $('guide').textContent=s.groups?'Elige un grupo para ir a su primera LUT. Atrás conserva la lista actual.':
+  s.preview?'← → para comparar. '+(!s.lut_screen||s.list===-1?'↑ ↓ o desliza en vertical para cambiar de grupo. ':'')+'SET confirma y Atrás cancela.':
+  s.lut_screen?'G abre los grupos. F marca una LUT. DISP permite probar, SET confirma y Atrás cancela.':
+  'Pulsa F para marcar. Elige un nombre para situar el cursor. DISP permite probar, SET confirma y Atrás cancela.';
  const star=$('star');
  const available=s.focus!=='-'&&!s.preview;
  star.disabled=!available;
@@ -179,7 +186,7 @@ function updateLibrary(s){
    n.textContent=String(index+1).padStart(2,'0');
    button.append(n,document.createTextNode(v));
    button.dataset.index=index;
-   button.disabled=!!s.preview;
+   button.disabled=!!s.preview||!!s.groups;
    button.title='Ir a '+v+' sin aplicar';
    button.setAttribute('aria-current',String(s.list===list&&s.focus===v));
    button.onclick=()=>send('browse',{list,index});
@@ -288,6 +295,10 @@ $('auto').onchange=e=>send(e.target.checked?'on':'off');
 $('extra').onchange=e=>send(e.target.value);
 $('zoom').onclick=()=>send(state.mm===25?'zoom18':'zoom25');
 document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','SUMMARY'].includes(e.target.tagName))return;
+ if(e.key==='g'||e.key==='G'){
+  if(!e.repeat&&!$('groups').hidden&&!$('groups').disabled){e.preventDefault();send('groups')}
+  return;
+ }
  if(e.target.tagName==='BUTTON'&&e.key==='Enter')return;
  const k={ArrowRight:'right',ArrowLeft:'left',ArrowUp:'up',ArrowDown:'down',Enter:'set',Escape:'back',d:'disp',D:'disp',f:'star',F:'star'}[e.key];if(k){e.preventDefault();if(k!=='star'||(!e.repeat&&!$('star').disabled))send(k)}});
 send();
