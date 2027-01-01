@@ -50,19 +50,32 @@ En una GX80 con firmware 1.3 y el perfil anterior `043ca53`, hicimos tres apertu
 
 El grupo recuperó el total libre. El mayor bloque se quedó por debajo del umbral de las etiquetas completas. La medición es compatible con fragmentación y no permite saber si el sistema uniría bloques al recibir otra petición.
 
-Las [pruebas del monitor](../../developer/host/test_ram.py) reproducen estos tamaños en modo nativo y ARM con `Bench.gx80_pool()`. Comprueban la secuencia anterior, la nueva reserva diferida, un fallo al liberar y el reinicio. El modelo manual sigue disponible para otras cifras. Todavía hace falta repetir las tres aperturas en cámara con la nueva versión. Entrar en el selector de películas sí puede reducir el bloque.
+Las [pruebas del monitor](../../developer/host/test_ram.py) reproducen estos tamaños en modo nativo y ARM con `Bench.gx80_pool()`. Comprueban la secuencia anterior, la nueva reserva diferida, un fallo al liberar y el reinicio. El modelo manual sigue disponible para otras cifras. La repetición física con `b5c3f6c` se recoge abajo.
+
+La prueba `test_gx80_repeated_home_shelf_and_colour_cycles` mantiene una misma sesión simulada durante 100 visitas a la portada y otras 100 al selector, cada una de estas últimas con las ocho fases de color. En ambos simuladores se comprobó una concesión, una devolución, 99 respuestas en modo compacto y la restauración de color en cada ciclo. Los contadores de vídeo son sintéticos. Este ensayo no reproduce la transferencia USB.
 
 ### Menos trabajo de dibujo en el monitor
 
 En `043ca53` el monitor pedía dibujar las diez bandas de pantalla en cada vuelta. En el nuevo perfil una lectura idéntica no pide otro dibujo. Se mantienen los cambios visibles, las fases de color, los controles de cancelación, las transiciones y el refresco general de un segundo. El muestreo y la vigilancia de USB siguen en la tarea principal. Las demás herramientas conservan su animación.
 
-Con la pantalla ya estable, el ensayo de 630 vueltas de 16 ms solicita 10 redibujos en lugar de 630. Es una cuenta de trabajo solicitado. Para medir fps hay que repetir la transferencia real en la cámara con este perfil.
+Con la pantalla ya estable, el ensayo de 630 vueltas de 16 ms solicita 10 redibujos en lugar de 630. Es una cuenta de trabajo solicitado. La tasa de vídeo se mide por separado.
 
-### Qué queda por repetir en hardware
+### Resultados en una GX80 con firmware 1.3
 
 En una GX80 con `043ca53`, el Mac recibió 896 JPEG en 30,02 s con el menú cerrado (29,84 fps) y 147 en 6,80 s con el monitor abierto y la comparación de color (21,61 fps). Entre el primer y el último JPEG recibido de cada tanda no hubo saltos de secuencia. Se comprobaron dimensiones y marcadores y se descartaron los datos de imagen. Los dos primeros JPEG de la tanda continua eran de 1440 × 1080 y los 894 restantes de 1920 × 1080. El lector de contadores del repositorio no transfiere imágenes. Estas cifras proceden de una prueba local independiente.
 
-Las tandas tenían duraciones y cargas distintas. Para medir el efecto del cambio hay que repetir las tres aperturas de la portada desde un arranque en frío (cero solicitudes previstas), contrastar la primera entrada en el selector y repetir los dos recorridos USB en condiciones equivalentes. Comprobar también la parada, el retorno a directo y una transferencia más larga. Un resultado de vídeo no valida la [captura fotográfica](shooting.es.md).
+**Repetición con el perfil de diagnóstico [b5c3f6c](https://github.com/lpla/nova/commit/b5c3f6c049779b68f974811da3be36a8724798d0).** Los resultados pertenecen a una unidad y a dos arranques. La compilación normal aún requiere su propia prueba.
+
+| Prueba | Lectura e interpretación |
+| --- | --- |
+| Tres aperturas solo de la portada | 179 lecturas consecutivas. Se mantuvieron 294.232 bytes libres y 294.224 contiguos. Cero solicitudes, concesiones, rechazos y devoluciones. |
+| Dos visitas al selector tras otro arranque | 147 lecturas consecutivas. La primera visita reservó 96.000 bytes. Al cerrar se recuperó el total de 294.232 y el bloque mayor quedó en 198.216. En la segunda, el margen de 128 KiB impidió otra reserva. Se vieron los carretes en ambos modos. |
+| Vídeo con el menú cerrado, objetivo de 180 s | **Interrumpido.** 635 JPEG consecutivos, tres iniciales de 1440 × 1080 y 632 de 1920 × 1080. Último JPEG a los 21,318 s. Se recibieron 85 lecturas de memoria, todas con el bloque inicial. El cliente registró un error USB y no pudo confirmar la parada. El apagado manual funcionó normalmente. |
+| Comparación breve con etiquetas compactas tras reiniciar | 181 JPEG en 6,7535 s (26,80 fps), sin saltos entre ellos. Las ocho fases tuvieron seis lecturas cada una. Hubo cinco lecturas finales consecutivas en directo, sin webcam, película, LUT ni reserva. |
+
+El intervalo con JPEG de la tanda interrumpida dio 29,76 fps entre el primero y el último. El tiempo total del cliente incluye la espera tras el último JPEG. El registro de macOS muestra siete envíos agotados por tiempo en el extremo USB 0x01, todos con cero bytes transferidos, y tres reinicios del enlace durante la recuperación. Una comprobación posterior de parada tampoco recibió respuesta. Las últimas lecturas disponibles no mostraron caída de memoria ni errores del codificador. Se desconoce dónde comenzó el fallo. **La webcam prolongada sigue sin validar.**
+
+En los tramos centrales con el monitor abierto se midieron 28,07 fps sin efecto, 28,75 con Vivid, 28,28 con Vivid y LUT y 28,39 al volver al original. Se usaron los JPEG entre la primera y la última muestra de cada fase, excluyendo la transición final. La mejora observada también coincide con un cambio de conexión USB y un nuevo arranque. No se puede aislar la aportación del redibujado. La prueba no verifica el aspecto de los colores ni la [captura fotográfica](shooting.es.md).
 
 Si el firmware rechaza una devolución, ambas compilaciones conservan la reserva como pendiente e impiden otra hasta que se reconstruyen los grupos de memoria. Una [prueba de la versión normal](../../developer/host/test_lease.c) reproduce este fallo por simulación. El perfil de diagnóstico ya tenía la protección y cuenta el error.
 

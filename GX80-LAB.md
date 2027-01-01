@@ -16,7 +16,7 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 
 ## Optional GX80 RAM monitor
 
-The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records shelf allocations. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. The earlier `043ca53` profile supplied the hardware baseline. The deferred allocation and repaint changes still need a matched camera run.
+The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records shelf allocations. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. On one GX80, `b5c3f6c` preserved the largest free block through three home visits and completed the short colour test. A longer stream failed with a USB error after 635 received JPEGs. Avoid relying on sustained webcam use.
 
 ## What to try
 
@@ -168,6 +168,7 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/gx3-validation](https://github.com/lpla/nova/tree/fix/gx3-validation) | Reject an unsupported GX3 version, extra bytes or out-of-range nodes, including a change after scanning. | `python3 host/test_gx3.py` |
 | [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Truncate and wrap complete code points, even with no spaces or a truncated last character. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Retain a verified NEW after a failed CFG write, back off and stop retrying until the user intervenes. | `python3 host/test_config_retries.py` |
+| [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Keep the lease outstanding if the pool refuses its return. Exercise the standard policy with a simulated failure. | `python3 host/test_pool_release.py` |
 
 The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 

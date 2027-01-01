@@ -16,7 +16,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 
 ## Monitor de RAM opcional
 
-La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. Las mediciones físicas de referencia se hicieron con `043ca53`. Falta repetirlas con la reserva diferida y el nuevo refresco.
+La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. En una GX80 con `b5c3f6c`, tres visitas a la portada conservaron el mayor bloque y la comparación breve terminó correctamente. Una transferencia más larga falló por USB tras 635 JPEG recibidos. Evita depender de la webcam prolongada.
 
 ## Clonar la rama correcta
 
@@ -299,6 +299,7 @@ Las [diez correcciones independientes](../../GX80-LAB.md#standalone-fixes) parte
 | [fix/gx3-validation](https://github.com/lpla/nova/tree/fix/gx3-validation) | Revalidación de versión, longitud y rango al leer. | `python3 host/test_gx3.py` |
 | [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Cortes y líneas en caracteres completos, incluso con entradas truncadas. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Una copia NEW verificada se conserva si falla CFG. Se limitan los reintentos. | `python3 host/test_config_retries.py` |
+| [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Mantiene pendiente la reserva cuando falla la devolución. La prueba simula el fallo en la política normal. | `python3 host/test_pool_release.py` |
 
 Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 

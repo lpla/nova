@@ -16,7 +16,11 @@ La marca `FL_EXP` de [las páginas del menú](../../developer/src/pages.c) abarc
 | Textura de vídeo y directo | Se comprueba su valor por separado del tipo de grano de foto. | Imagen en directo, vídeo grabado y temperatura. |
 | Guardado redundante opcional | Con el disparador pulsado, grabación o tarjeta ocupada, el cambio queda pendiente. Una escritura parcial simulada detiene los reintentos tras tres fallos. El reintento manual respeta el disparador y la copia validada vuelve a cargar. | Tiempos y comportamiento de la SD real. No fuerces cortes físicos. |
 | Recetas por objetivo | Dos objetivos simulados a 25 mm conservan identidades distintas. El cambio automático espera a que acaben el disparo, la escritura y la grabación. | El lector automático de 1.3 sigue desactivado. Primero hay que identificar cada objetivo de forma repetible. |
-| Webcam y monitor | Se ensayan asignaciones, fases de color, errores y cancelación. Las [mediciones USB](ram.es.md) corresponden a una compilación anterior. | Prueba continua y comparación en esta versión. Quedan fuera el HUD, Open Gate, 4K de mayor bitrate y combinaciones de vídeo. |
+| Webcam y monitor | Se ensayan asignaciones, fases de color, errores y cancelación. Las [mediciones USB](ram.es.md) de `b5c3f6c` incluyen una comparación breve completa y una prueba de tres minutos interrumpida. | Aislar el fallo del enlace y completar una transferencia prolongada. Quedan fuera el HUD, Open Gate, 4K de mayor bitrate y combinaciones de vídeo. |
+
+### Ensayo físico del perfil de diagnóstico b5c3f6c
+
+En una GX80 con firmware 1.3, el operador confirmó la captura y reproducción ampliada de una referencia y una serie corta en RAW+JPEG sin efectos. También pudo marcar una película, cargarla y cancelar con medio disparo la previsualización de otra. Los dos JPEG, antes y después de cancelar, coincidieron visualmente en reproducción. Con la película y una LUT aplicadas, el operador confirmó la comparación A/B y comprobó que la toma inicial y tres posteriores a la cancelación conservaban el efecto. La revisión se hizo en la cámara. Falta verificar el color de la primera foto tras apagar y volver a encender, la persistencia de Favoritos y Recientes en esta unidad, la integridad y el revelado de los RAW en el ordenador, los tiempos de disparo y la repetición con el perfil normal.
 
 ### Dos precauciones con el grano
 

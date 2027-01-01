@@ -38,17 +38,30 @@ These builds use the real monitor, preview logic, GXCM layout, menu textures and
 
 The [RAM tests](../../developer/host/test_ram.py) include a separate trace from a single GX80 1.3 running the earlier `043ca53` diagnostic build. With the webcam off and no colour selection, opening and closing the menu three times produced 363 consecutive samples. The initial free total and largest block were 294,232 and 294,224 bytes. With the first lease these went to 198,224 and 198,216. The free total recovered on close, while the largest block stayed at 198,216 through the next two openings. The next requests were refused by the reserve check.
 
-`Bench.gx80_pool()` selects those measurements for the fixed 96,000-byte request. The simulated restart restores the initial pair. Setting manual pool sizes returns to the original synthetic model. Tests replay the former eager request and repeat the same home visits with the new policy. The latter preserves the initial pair until the shelf actually requests its extra labels. Opening the shelf can still split the pool. The trace models neither other allocations nor Panasonic's internal merging policy. Both builds of the simulator run these cases. The new policy still needs an on-camera repeat.
+`Bench.gx80_pool()` selects those measurements for the fixed 96,000-byte request. The simulated restart restores the initial pair. Setting manual pool sizes returns to the original synthetic model. Tests replay the former eager request and repeat the same home visits with the new policy. The latter preserves the initial pair until the shelf actually requests its extra labels. Opening the shelf can still split the pool. The trace models neither other allocations nor Panasonic's internal merging policy. Both builds of the simulator run these cases. See the `b5c3f6c` hardware repeat below.
+
+The `test_gx80_repeated_home_shelf_and_colour_cycles` case keeps one simulator session alive through 100 home visits, then 100 shelf visits with all eight colour phases each. Both simulators reported one grant, one release, 99 compact fallbacks and restored colour after each cycle. Video counters are synthetic. This test exercises no USB link.
 
 ### Monitor repainting
 
-Only the diagnostic page stops requesting a continuous animation once settled. A changed reading, validity, lease outcome, colour or phase requests a fresh frame. Keys, transitions, the display watchdog, the periodic one-second refresh and other tools keep their existing paths. The 250 ms sample gate is independent of drawing. In a stable synthetic window of 630 iterations at 16 ms the scheduler requests 10 frames instead of 630. This measures draw requests. Camera frame rate still needs a matched USB transfer experiment.
+Only the diagnostic page stops requesting a continuous animation once settled. A changed reading, validity, lease outcome, colour or phase requests a fresh frame. Keys, transitions, the display watchdog, the periodic one-second refresh and other tools keep their existing paths. The 250 ms sample gate is independent of drawing. In a stable synthetic window of 630 iterations at 16 ms the scheduler requests 10 frames instead of 630. This measures draw requests. Camera frame rate is measured separately.
 
-### Hardware baseline and outstanding checks
+### Measurements on one GX80 running firmware 1.3
 
 On one GX80 running `043ca53`, the Mac received 896 JPEGs in 30.02 s with the menu closed (29.84 fps) and 147 in 6.80 s with the monitor open and colour comparison running (21.61 fps). Neither sequence had gaps between the first and last received JPEG. The receiving client checked dimensions and markers and discarded image bytes. In the continuous run, two initial frames were 1440 × 1080 and the other 894 were 1920 × 1080. This separate local transfer experiment used a different client from the counters-only reader in this repository.
 
-The runs had different durations and workloads. Repeat three home-only visits after a cold start (expect zero requests), check the first shelf visit separately and repeat the two USB paths under matched conditions. Verify stop and live-view recovery, then test a longer transfer. Video throughput cannot establish [still capture reliability](shooting.md).
+**Repeat with the [b5c3f6c](https://github.com/lpla/nova/commit/b5c3f6c049779b68f974811da3be36a8724798d0) diagnostic profile.** These results cover one device across two boots. A standard build still needs a separate hardware run.
+
+| Test | Result |
+| --- | --- |
+| Three home-only menu visits | 179 consecutive samples. Free total stayed at 294,232 bytes and largest block at 294,224. Zero requests, grants, refusals or releases. |
+| Two shelf visits after another boot | 147 consecutive samples. The first visit borrowed 96,000 bytes. After closing, total free returned to 294,232 and the largest block stayed at 198,216. The 128 KiB reserve prevented a second allocation. Labels were visible in both layouts. |
+| Menu closed, 180 s streaming target | **Interrupted.** 635 consecutive JPEGs, three initial 1440 × 1080 frames and 632 at 1920 × 1080. Last JPEG at 21.318 s. All 85 received memory samples showed the initial largest block. The client reported a USB error and could not confirm stop. Manual power-off worked normally. |
+| Short compact-label comparison after restart | 181 JPEGs in 6.7535 s (26.80 fps) with no gaps in the received sequence. Six samples in each of the eight phases. Five consecutive final live-view samples with webcam, film, LUT and lease all off. |
+
+The received span of the interrupted stream averaged 29.76 fps between the first and last JPEG. Total client time includes a wait after the last JPEG. The macOS log recorded seven timeouts on USB endpoint 0x01 with zero bytes transferred and three link resets during recovery. A separate stop check also timed out. The last available samples showed no decline in pool memory or encoder errors. The origin of the failure is unknown. **Sustained webcam use remains unverified.**
+
+Within the settled portions of the monitor phases the rates were 28.07 fps at baseline, 28.75 with Vivid, 28.28 with Vivid and LUT and 28.39 on the original. The interval starts at the first phase sample and excludes the final sample to avoid the transition. A different USB connection and a fresh boot also separate the runs. The contribution of the repaint change cannot be isolated. Video throughput cannot establish colour accuracy or [still capture reliability](shooting.md).
 
 If firmware rejects a return, both builds keep that lease outstanding and block a second allocation until the pools are recreated. The [standard policy test](../../developer/host/test_lease.c) injects the failure. The diagnostic build already had this guard and counts the error.
 
