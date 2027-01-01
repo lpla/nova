@@ -59,7 +59,18 @@ The first diagnostic [488dfc1](https://github.com/lpla/nova/commit/488dfc124ad72
 | USB header | 1 | Lumix Low | 2398 | 2321 | 1999 |
 | USB header | 2 | Lumix Low | 435 | 414 | 352 |
 
-These observations leave the exact exposure count, image sizes and destination of each pass unresolved. The new activation indicator, MP column and first substitution in a burst still need testing on the camera. Emulator timing does not measure GX80 performance.
+The exact exposure count and image sizes could not be established in that first trial.
+
+### Two isolated RAW+JPEG exposures
+
+With [9fc11a2](https://github.com/lpla/nova/commit/9fc11a2b1d1c00075b4e122007e325de60dfe56b) the operator took exactly one photo and saw two Lumix Low rows. The subsequent counter read recovered both complete passes, with two bands each. A second isolated exposure produced rows 3 and 4 with the same sizes, order and effect.
+
+| Pass of the first exposure | MP | Result | Span (ms) | Work (ms) | Extra (ms) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1 | 15.8 | Lumix Low | 2397 | 2320 | 1999 |
+| 2 | 2.8 | Lumix Low | 433 | 415 | 352 |
+
+The first exposure accumulated **2,735 ms of Work**, including **2,351 ms of Extra** (86%). The inter-pass gap and time to the next shot remain unknown. The two sizes cannot identify a destination file or preview. Repeat the reference whenever settings change. Confirming the saved grain level after restart still needs a dedicated hardware check.
 
 ## Optional Mac readout
 

@@ -59,7 +59,18 @@ El primer diagnóstico [488dfc1](https://github.com/lpla/nova/commit/488dfc124ad
 | Cabecera USB | 1 | Lumix Bajo | 2398 | 2321 | 1999 |
 | Cabecera USB | 2 | Lumix Bajo | 435 | 414 | 352 |
 
-Estas observaciones no determinan el número exacto de disparos, el tamaño de las imágenes ni el destino de cada pase. Queda por comprobar en la cámara el indicador de activación, la columna MP y la primera sustitución en ráfaga. Los resultados del emulador no cubren la velocidad real de la GX80.
+En esa primera prueba no se pudo determinar el número exacto de disparos ni el tamaño de las imágenes.
+
+### Dos disparos aislados en RAW+JPEG
+
+Con [9fc11a2](https://github.com/lpla/nova/commit/9fc11a2b1d1c00075b4e122007e325de60dfe56b) el operador hizo una sola foto y comprobó que aparecían dos filas Lumix Bajo. La lectura posterior de los contadores recuperó ambos pases completos, con dos bandas en cada uno. Un segundo disparo aislado produjo las filas 3 y 4 con los mismos tamaños, orden y efecto.
+
+| Pase de la primera foto | MP | Resultado | Tramo (ms) | Trabajo (ms) | Extra (ms) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 1 | 15,8 | Lumix Bajo | 2397 | 2320 | 1999 |
+| 2 | 2,8 | Lumix Bajo | 433 | 415 | 352 |
+
+La primera foto acumuló **2735 ms de trabajo**, incluidos **2351 ms de Extra** (86 %). Se desconocen el intervalo entre pases y la espera hasta el siguiente disparo. Los dos tamaños no permiten saber qué archivo o vista previa recibe cada pase. Repite la referencia si cambia la configuración. La confirmación del grano guardado tras reiniciar aún requiere una prueba específica en la cámara.
 
 ## Lectura opcional en el Mac
 
