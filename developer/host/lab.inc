@@ -1,6 +1,6 @@
 /* Fixture generator and a restricted simulator channel. Never built for the camera. */
 #include "../src/rolls.h"
-#include "../src/filmdb.h"
+#include "../src/can.h"
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 static const lens_info lenses[] = {
@@ -56,8 +56,7 @@ static void json_text(const char *s) {
 }
 static void title(int f) {
     if(f<=0 || f>look_count()) json_text("-");
-    else if(f<=n_filmdb) json_text(filmdb[f-1].stock);
-    else json_text(look_get(f)->name);
+    else json_text(film_name(f));
 }
 static void emit_state(void) {
     u8 tab[2187];

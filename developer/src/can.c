@@ -266,6 +266,12 @@ static const filmspec *spec_of(int film)
     if (film <= n_looks && db_ok) return &filmdb[film - 1];
     return &SPEC_CARD;
 }
+/* Recipe keys and LUT lookup still use the original catalog identifiers. */
+const char *film_name(int film)
+{
+    const char *stock = spec_of(film)->stock;
+    return stock[0] ? stock : look_get(film)->name;
+}
 static void paint(slot *c, int film)
 {
     u32 t0 = p_ticks(); cur = c;

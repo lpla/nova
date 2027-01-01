@@ -1,6 +1,6 @@
 /* Exported entry points of the simulator, linked only in the Unicorn lab. */
 #include "../src/rolls.h"
-#include "../src/filmdb.h"
+#include "../src/can.h"
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
@@ -12,7 +12,7 @@ static const lens_info optics[]={
     {"",0,0},{"SIM ZOOM",12,32},{"SIM PRIME",25,25},{"SIM OTHER",25,25},{"SIM ZOOM",14,42},{"SIM FIFTH",45,45}
 };
 static const char *arm_film(int id) {
-    return id<1 || id>look_count()?"-":id<=n_filmdb?filmdb[id-1].stock:look_get(id)->name;
+    return id < 1 || id > look_count() ? "-" : film_name(id);
 }
 void lab_start(int low) {
     p_poke32(0x01d6dbd4,1); fwmem[0x428]=2; fwmem[0x429]=1;

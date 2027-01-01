@@ -1,5 +1,6 @@
 #include "library.h"
 #include "rolls.h"
+#include "can.h"
 /* NOVA menu content. Items marked FL_RESEARCH are placeholders for features whose firmware side is still being mapped. */
 #include "s9menu.h"                                 /* S9: */
 #include "menu.h"
@@ -38,8 +39,8 @@ static void curve_panel(const page *p, int sel, int x, int y, int w, int h)
 {
     (void)p; (void)sel; (void)h; int lk = preview_look >= 0 ? preview_look : cfg.look;
     int gx = x + 16, gy = y + 46, gw = w - 32, gh = 150;
-    const char *nm = lk ? look_get(lk)->name : (tone_active() ? "Custom tone" : "Camera default");
-    g_text(&F_BOLD, x + 16, y + 12, nm, T.text);
+    const char *nm = lk ? film_name(lk) : (tone_active() ? "Custom tone" : "Camera default");
+    g_textb_fit(&F_BOLD, gx, y + 12 + F_BOLD.ascent, nm, T.text, 0, gw);
     g_rrect(gx, gy, gw, gh, 8, RGB(20,20,24));
     for (int i = 1; i < 4; i++) { g_fill(gx + gw * i / 4, gy + 4, 1, gh - 8, T.line); g_fill(gx + 4, gy + gh * i / 4, gw - 8, 1, T.line); }
     /* x axis in stops: 10 stops below sensor clip across the width; y linear output */
@@ -72,7 +73,7 @@ static item look_items[140 + MAX_USER_LOOKS]; static page look_pages[N_LOOK_GROU
 static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS]; static item lut_index[N_LUT_GROUPS + 1]; static int n_lut_index;
 static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
 static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
-static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? look_get(cfg.look)->name : "Look off", 1200); }
+static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? film_name(cfg.look) : "Look off", 1200); }
 static void pick_lut(item *it)
 {
     if (!feat_try_lut(cfg.lut == it->min ? 0 : it->min)) {
@@ -83,7 +84,7 @@ static void pick_lut(item *it)
     menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "LUT off", 1200);
 }
 static void look_side(const page *p, int sel, int x, int y, int w, int h) { preview_look = p->items[sel].min; curve_panel(p, sel, x, y, w, h); preview_look = -1; }
-static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? look_get(cfg.look)->name : "Off"; }
+static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? film_name(cfg.look) : "Off"; }
 static const char *inf_cur_lut(item *it) { (void)it; return (cfg.lut > 0 && cfg.lut <= n_luts) ? lut_name[cfg.lut - 1] : (n_luts ? "Off" : "No NOVALUTS.BIN"); }
 static page pg_lut_browser = {"Live LUT library", IC_LAYERS, lut_index, 1, 0};
 static void look_off(item *it) { (void)it; roll_manual(0); cfg.look = 0; feat_apply_look(); menu_toast("Look off", 1000); }
@@ -166,7 +167,7 @@ static void lens_recall(item *it) { (void)it; menu_toast(tr(roll_recall()), 2000
 static const char *lens_info_text(item *it) { (void)it; return roll_name(); }
 static const char *lens_assignment(item *it) {
     (void)it;
-    int id=roll_map(); return id?look_get(id)->name:tr(roll_status());
+    int id=roll_map(); return id?film_name(id):tr(roll_status());
 }
 #endif
 static item it_looks[] = {

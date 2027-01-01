@@ -134,7 +134,6 @@ static void change(item *it, int d)
     else return;
     if (it->changed) it->changed(it);
 }
-static const char *film_name(int f) { if (f <= 0) return "Camera style"; const filmspec *s = can_spec(f); return s->stock[0] ? s->stock : look_get(f)->name; }
 static const char *film_brand(int f) { const filmspec *s = can_spec(f); return f > n_looks ? "MY LOOKS" : s->brand; }
 void menu_toast(const char *m, u32 ms) { if (g_open) ui_toast_show(m, ms, now); else if (s9_is_open()) s9_toast(m, ms); else feat_note(m, ms); }   /* S9: */    /* closed: the HUD chip shows it */
 static void go_transition(void) { tr_on = 1; tr_t0 = now; }

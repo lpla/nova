@@ -30,3 +30,4 @@ void can_lease_forget(void);
 extern int can_ms;                                 /* time spent painting labels (statistics) */
 #include "filmdb.h"
 const filmspec *can_spec(int film);               /* the shelf text and label of a film (look index; 0 = camera style) */
+const char *film_name(int film);                  /* same display name on the shelf and in lens recipes */

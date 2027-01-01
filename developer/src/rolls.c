@@ -3,7 +3,7 @@
 #include "rolls.h"
 #include "library.h"
 #include "feat.h"
-#include "filmdb.h"
+#include "can.h"
 #if !defined(CUBE_HOST) && defined(NOVA_FW) && NOVA_FW == 12
 #include "gx80_state.h"
 #define ROLL_V12
@@ -415,7 +415,7 @@ void roll_poll(u32 now,int allow) {
     }
     if(!overlay) p_memcpy(&original,&before,sizeof before);
     selected=id; overlay=1; remember(id); status="Applied";
-    feat_note(look_get(id)->name,1800);
+    feat_note(film_name(id),1800);
 }
 #ifdef CUBE_HOST
 void roll_demo(void) {
