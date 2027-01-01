@@ -18,6 +18,23 @@ La marca `FL_EXP` de [las páginas del menú](../../developer/src/pages.c) abarc
 | Recetas por objetivo | Dos objetivos simulados a 25 mm conservan identidades distintas. El cambio automático espera a que acaben el disparo, la escritura y la grabación. | El lector automático de 1.3 sigue desactivado. Primero hay que identificar cada objetivo de forma repetible. |
 | Webcam y monitor | Se ensayan asignaciones, fases de color, errores y cancelación. Las [mediciones USB](ram.es.md) de `b5c3f6c` incluyen una comparación breve completa, una desconexión y dos saltos de secuencia en tandas distintas. En df9cc3b hubo un salto, parada confirmada y disparo posterior correcto. La [recuperación forzada](restoration.es.md) solo se ha probado en ARM emulado. | Aislar el fallo del enlace y completar una transferencia prolongada. Quedan fuera el HUD, Open Gate, 4K de mayor bitrate y combinaciones de vídeo. |
 
+### Monocromo de Lumix
+
+**Solo probado en software.** La [incidencia #14](https://github.com/frxncyyy/nova/issues/14) describe estilos que no se aplican en una GX85. [MajorTon23](https://github.com/frxncyyy/nova/issues/14#issuecomment-7666610497) observó una dominante azul al quitar la saturación y propuso una LUT de luminancia. El cambio se limita a **Monochrome** y **L.Monochrome** de los carretes de NOVA. Se mantienen la selección de estilo nativo de Panasonic, L.Monochrome D, las demás películas con LUT, Cinelike, HLG y Like709.
+
+Las dos entradas originales usaban su curva y la familia de color Estándar. En el ARM de `dba66b2` ninguna de las dos activaba una tabla monocroma. Al mezclar la tabla neutra del paquete original con la identidad al 80 % quedaron 720 de 729 nodos con crominancia distinta de la neutra. Al 100 % quedaron cero. Los recuentos corresponden a nodos de la tabla y no permiten predecir cuántos píxeles de una foto conservarían color.
+
+Con **Color del look** activado e **Intensidad** superior a cero, `f930887` mantiene la mezcla de la curva y genera una tabla neutra en el espacio de composición existente. Los 729 nodos conservan su luminancia y usan Cb = Cr = 32 en seis bits. La tabla coincide byte a byte con el registro 9 del paquete local de NOVA 1.0.0 y se genera sin leer la tarjeta. Al 0 % o con Color del look desactivado se retira la tabla neutra. Una Live LUT con base de cámara se aplica después y puede añadir un virado. La base V-Log sigue teniendo prioridad.
+
+La [prueba ARM](../../developer/host/test_mono_payload.py) comprueba la tabla y la salida empaquetada al 1, 10, 50, 80, 90 y 100 %, incluido el último nodo, y ensaya la desactivación, el cambio de estilo y el virado. Las [pruebas de menú](../../developer/host/test_shooting.py) cubren A/B, cancelación y reinicio. Desde `developer/`, tras [compilar](README.es.md) ambos perfiles, ejecuta estas órdenes. Si añades al final la ruta del ZIP local de NOVA 1.0.0 también se comprueba la tabla de referencia.
+
+```sh
+python3 host/test_mono_payload.py out/gx80-fw13/first
+python3 host/test_mono_payload.py out/gx80-fw13/ram-a
+```
+
+**Prueba física pendiente.** Elige una escena fija con colores vivos y un objeto blanco o gris. En P usa un estilo de cámara en color, disparo simple RAW+JPEG, sin USB, Live LUT, grano ni textura de vídeo. Haz una referencia en color. Activa Color del look y prueba Monochrome al 80 % y al 100 %, después L.Monochrome al 80 % y al 100 %. Espera a que termine cada escritura. Comprueba por separado directo, visor y JPEG ampliado por si queda color o aparece una dominante. Al 0 % comprueba que vuelva el color. Recupera los ajustes iniciales. Detente ante cualquier aviso. El nombre del estilo nativo de la cámara puede seguir igual.
+
 ### Ensayo físico del perfil de diagnóstico b5c3f6c
 
 En una GX80 con firmware 1.3, el operador confirmó la captura y reproducción ampliada de una referencia y una serie corta en RAW+JPEG sin efectos. También pudo marcar una película, cargarla y cancelar con medio disparo la previsualización de otra. Los dos JPEG, antes y después de cancelar, coincidieron visualmente en reproducción. Con la película y una LUT aplicadas, el operador confirmó la comparación A/B y comprobó que la toma inicial y tres posteriores a la cancelación conservaban el efecto. La revisión se hizo en la cámara.

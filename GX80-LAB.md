@@ -184,6 +184,7 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Changing grain level or type stays quiet on success. Exercise both video limit states, real rejection messages and a retry. | `python3 test/grain/test_grain_status.py` |
 | [fix/about-firmware](https://github.com/lpla/nova/tree/fix/about-firmware) | About follows the selected build target, including the simulator. | `python3 host/test_about.py` |
 | [fix/lang-block](https://github.com/lpla/nova/tree/fix/lang-block) | Reject incomplete language data and return to English with no stale glyphs. | `cc -std=c11 -fsanitize=address,undefined host/test_language.c -o /tmp/nova-language && /tmp/nova-language` |
+| [fix/lumix-mono](https://github.com/lpla/nova/tree/fix/lumix-mono) | Keep the two [Lumix monochrome curves](docs/gx80/shooting.md#lumix-monochrome-curves) neutral at positive strength, including a manual tint and removal. | `python3 host/test_lumix_mono.py` |
 
 The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 

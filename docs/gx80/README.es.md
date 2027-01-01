@@ -317,6 +317,7 @@ Las [correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de 
 | [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Cambiar el nivel o tipo de grano no repite mensajes anteriores. Se prueban los dos estados del límite de vídeo, los avisos de error y un reintento. | `python3 test/grain/test_grain_status.py` |
 | [fix/about-firmware](https://github.com/lpla/nova/tree/fix/about-firmware) | Acerca de indica el destino de compilación o el simulador. | `python3 host/test_about.py` |
 | [fix/lang-block](https://github.com/lpla/nova/tree/fix/lang-block) | Volver al inglés sin conservar glifos de una carga fallida. | `cc -std=c11 -fsanitize=address,undefined host/test_language.c -o /tmp/nova-language && /tmp/nova-language` |
+| [fix/lumix-mono](https://github.com/lpla/nova/tree/fix/lumix-mono) | Comprobar las [dos curvas monocromas](shooting.es.md#monocromo-de-lumix) de 0 a 100 y poner y quitar un virado. | `python3 host/test_lumix_mono.py` |
 
 Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 

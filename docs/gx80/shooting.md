@@ -18,6 +18,23 @@ The `FL_EXP` flag in the [menu definitions](../../developer/src/pages.c) covers 
 | Lens recipes | Two simulated lenses at 25 mm keep distinct identities. Switching waits for shutter release, card availability and the end of recording. | The automatic 1.3 reader stays disabled until lens identification is repeatable. |
 | Webcam and monitor | Allocation, colour phases, errors and cancellation. The [USB measurements](ram.md) on `b5c3f6c` include one short comparison, a disconnect and two separate sequence gaps. On df9cc3b, one gap, confirmed stop and normal shooting afterwards. Forced [recovery](restoration.md) has ARM coverage only. | Isolate the link failure and complete a sustained stream. HUD, Open Gate, higher 4K bitrates and video combinations remain separate experiments. |
 
+### Lumix monochrome curves
+
+**Software evidence only.** [Upstream #14](https://github.com/frxncyyy/nova/issues/14) reports missing styles on a GX85. [MajorTon23's follow-up](https://github.com/frxncyyy/nova/issues/14#issuecomment-7666610497) describes a blue cast with saturation alone and suggests a luma-only LUT. This change targets the two NOVA shelf entries **Monochrome** and **L.Monochrome**. It leaves Panasonic's Photo Style selection, L.Monochrome D, other LUT films, Cinelike, HLG and Like709 unchanged.
+
+The original two entries applied curves and the Standard colour family. The ARM image at `dba66b2` had no monochrome table for either entry. Blending the release pack's neutral table with the identity at 80% left non-neutral chroma in 720 of 729 nodes. The same blend at 100% left zero. These are table measurements, not counts of pixels in a photograph.
+
+With **Look colour** on and positive **Strength**, `f930887` blends each tone curve as before and builds a neutral table in the existing composition buffer. All 729 nodes keep their input luma and use Cb = Cr = 32 on the six-bit grid. This matches the bytes of record 9 in the local NOVA 1.0.0 pack without a card read. At 0% or with Look colour off, the neutral table is removed. A camera-style Live LUT acts last and can intentionally add colour. A V-Log base still takes precedence.
+
+The [ARM test](../../developer/host/test_mono_payload.py) checks the table and packed output at 1, 10, 50, 80, 90 and 100%, including the last node, plus disabling, changing styles and applying a tint. The [menu tests](../../developer/host/test_shooting.py) cover A/B, cancellation and restart. From `developer/`, after [building](build-13.md) both profiles, run the following. Appending a local NOVA 1.0.0 ZIP path also checks the reference table.
+
+```sh
+python3 host/test_mono_payload.py out/gx80-fw13/first
+python3 host/test_mono_payload.py out/gx80-fw13/ram-a
+```
+
+**Field check pending.** Use a fixed scene with strong colours and a grey or white object. In P, use a colour Photo Style, single RAW+JPEG, no USB, no Live LUT, grain off and video texture off. Take a colour reference. Enable Look colour and check Monochrome at 80% and 100%, then L.Monochrome at 80% and 100%. Wait for each write. Check live view, viewfinder and enlarged JPEG separately for residual colour or tint. At 0% confirm that colour returns. Restore your original settings. Stop on any warning. This test does not require the camera's native style name to change.
+
 ### Hardware rehearsal with the b5c3f6c diagnostic build
 
 On one GX80 running firmware 1.3, the operator confirmed capture and magnified playback of a reference shot and a short series in RAW+JPEG with effects off. They also starred and loaded a film and cancelled another film preview with a half-press. The two JPEGs taken before and after cancellation matched visually in camera playback. With a film and LUT active, the operator confirmed A/B switching and the same effect on one shot before and three after cancellation. These checks were visual and in camera.

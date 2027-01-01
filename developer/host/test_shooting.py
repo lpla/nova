@@ -17,6 +17,37 @@ class Shooting(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_lumix_mono_curve_strength_colour_toggle_and_restart(self):
+        mono, tone_only, again, zero, low, rich, full = boot(
+            self.card, ":off " + SHELF + " =Monochrome S b35",
+            TUNE + " =Look_colour S b18", "S b18", "=Strength " + "L " * 8 + "b18",
+            "R b18", ":home b18 S b26 =L.Monochrome S b32",
+            TUNE + " =Strength " + "R " * 9 + "b18" + SAVE)
+        cold, = boot(self.card, "b12")
+        self.assertEqual((mono["film"], rich["film"], cold["film"]),
+                         ("Monochrome", "L.Monochrome", "L.Monochrome"))
+        self.assertEqual([s["strength"] for s in (mono, zero, low, rich, full, cold)],
+                         [80, 0, 10, 10, 100, 100])
+        for state in (tone_only, zero):
+            self.assertFalse(state["table"])
+        for state in (mono, again, low, rich, full, cold):
+            self.assertEqual((state["table"], state["live"], state["grain"]), (1, 0, 1))
+            self.assertEqual(state["table_sum"], mono["table_sum"])
+            self.assertFalse(state["errors"])
+
+    def test_lumix_mono_preview_and_live_lut_are_reversible(self):
+        mono, tinted, clear, trial, original, cancel = boot(
+            self.card, ":off " + SHELF + " =L.Monochrome S b35",
+            LUT + " =Sepia S b28", "=Sepia S b28",
+            ":home b18 S b26 =Portra_400 P b28", "K400 b22", ":half H b28 :up b145")
+        self.assertEqual((tinted["live_name"], trial["film"]), ("Sepia", PORTRA))
+        for state in (tinted, trial):
+            self.assertNotEqual(state["table_sum"], mono["table_sum"])
+        for state in (clear, original, cancel):
+            self.assertEqual((state["film"], state["table"], state["live"]), ("L.Monochrome", 1, 0))
+            self.assertEqual(state["table_sum"], mono["table_sum"])
+        self.assertFalse(cancel["preview"] or cancel["open"])
+
     def test_compare_to_original_then_shutter_preserves_both_libraries(self):
         _, saved, preview, original, half, full, idle = boot(
             self.card, ":off " + SHELF + " =Portra_400" + STAR + " S b34",
