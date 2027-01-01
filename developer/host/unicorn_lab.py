@@ -20,6 +20,7 @@ ABI="time look film wide tele mm lens name bound status active low open screen s
 KEYS={"K80000":0x80000,"H":1,"L":64,"R":32,"S":4096,"D":16,"U":8,"K100":256,"K400":0x400,"B":128,"P":2048}
 SIMPLE={":tearA":(20,3),":tearB":(20,4),":text":(24,),":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
         ":half":(25,1),":full":(25,3),":up":(25,0),"r1":(26,1),"r0":(26,0),
+        ":grain_mismatch":(27,1),":lumix_mismatch":(27,2),
         ":modeP":(18,1),":modeA":(18,2),":modeC":(18,3),":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
         ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,),":s9lut":(13,1),":s9film":(13,2)}
 
@@ -112,12 +113,15 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        fields=struct.unpack("<55i",self.vm.mem_read(self.symbols["lab_state"],220))
+        layout = struct.Struct("<58i")
+        fields=layout.unpack(self.vm.mem_read(self.symbols["lab_state"],layout.size))
         data=dict(zip(ABI,fields))
         data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
         data["preview"],data["table_sum"]=fields[44:46]
         data["original"],data["opens"]=fields[52:54]
         data["grain_type"],data["video_texture"]=data["texture"],fields[54]
+        data["grain_stage"],data["lumix_stage"]=fields[55:57]
+        data["effect_status"]=self.text(fields[57])
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])

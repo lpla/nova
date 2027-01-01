@@ -89,6 +89,8 @@ static void emit_state(void) {
            cfg.t_contrast,cfg.grain_type,roll_bound_strength(),roll_differs(),roll_slots(),lab_save_issue);
     /* Keep "texture" as the original grain_type alias for older traces. */
     printf(",\"grain_type\":%d,\"video_texture\":%d",cfg.grain_type,cfg.texture);
+    printf(",\"grain_stage\":%d,\"lumix_stage\":%d",grain_level,lumix_level);
+    printf(",\"effect_status\":");json_text(feat_status());
     printf(",\"animating\":%d,\"pending\":%d,\"busy\":%d",menu_animating(),pending,!fs_ready);
     printf(",\"wide\":%d,\"tele\":%d,\"mm\":%d",sim_lens.wide,sim_lens.tele,lens_id==1?zoom_mm:sim_lens.wide);
     printf(",\"lens\":%d,\"name\":",lens_id);json_text(roll_name());
@@ -143,6 +145,8 @@ static int lab_token(char *t) {
     else if(!strcmp(t,":half")) simulated_shutter=K_HALF;
     else if(!strcmp(t,":full")) simulated_shutter=3;
     else if(!strcmp(t,":up")) simulated_shutter=0;
+    else if(!strcmp(t,":grain_mismatch")) grain_fault=1;
+    else if(!strcmp(t,":lumix_mismatch")) grain_fault=2;
     else if(!strcmp(t,":live")) cfg.lut=1;
     else if(!strcmp(t,":unlive")) cfg.lut=0;
     else if(!strcmp(t,":reset")) feat_reset_all();

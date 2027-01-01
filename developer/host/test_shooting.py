@@ -86,6 +86,28 @@ class Shooting(unittest.TestCase):
         self.assertEqual([s["writes"] for s in seq], [1] * 5 + [2])
         self.assertFalse(any(s["errors"] for s in seq))
 
+    def test_grain_is_opt_in_each_session_and_can_be_removed(self):
+        fine, rough, saved = boot(
+            self.card, ":off " + SHELF + " =Portra_400 S b44 " + TUNE + " =Grain_(photos) R b14",
+            "=Grain_type R b14", "=Grain_type L b14" + SAVE)
+        cold, changed, off = boot(self.card, "b10", TUNE + " =Grain_(photos) R b14",
+                                  "=Grain_(photos) L L b14")
+        # The stored choice and actual installation requests are distinct.
+        self.assertEqual([s["grain"] for s in (saved, cold, changed, off)], [2, 2, 3, 1])
+        self.assertEqual([(s["grain_stage"], s["lumix_stage"])
+                          for s in (fine, rough, saved, cold, changed, off)],
+                         [(1, 1), (1, 0), (1, 1), (0, 0), (2, 2), (0, 0)])
+
+    def test_grain_refusals_leave_the_reported_fallback(self):
+        for fault, expected, message in (
+                (":grain_mismatch", (1, 0, 0), "left off"),
+                (":lumix_mismatch", (2, 1, 0), "Rough grain used")):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
+                state, = boot(Path(tmp), ":off " + SHELF + " =Portra_400 S b44 " +
+                              TUNE + " " + fault + " =Grain_(photos) R b14")
+                self.assertEqual((state["grain"], state["grain_stage"], state["lumix_stage"]), expected)
+                self.assertIn(message, state["effect_status"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -81,8 +81,23 @@ static const unsigned char rom_fam0[0x13e];
 int pstyle_refresh(void) { return 0; } void pstyle_restore_all_rows(void) {} void pstyle_restore_all_families(void) {}
 int pstyle_rows_of_style(int s, int *r, int m) { (void)s; (void)r; (void)m; return 0; } void pstyle_row_ptrs(int r, u32 o[4]) { (void)r; o[0] = o[1] = o[2] = o[3] = 0; }
 /* build 2 modules with firmware-only bodies */
-int grain_set(int st, int sz) { (void)st; (void)sz; return 0; } void grain_off(void) {} u32 grain_state(void) { return 0; }
-int g9g_hook_set(int lv) { (void)lv; return 0; } void g9g_hook_off(void) {}   /* G9G */
+/* Observe requests to the two still-grain stages. No image processing.
+ * The two injected failures model a rejected signature at each stage. */
+static int grain_fault, grain_level, lumix_level;
+int grain_set(int st, int sz) {
+    (void)sz;
+    if (grain_fault == 1) return -1;
+    grain_level = st;
+    return 0;
+}
+void grain_off(void) { grain_level = 0; }
+u32 grain_state(void) { return grain_level ? 0x100u | grain_level : 0; }
+int g9g_hook_set(int lv) {
+    if (grain_fault == 2) return -1;
+    lumix_level = lv;
+    return 0;
+}
+void g9g_hook_off(void) { lumix_level = 0; }
 int mg_lmonod_install(void) { return 0; } void mg_lmonod_remove(void) {} void mg_grain_edit(u8 *img, u32 t, int s) { (void)img; (void)t; (void)s; }
 static int c24s; int c24_set(int m) { c24s = m; return 0; } int c24_state_get(void) { return c24s; } void c24_poll(void) {} int c24_reason_get(void) { return 0; }
 int c24_fix_poll(void) { return 0; } char c24_fixed[40], c24_fix_path[40]; int c24_full; int c24_fw_raw(int on, int e) { (void)on; (void)e; return 0; }
