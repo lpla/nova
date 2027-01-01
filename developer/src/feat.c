@@ -901,6 +901,13 @@ static void lut_blend(const u8 *src, u8 *dst, int s, int vbase)
  * the V-Log curve first) */
 int feat_lut_preview(int idx, u8 *dst)
 {
+    /* The applied table already includes the input base, but not opacity.
+     * Reuse it for the chart while tuning. A card rescan drops its slot. */
+    if (idx >= 0 && idx == cfg.lut - 1 && idx == lut_loaded &&
+        lut_loaded_base == feat_lut_base(idx)) {
+        lut_blend(lut_tab, dst, ui_lut_strength, lut_loaded_base);
+        return lut_loaded_base;
+    }
     cube_preview_only = 1; int ok = feat_lut_hw_table(idx, dst); cube_preview_only = 0;
     if (!ok) return -1;
     int vb = feat_lut_base(idx); lut_blend(dst, dst, ui_lut_strength, vb); return vb;   /* element-wise: in place is fine */

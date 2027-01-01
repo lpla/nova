@@ -47,6 +47,7 @@ int p_file_remove(const char *p) {
 static u8 *source;
 static u32 position, length;
 int p_fopen(const char *p) {
+    ++lab_opens;
     if(source || !fs_ready) return -1;
     if(eq(p,"a:\\NOVALUTS.BIN")) {source=lab_pack;length=sizeof lab_pack;}
     else if(eq(p,"a:\\NOVALANG.BIN")) {source=lab_lang;length=lab_lang_size;}

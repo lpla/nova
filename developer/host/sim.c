@@ -30,6 +30,7 @@ extern int nm_mock_lang, nm_mock_recording; int nm_mock_native_item(void); void 
 void pages_init(void);
 static unsigned char fwmem[0x1000]; static u32 bb[SCR_W * SCR_H], now_ms;
 static u8 *prog; static long proglen;
+static unsigned lab_opens;   /* p_fopen attempts, including reads refused while busy */
 #ifdef NOVA_LAB_ARM
 #include "arm_io.inc"
 #else

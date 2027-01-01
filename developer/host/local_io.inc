@@ -41,6 +41,7 @@ int p_file_write(const char *p, const void *s, u32 l) {
 int p_file_remove(const char *p) { const char *path = map_cfg(p); return path && !getenv("LAB_READONLY") ? remove(path) : -1; }
 static FILE *strm;
 int p_fopen(const char *p) {
+    ++lab_opens;
     if (strm || !fs_ready) return -1;
     u8 *data = lab_gx3_file(p);
     if (data) {

@@ -285,6 +285,18 @@ class Library(unittest.TestCase):
                     self.assertEqual((s["variant"], s["table_sum"], s["manual"]), (0, start["table_sum"], 0))
                 self.assertIn(b"film_var=0\n", (Path(td) / "NOVA.CFG").read_bytes())
 
+    def test_active_lut_chart_reuses_table_while_adjusting_opacity(self):
+        start, ninety, eighty, other, back, up, reloaded = boot(
+            self.card, SEPIA, "=Opacity L b22", "L b22", "=Bleach_bypass b24",
+            "=Sepia b24", ":busy =Opacity R b22", ":free R b22")
+        self.assertEqual([s["opacity"] for s in (start, ninety, eighty, up, reloaded)], [100, 90, 80, 90, 100])
+        self.assertEqual(start["opens"], eighty["opens"])
+        self.assertGreater(other["opens"], eighty["opens"])
+        self.assertEqual([s["opens"] for s in (back, up, reloaded)], [other["opens"]] * 3)
+        self.assertEqual(len({s["table_sum"] for s in (start, ninety, eighty)}), 3)
+        self.assertEqual((ninety["table_sum"], start["table_sum"]), (up["table_sum"], reloaded["table_sum"]))
+        self.assertEqual(reloaded["lut_recent"], ["Sepia"])
+
     def test_full_lists_no_eviction_then_reuse(self):
         names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
         picks = ["=" + name.replace(" ", "_") + " K80000" for name in names[:49]]

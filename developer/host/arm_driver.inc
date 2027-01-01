@@ -4,7 +4,7 @@
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
-u32 lab_state[52];
+u32 lab_state[53];
 u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[8];
 char lab_selector[64];
 static int mounted, zoom=18;
@@ -117,5 +117,6 @@ void lab_report(void) {
     lab_state[49]=roll_differs();
     lab_state[50]=roll_slots();
     lab_state[51]=lab_save_issue;
+    lab_state[52]=lab_opens;
     for(int i=0;i<roll_count();i++) lab_state[29+i]=(u32)arm_film(roll_at(i));
 }
