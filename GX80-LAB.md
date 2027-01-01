@@ -18,10 +18,44 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 - In Film Simulation or Live LUT, press **F** in the browser or use the star to mark the highlighted item. Films and LUTs each have 48 slots, in the order you marked them.
 - Open **Live LUT → Groups** or press **G** in the browser to jump directly to a group. In the full list, **Left** and **Right** on a LUT or a horizontal swipe across its row move between nonempty groups.
 - Click a saved item to position the cursor. **DISP** previews the selection. Press **C** to alternate between the original color (A) and the trial (B). **SET** keeps the visible side. Confirming an already active row in the normal list turns it off.
-- Check the two eight-entry histories, then restart. Changing the catalog can hide a missing or ambiguous item. Its position remains reserved. File identity depends on the source and name. Replacing the content under the same name can change the resulting color.
+- Check the two eight-entry histories, then restart. Changing the catalog can hide a missing or ambiguous item. Its position remains reserved. Card favorites follow the relative path. When the saved active table changes, NOVA asks for a fresh selection by leaving it off.
 - Switch between the simulated zoom and prime at 25 mm, edit one recipe, save it and switch back. A film selected manually after the swap wins, even if the lens changed while the menu was open. The next lens change or restart can load a saved recipe again. These are synthetic lens identities. The automatic reader for real firmware 1.3 remains disabled pending on-camera identification.
 
 Try a reversible check in **Live LUT**. Mark a LUT without applying it. Preview it with **DISP**, then cancel. It should appear only in favorites. Confirm it with **SET** to add it to recent LUTs. Choose another one, then the first again. The first entry moves to the front without a duplicate. Turning the effect off keeps the history. A full favorites list requires removing a star before adding another. See the [library tests](developer/host/test_library.py) for card rescans, duplicate display names and failed reads.
+
+## Card LUTs and readability
+
+| Control | Expected behavior | Regression |
+| --- | --- | --- |
+| **Live LUT → Groups** | Card root, nonempty subfolders, then built-in groups. More than twelve groups use a scrolling list. Select a group to position the cursor. Press SET on a LUT to apply it. | [Directory tests](developer/host/test_card.py) |
+| **Interface → Larger text** | Grow labels that fit, Live LUT details and settings help. Longer labels still fit beside values. | [ARM screenshot in Spanish](docs/gx80/large-type.png) |
+| **Interface → High contrast** | Brighten secondary text independently. Both options default to off. | [UTF-8 tests](developer/host/test_utf8.c) |
+| **Tools → Redundant saves** | Keep the old CFG and rotate two verified snapshots. | [Power loss tests](developer/host/test_saves.py) |
+
+**Catalog limits.** The firmware sees short names. Use `LUTS/FILE.CUB` or `LUTS/ALPHA/FILE.CUB`. The root and up to six direct subfolders share 32 CUB entries. Each component uses at most eight visible ASCII characters before the extension. Avoid spaces, separators, `=` and wildcard characters. The first six eligible folders in ASCII order count toward the limit, including empty ones. Root files take priority. Hidden and system files, deeper levels and long names are skipped. The array fallback is limited to the entries that fit the directory workspace. The 16 root `LUT01.GX3` through `LUT16.GX3` slots are separate. A 376-entry catalog fits the 326-entry pack, two built-in tables, 16 GX3 and 32 CUB files. A larger custom pack can reduce the available card slots.
+
+[Folders in the ARM simulator](docs/gx80/folder-groups.png) are synthetic. Browsing uses sorted indices, source labels and a 24-patch chart. Only nine CUB conversions are cached in the background with the menu closed. An uncached file may need explicit selection before a chart is available. The lab never reads photos for thumbnails. The two browser styles share the same film and LUT data.
+
+**File identity.** Stars, recents and per-file bases continue to use paths. The current LUT additionally stores `lutstamp`, a 29-bit check of the unblended hardware table. A rescan or a restart clears a changed active LUT and its stale preview. A move or rename needs a new selection. A missing bookmark can return when the original path returns. The stamp ignores opacity, text-only edits and changes that quantize to the same table. Collisions remain possible. Older files lack the stamp until the next successful save. CUB input checks cover sizes, finite sample syntax, complete nondegenerate domains and sample count. GX3 requires GX3L v1, a 16-byte header, 2,187 six-bit values and an exact file length when the platform reports it. See [parser fixtures](developer/host/test_cube.c).
+
+**Text.** Both menu styles wrap long words at code point boundaries and substitute `?` for an unsupported glyph. The tests exercise Latin accents, symbols, unspaced Chinese and four-byte characters at several widths. The lab includes no Chinese translation or CJK font pack. For optional font generation, `NOVA_NOTO_DIR` locates the Noto Sans and Noto Sans Symbols 2 TTF files. `NOVA_MATERIAL_FONT` is the full Material Symbols font path. The default Linux paths remain usable. Normal simulator and camera builds use the existing assets.
+
+### Optional redundant settings
+
+1. Start on a temporary card and save a setting normally. Enable **Tools → Redundant saves**, close the menu and wait for a verified write. [Tools shows elapsed time](docs/gx80/verified-save.png) since the last success in this session.
+2. On first save NOVA creates `NVA80A.SAV` and `NVA80B.SAV`. On each later change it writes the inactive slot. Each has a `GXS` version 1 header, little-endian 32-bit sequence and length, the normal configuration body and a trailing 32-bit FNV-1a checksum. Startup validates records before applying them and falls back from the newest usable generation to the older one, then CFG and NEW. A recovered state does not trigger a rewrite by itself. The checksum detects accidental damage.
+3. Keep the two slots together. While enabled, they take precedence over manual CFG edits. The previous `NOVA.CFG` and `NOVA.NEW` remain untouched. This fork leaves other implementations' `NOVA.SAV` alone. A foreign file under either reserved name blocks dual writes. A card change pauses dual writes until restart.
+4. Disable the toggle and close the menu to export the current settings through verified NEW and CFG. Only then are the snapshots retired, older one first. To roll back to the original legacy files instead, stop the simulator and move **both** snapshots outside the virtual card before restarting. Preserve the entire directory before investigating a damaged card.
+5. The automatic writer waits for the file gate and a closed menu. It makes at most three failed attempts per unchanged payload with two- and four-second delays. After fixing the cause, use **Tools → Retry save** or edit a setting. Unknown key/value lines outside reserved records have a 512-byte allowance. Overflow pauses saving. Neither mode guarantees survival of card-wide damage.
+
+Run from `developer/` after building the two simulators. All inputs in these tests are synthetic and temporary.
+
+```sh
+python3 host/test_card.py
+NOVA_TEST_ARM=1 python3 host/test_card.py
+python3 host/test_saves.py
+NOVA_TEST_ARM=1 python3 host/test_saves.py
+```
 
 ## Compare films and LUTs
 
@@ -100,7 +134,7 @@ The ARM image built here is `out/arm-lab.bin`. It uses [Unicorn](developer/host/
 - To keep changes between sessions, use `make run` for desktop or `make run-arm` for Unicorn. They store settings in `out/card-mac/` and `out/card-arm/` respectively, even on Linux. Only run one instance per persistent card.
 - Close the simulated menu and let pending writes finish. The clock advances with actions. **Estado del simulador → Avanzar 1,5 s** advances it manually. **Reiniciar** waits for saving. **Apagar sin guardar y arrancar** drops pending edits and reads the last saved state.
 - For a fault test, start with `--temporary`. Under **Pruebas de tarjeta y apagado**, select **Tarjeta virtual no disponible**, attempt another film, unblock the card and retry. A failed read should leave the old choice intact.
-- Settings are written and checked in `NOVA.NEW` before updating `NOVA.CFG`. Startup tries the primary file first, then the recovery copy. If both are damaged, stop the server and keep the directory for diagnosis. Start a new temporary session, or move the whole virtual card aside before restarting. Avoid copying real card files into this directory. See the [recovery tests](developer/host/test_recipes.py).
+- By default, settings are written and checked in `NOVA.NEW` before updating `NOVA.CFG`. Startup tries the primary file first, then the recovery copy. If both are damaged, stop the server and keep the directory for diagnosis. Start a new temporary session, or move the whole virtual card aside before restarting. Avoid copying real card files into this directory. See the [recovery tests](developer/host/test_recipes.py).
 
 ### Optional local data
 
@@ -115,7 +149,7 @@ Restart the server after changing data. To reproduce the default CI setup withou
 
 ## Standalone fixes
 
-Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer/` **on that branch** in a separate clone. The integrated lab exercises the same behavior through [test_library.py](developer/host/test_library.py).
+Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer/` **on that branch** in a separate clone. The integrated lab exercises these paths in [library](developer/host/test_library.py), [card](developer/host/test_card.py) and [save](developer/host/test_saves.py) tests.
 
 | Branch | Reproduction and expected behavior | Standalone test |
 | --- | --- | --- |
@@ -125,8 +159,12 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/disp-drag](https://github.com/lpla/nova/tree/fix/disp-drag) | On upstream a vertical drag dismisses DISP. Keep it open while preserving taps and horizontal movement. The lab also supports vertical navigation. | `python3 host/test_disp_drag.py` |
 | [fix/lut-base](https://github.com/lpla/nova/tree/fix/lut-base) | A short read during a switch to or from V-Log leaves the active card LUT, film and input base intact. | `python3 host/test_lut_base.py` |
 | [fix/film-variant](https://github.com/lpla/nova/tree/fix/film-variant) | Reject incomplete scans, invalid samples and a variant that resolves to the canonical scan. Allow retry. | `python3 host/test_film_variant.py` |
+| [fix/cube-validation](https://github.com/lpla/nova/tree/fix/cube-validation) | Reject bad domains, invalid sizes and malformed samples. Avoid shifting negative chroma values. | `cc -std=c11 -DCUBE_HOST -fsanitize=address,undefined -fno-sanitize-recover=all host/test_cube.c -o /tmp/nova-cube && /tmp/nova-cube` |
+| [fix/gx3-validation](https://github.com/lpla/nova/tree/fix/gx3-validation) | Reject an unsupported GX3 version, extra bytes or out-of-range nodes, including a change after scanning. | `python3 host/test_gx3.py` |
+| [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Truncate and wrap complete code points, even with no spaces or a truncated last character. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
+| [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Retain a verified NEW after a failed CFG write, back off and stop retrying until the user intervenes. | `python3 host/test_config_retries.py` |
 
-The three latest tests build temporary host executables with generated data. They replace the ARM memory fences with host fences in a temporary source copy and stub peripheral functions. They do not require the other branches, a camera or a firmware image.
+The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 
 ## Reviewing a change
 
@@ -147,6 +185,9 @@ The target is practical GX80 still photography. Keep `main` aligned with [NOVA](
 | Area | Evidence and next check |
 | --- | --- |
 | Film and LUT selection | [Favorites request](https://github.com/frxncyyy/nova/issues/23), [LUT navigation](https://github.com/frxncyyy/nova/issues/56) and [opacity after restart](https://github.com/frxncyyy/nova/issues/31) have simulator coverage. The separate request for a physical shortcut still needs button mapping tests. |
+| Card paths and validation | [Card groups](https://github.com/frxncyyy/nova/issues/56), [LUT import](https://github.com/frxncyyy/nova/issues/31) and [card behavior](https://github.com/frxncyyy/nova/issues/70). Check enumeration and timing on real FAT and exFAT media. |
+| Text and translations | [Menu changes](https://github.com/frxncyyy/nova/pull/29), [font paths](https://github.com/frxncyyy/nova/issues/53) and [Chinese port](https://github.com/seiry/nova-zh-cn). Verify physical readability and the language block budget before shipping new fonts. |
+| Recovery | [Alternative save implementation](https://github.com/YukinoWD/nova-addFavorite/releases) and [upstream settings work](https://github.com/frxncyyy/nova/pull/49). Test interrupted saves on disposable virtual cards first. |
 | Lens recognition | Check repeated cold starts and the zoom and prime at the same focal length on GX80 1.3. Keep the reader disabled until the identity and shooting-state readings are reliable. |
 | Card and startup behavior | Compare settings recovery and card organization with [MajorTon23's integration](https://github.com/frxncyyy/nova/issues/74). Check [warm restart](https://github.com/frxncyyy/nova/pull/46) separately from the reported [power-off problem](https://github.com/frxncyyy/nova/issues/13). |
 | Photo quality and responsiveness | Measure time to the next shot and burst recovery for the [GX80 grain report](https://github.com/frxncyyy/nova/issues/77). Compare [JPEG playback](https://github.com/frxncyyy/nova/pull/51) on matched images before adopting a default. |

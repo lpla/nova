@@ -110,6 +110,20 @@ Con la comparación A/B y la reutilización de la LUT en [4ef5d66](https://githu
 
 **Qué queda pendiente.** El conversor utiliza respuestas ya registradas y comprueba que la tabla de restauración sigue intacta. No vuelve a obtenerla a partir de las imágenes de Panasonic. Hace falta revisar por separado cualquier cambio que afecte a esas direcciones o añada nuevos puntos de modificación. La prueba de enlace tampoco confirma el arranque, el apagado ni la lectura de un objetivo real.
 
+#### Margen con las cuatro mejoras
+
+El primer intento con guardado doble rebasó el límite del diario de reinicio en caliente para `NOVA.BIN`. Ambos simuladores seguían funcionando. Conservamos la comprobación de `0x90a800`, eliminamos dos listas duplicadas de películas y LUT y redujimos los datos de cada fila de ajustes. Las pruebas abren ambos navegadores desde S9.
+
+En el Mac, [3f1d35f](https://github.com/lpla/nova/commit/3f1d35f38e0aca79939bc14cbc82866def519d8b) produjo un `payload.arm` de 639.896 bytes. En `report.json`, `headroom_bytes` indica el espacio disponible. El bloque de español probado ocupa 26.100 bytes en una de las dos imágenes, según cómo se cargue NOVA.
+
+| Región | Antes de cargar español | Después de cargar español |
+| --- | ---: | ---: |
+| `_end` del componente principal | 77.312 bytes | 51.212 bytes |
+| `nova_bin_end` de `NOVA.BIN` | 29.184 bytes | 3.084 bytes |
+| `__far_end` de FAR | 1.904 bytes | 1.904 bytes |
+
+Los márgenes corresponden a espacios independientes. Para estudiar una combinación con la webcam en la cámara hay que medir por separado la memoria dinámica, el mayor bloque disponible, los fallos de reserva y la estabilidad del flujo. El emulador simula los periféricos. La [guía de webcam](../webcam.md#pauses-menus-and-battery) describe pausas normales al abrir menús o grabar. Una pausa aislada no demuestra agotamiento de memoria.
+
 ### Si algo falla
 
 | Mensaje o síntoma | Qué revisar |
@@ -164,7 +178,7 @@ La detección simulada espera lecturas estables, modo P o A y menú cerrado. **E
 - Pulsa un nombre guardado para situar el cursor. **DISP** previsualiza, **C** alterna entre el color anterior y el de prueba, **Atrás** cancela y **SET** conserva lo que estás viendo. En la lista normal, confirmar la entrada ya activa la desactiva.
 - Marca una LUT y cancela la vista previa. Debe estar en Favoritos y seguir fuera de Recientes. Aplícala, elige otra y vuelve a la primera. Aparecerá delante sin duplicarse. Cada historial conserva ocho entradas.
 - En la lista completa, **←** y **→** o un deslizamiento horizontal sobre una LUT cambian de grupo sin aplicarla.
-- Si cambias de catálogo, un elemento ausente o ambiguo puede quedar oculto y seguir ocupando su plaza. El nombre y el origen identifican el archivo. Sustituir su contenido bajo el mismo nombre puede alterar el color.
+- Si cambias de catálogo, un elemento ausente o ambiguo puede quedar oculto y seguir ocupando su plaza. Los favoritos siguen la ruta. Si cambia la tabla activa, el fork la desactiva y espera una nueva selección.
 
 ### Saltar a un grupo y comparar colores
 
@@ -199,6 +213,31 @@ El fondo del simulador es fijo. Las [pruebas de color](../../developer/host/test
 
 La comparación recoge ideas de [Try Live](https://github.com/Elaina0510/nova/pull/1), la [restauración rápida de la PR 29](https://github.com/frxncyyy/nova/pull/29) y el [indicador de película del fork de la GX85](https://github.com/frxncyyy/nova/issues/74). Queda por comprobar [el tamaño y el contraste del texto](https://github.com/frxncyyy/nova/issues/53) a pleno sol. Aquí el indicador solo aparece en DISP. Para la carta se revisaron la [opacidad de la incidencia 31](https://github.com/frxncyyy/nova/issues/31) y la [caché de A墨白](https://github.com/zxy-10/lumix-gx85-by-xhs-amobai). El laboratorio conserva la tabla activa y los respaldos de la vista previa.
 
+### LUT de tarjeta y legibilidad
+
+**Identidad y validación (11).** La LUT activa de tarjeta guarda `lutstamp`, una comprobación de 29 bits de la tabla antes de aplicar la opacidad. Al volver a leer la tarjeta o reiniciar, una tabla distinta deja la LUT apagada. Vuelve a elegirla con SET si quieres usar el nuevo color. Si desaparece una LUT de base V-Log, se recupera la película anterior cuando sigue disponible. El navegador descarta las previsualizaciones antiguas. Los favoritos y recientes siguen la ruta. Un archivo antiguo recibe la comprobación en el siguiente guardado correcto.
+
+Dos tablas que producen los mismos valores cuantizados pueden compartir la comprobación. Tampoco detecta todas las posibles colisiones. Cambiar solo el título o la opacidad puede dejarla intacta. El conversor comprueba tamaños, dominios completos, rangos y muestras de CUB. Para GX3 exige la firma GX3L, versión 1, 16 bytes de cabecera y 2.187 valores entre 0 y 63. Comprueba el tamaño exacto cuando la plataforma lo proporciona. Hay [casos de prueba del conversor](../../developer/host/test_cube.c).
+
+**Lectura de menús (12).** En **Interfaz** activa **Texto grande** y **Alto contraste** por separado. Ambos vienen desactivados. La ayuda y los rótulos que caben se amplían. Las etiquetas largas se ajustan al espacio que deja el valor. El contraste aclara los textos secundarios. Comprueba el resultado en la misma página, cierra el menú y reinicia el simulador.
+
+![Texto y contraste ampliados en ARM](large-type.png)
+
+NOVA y S9 cortan por caracteres UTF-8 completos y reparten palabras sin espacios. Las pruebas incluyen acentos, símbolos, chino y caracteres de cuatro bytes. Si falta un glifo, verás `?`. La prueba de caracteres chinos no equivale a disponer de una traducción china ni de un paquete CJK. Para regenerar fuentes, `NOVA_NOTO_DIR` admite el directorio con las TTF de Noto Sans y Noto Sans Symbols 2, y `NOVA_MATERIAL_FONT` la ruta de Material Symbols. El uso normal del simulador y la compilación 1.3 emplean los recursos ya generados.
+
+**Carpetas y orden (10).** Entra en **Live LUT → Grupos**. Aparece primero la raíz de la tarjeta, seguida de las carpetas con contenido y los grupos integrados. Si hay más de 12 grupos usa arriba y abajo para desplazarte por la lista. SET en un grupo mueve el cursor. SET sobre la LUT la aplica. La muestra lateral identifica la carpeta y representa los colores con 24 parches. Las capturas proceden de una tarjeta sintética.
+
+![Dos carpetas de la tarjeta en el índice de grupos](folder-groups.png)
+
+| Qué colocar | Qué admite el catálogo |
+| --- | --- |
+| `LUTS/FILE.CUB` y `LUTS/ALPHA/FILE.CUB` | Hasta 32 CUB entre raíz y un nivel de carpetas. Se prioriza la raíz. Se recorren las seis primeras carpetas válidas en orden ASCII, incluidas las vacías. |
+| Nombres cortos | Hasta ocho caracteres ASCII visibles por componente antes de la extensión. Evita espacios, separadores, comodines y `=`. El firmware usa el nombre corto. Un nombre largo terminado en `.cube` puede quedar fuera. |
+| `LUT01.GX3` a `LUT16.GX3` | En la raíz de la tarjeta, fuera de `LUTS`. Se ordenan por el nombre mostrado junto con las CUB de raíz. |
+| Dos `Blue.cub` | `ALPHA/Blue.cub` y `ZULU/Blue.cub` pueden tener favoritos y bases de entrada diferentes. Renombrar o mover el archivo activo exige elegirlo de nuevo. |
+
+Se omiten archivos ocultos, de sistema y carpetas más profundas. El método de lectura por bloques puede ver menos entradas si se llena su búfer. Caben 376 LUT con el paquete de 326, las dos integradas, 16 GX3 y 32 CUB. Un paquete personalizado más grande reduce el espacio para archivos de tarjeta. La caché sigue limitada a nueve conversiones CUB y se llena con el menú cerrado. Para una tabla sin caché puede ser necesario seleccionarla antes de ver la carta de color. La interfaz no abre fotografías para generar miniaturas.
+
 ### Guardado y recuperación
 
 Para conservar los ajustes entre sesiones usa `make run` o `make run-arm`. Las tarjetas virtuales se guardan por separado en `out/card-mac/` y `out/card-arm/`. Cada una admite una sesión a la vez. El tiempo virtual avanza con las acciones. Cierra el menú y, si queda un cambio pendiente, usa **Estado del simulador → Avanzar 1,5 s**.
@@ -207,7 +246,28 @@ En una sesión temporal, abre **Pruebas de tarjeta y apagado**, activa **Tarjeta
 
 Para comprobar la **variante**, selecciona el fijo de 25 mm y abre **Ajuste fino → Variante de película** (*Fine-tune → Film variant*) en el menú simulado. Bloquea la tarjeta y pulsa **→** en esa fila. Portra 400 debe conservar su variante y la receta automática. Desbloquea la tarjeta y repite. Solo al cargar la nueva tabla pasará a selección manual. Para **Base de entrada** (*Input base*), las [pruebas automáticas](../../developer/host/test_library.py) usan un archivo `.GX3` simulado. Si se interrumpe la lectura al pasar a V-Log o al volver, se conservan la base, la película, la LUT y la configuración guardada. Si el cambio tiene éxito, V-Log sustituye temporalmente la película y la base de cámara la recupera.
 
-Al guardar se verifica `NOVA.NEW` antes de actualizar `NOVA.CFG`. Al arrancar se comprueba primero `NOVA.CFG` y después la copia de recuperación. Si fallan las dos, cierra el servidor y conserva el directorio completo para revisarlo. Puedes seguir probando con `--temporary`. Evita mezclar tarjetas o ajustes reales con el laboratorio.
+Con el guardado predeterminado se verifica `NOVA.NEW` antes de actualizar `NOVA.CFG`. Al arrancar se comprueba primero `NOVA.CFG` y después la copia de recuperación. Si fallan las dos, cierra el servidor y conserva el directorio completo para revisarlo. Puedes seguir probando con `--temporary`. Evita mezclar tarjetas o ajustes reales con el laboratorio.
+
+#### Guardado doble y vuelta al formato anterior (15)
+
+1. Usa una tarjeta virtual temporal. Cambia un ajuste y guárdalo de la forma habitual. Activa **Herramientas → Guardado doble**. Cierra el menú y espera a que se complete la escritura. Al volver a **Herramientas**, **Ajustes de NOVA** muestra el tiempo desde el último guardado verificado de esta sesión.
+2. El primer guardado crea `NVA80A.SAV` y `NVA80B.SAV`. Ambos contienen los ajustes. El siguiente cambio se escribe solo en la copia inactiva y se comprueba por relectura. El fork deja intactos `NOVA.CFG` y `NOVA.NEW` mientras la opción está activa. También respeta el `NOVA.SAV` de otras variantes.
+3. Al arrancar, se valida la generación más reciente, la otra copia, CFG y NEW, en ese orden. Una recuperación por sí sola no vuelve a escribir la tarjeta. Si las dos copias fallan y queda un CFG válido, se vuelve al guardado normal. Si todos los registros reconocidos están dañados se suspende el guardado. Guarda el directorio entero antes de intervenir.
+4. **Para exportar los cambios a CFG**, desactiva la opción y cierra el menú. Se comprueba CFG antes de retirar las copias, empezando por la más antigua. **Para recuperar el CFG original**, detén el simulador y aparta ambos SAV de la tarjeta virtual antes de volver a arrancar. Mientras existan copias válidas tienen prioridad sobre la edición manual de CFG.
+5. Con el menú abierto, durante DISP, mientras se graba o con la tarjeta ocupada, la escritura espera. Después de un fallo, se reintenta a los dos y cuatro segundos de los respectivos fallos. Tras tres fallos para los mismos ajustes, corrige la causa y usa **Herramientas → Reintentar guardado**, o modifica un ajuste. Si cambias de tarjeta con el guardado doble activo, reinicia antes de seguir guardando.
+
+![Tiempo desde la verificación en el simulador ARM](verified-save.png)
+
+La cabecera de cada archivo lleva `GXS`, versión 1, número de generación y longitud de 32 bits en orden little-endian. Después del cuerpo se guarda una suma FNV-1a de 32 bits sobre la cabecera y el contenido. Un archivo de formato ajeno con un nombre reservado bloquea la escritura doble. Se conservan hasta 512 bytes de líneas `clave=valor` desconocidas fuera de los registros reservados. Si se supera el límite se suspende el guardado. Las dos copias comparten tarjeta y pueden perderse juntas si falla el soporte.
+
+Desde `developer/`, con los dos simuladores ya compilados, puedes reproducir las [pruebas de tarjeta y S9](../../developer/host/test_card.py) y los [cortes de escritura](../../developer/host/test_saves.py). Usan directorios temporales.
+
+```sh
+python3 host/test_card.py
+NOVA_TEST_ARM=1 python3 host/test_card.py
+python3 host/test_saves.py
+NOVA_TEST_ARM=1 python3 host/test_saves.py
+```
 
 ### Tablas originales y traducción opcional
 
@@ -219,13 +279,19 @@ Para los menús internos en español instala las dependencias del simulador ARM 
 
 ## Correcciones y contribuciones
 
-Las [seis correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Cada prueba prepara sus propios datos y compila el simulador en un directorio temporal con sustitutos para las barreras ARM y los periféricos.
+Las [diez correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
 
 | Rama | Qué comprobar | Prueba |
 | --- | --- | --- |
 | [fix/disp-drag](https://github.com/lpla/nova/tree/fix/disp-drag) | En upstream el arrastre vertical cerraba DISP. La corrección mantiene abierta la vista y conserva el toque y el gesto horizontal. La navegación vertical por grupos es propia del laboratorio. | `python3 host/test_disp_drag.py` |
 | [fix/lut-base](https://github.com/lpla/nova/tree/fix/lut-base) | Si se interrumpe la lectura al cambiar de base en cualquier dirección, se conservan película, LUT y base. | `python3 host/test_lut_base.py` |
 | [fix/film-variant](https://github.com/lpla/nova/tree/fix/film-variant) | Los datos incompletos, las muestras inválidas y una variante que apunta a la tabla original dejan intacto el color. Se puede reintentar. | `python3 host/test_film_variant.py` |
+| [fix/cube-validation](https://github.com/lpla/nova/tree/fix/cube-validation) | Rechazo de dominios, tamaños y muestras inválidas y conversión de crominancia negativa. | `cc -std=c11 -DCUBE_HOST -fsanitize=address,undefined -fno-sanitize-recover=all host/test_cube.c -o /tmp/nova-cube && /tmp/nova-cube` |
+| [fix/gx3-validation](https://github.com/lpla/nova/tree/fix/gx3-validation) | Revalidación de versión, longitud y rango al leer. | `python3 host/test_gx3.py` |
+| [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Cortes y líneas en caracteres completos, incluso con entradas truncadas. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
+| [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Una copia NEW verificada se conserva si falla CFG. Se limitan los reintentos. | `python3 host/test_config_retries.py` |
+
+Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 
 El [registro de propuestas](../../GX80-LAB.md#what-goes-into-this-fork) enlaza las incidencias, aportaciones de otros forks y pruebas pendientes.
 

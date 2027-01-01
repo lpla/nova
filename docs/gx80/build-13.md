@@ -129,6 +129,19 @@ On the same Intel Mac with LLVM 23.1.8, [b880988](https://github.com/lpla/nova/c
 
 After [A/B comparison in DISP](https://github.com/lpla/nova/commit/4ef5d66cfd18258833377b04bd4cc8ad7ea494ff), the same Mac produced a 631,716-byte `payload.arm` with SHA-256 `4f913d7decdacbea060e7cb41ccbcfc7afdc6cd2ca5af842c0c3b8bed5c4f5b9`. Both builds matched for the payload, rewrite table and report. The 703 rewrites passed with zero unresolved addresses. The main margin was 58,880 bytes and FAR had 1,904 bytes free.
 
+### Static memory with both menus and redundant saves
+
+The first combined link with redundant saves crossed the warm-restart journal in the PC-loaded image. Both simulator builds still worked. Leave the linker assertion at `0x90a800` in place. The classic and S9 menus already delegate to the film shelf and Live LUT screen. Removing their duplicate item trees and reducing settings row metadata lets both images fit. The tests enter both shared screens through S9. `report.json` now includes `nova_bin_end` alongside `_end` and `__far_end` in `headroom_bytes`.
+
+On the Intel Mac, [3f1d35f](https://github.com/lpla/nova/commit/3f1d35f38e0aca79939bc14cbc82866def519d8b) produced these results with the public replay and LLVM 23.1.8. The Spanish block measured 26,100 bytes, read from the language directory. Locale data shares the space up to the journal. Both addresses below already meet the 64-byte alignment requirement.
+
+| Image | File bytes | Linked end | Room to journal | After the Spanish block |
+| --- | ---: | --- | ---: | ---: |
+| `payload.arm` | 639,896 | `0x8f7a00` | 77,312 | 51,212 |
+| `NOVA.BIN` | 638,544 | `0x903600` | 29,184 | 3,084 |
+
+FAR has 1,904 bytes left. Treat these numbers as link and language budgets. The camera's dynamic pool, the largest available contiguous allocation and free stack depend on live usage. The simulator stubs the webcam and cannot measure those values. Compare [camera-side leases](../../developer/src/fw.c) with the [webcam source](../../developer/src/usbcam.c) before combining features. A webcam transport test should track new frames, gaps, startup and confirmed shutdown separately. The [webcam guide](../webcam.md#pauses-menus-and-battery) explains expected pauses during camera operations.
+
 ## Troubleshooting
 
 | Symptom | Next step |
