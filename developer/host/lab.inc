@@ -82,7 +82,7 @@ static void emit_state(void) {
     unsigned sum=0;
     if(ok) for(unsigned j=0;j<sizeof tab;j++) sum=sum*31u+tab[j];
     printf(",\"preview\":%d,\"table_sum\":%u",feat_preview_active(),sum&0x7fffffffu);
-    printf(",\"opens\":%u",lab_opens);
+    printf(",\"original\":%d,\"opens\":%u",feat_preview_original(),lab_opens);
     extern int lab_pending(void);
     int pending=lab_pending();
     printf(",\"contrast\":%d,\"texture\":%d,\"bound_strength\":%d,\"differs\":%d,\"slots\":%d,\"save_issue\":%d",

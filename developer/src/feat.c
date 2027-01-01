@@ -1038,24 +1038,24 @@ static void luts_rescan_card(void)
 /* The film shelf and Live LUT browser share one reversible DISP session. The menu runs in one task,
  * and autosave never writes with a menu open. Save both current tables so
  * cancellation also works after a short read or loss of the media. */
-static struct {
+static struct preview_state {
     int look, var, lut, stash, saved, automatic, companion, before;
     int key, valid, loaded, base;
     u8 *film, *live;
 } previous_film;
 
+static int showing_original;
 int feat_preview_active(void) { return film_preview != 0; }
+int feat_preview_original(void) { return showing_original; }
 
-static void restore_preview(void)
+static void save_preview_fields(void)
 {
-    cfg.look = previous_film.look; cfg.film_var = previous_film.var;
-    cfg.lut = previous_film.lut; stash_on = previous_film.stash;
-    look_stash = previous_film.saved; auto_look = previous_film.automatic;
-    auto_lut = previous_film.companion; lut_before = previous_film.before;
-    film_key = previous_film.key; film_ok = previous_film.valid;
-    lut_loaded = previous_film.loaded; lut_loaded_base = previous_film.base;
-    if (film_ok) p_memcpy(film_tab, previous_film.film, sizeof film_tab);
-    if (lut_loaded >= 0) p_memcpy(lut_tab, previous_film.live, sizeof lut_tab);
+    previous_film.look = cfg.look; previous_film.var = cfg.film_var;
+    previous_film.lut = cfg.lut; previous_film.stash = stash_on;
+    previous_film.saved = look_stash; previous_film.automatic = auto_look;
+    previous_film.companion = auto_lut; previous_film.before = lut_before;
+    previous_film.key = film_key; previous_film.valid = film_ok;
+    previous_film.loaded = lut_loaded; previous_film.base = lut_loaded_base;
 }
 
 enum { TRY_FILM = 1, TRY_LUT = 2 };
@@ -1063,24 +1063,57 @@ enum { TRY_FILM = 1, TRY_LUT = 2 };
 static void save_preview(u8 *backup, u8 *live_backup)
 {
     previous_film.film = backup; previous_film.live = live_backup;
-    previous_film.look = cfg.look; previous_film.var = cfg.film_var;
-    previous_film.lut = cfg.lut; previous_film.stash = stash_on;
-    previous_film.saved = look_stash; previous_film.automatic = auto_look;
-    previous_film.companion = auto_lut; previous_film.before = lut_before;
-    previous_film.key = film_key; previous_film.valid = film_ok;
-    previous_film.loaded = lut_loaded; previous_film.base = lut_loaded_base;
+    save_preview_fields();
     if (film_ok) p_memcpy(previous_film.film, film_tab, sizeof film_tab);
     if (lut_loaded >= 0) p_memcpy(previous_film.live, lut_tab, sizeof lut_tab);
 }
 
+/* During A/B comparison the two chart buffers hold whichever side is hidden.
+ * Swap the raw tables together with their cache keys and V-Log stashes. */
+static void swap_table(u8 *active, u8 *other, unsigned n)
+{
+    for (unsigned i = 0; i < n; ++i) {
+        u8 tmp = other[i];
+        other[i] = active[i];
+        active[i] = tmp;
+    }
+}
+
+static void restore_preview(int exchange)
+{
+    struct preview_state saved = previous_film;
+    if (exchange) {
+        save_preview_fields();
+        if (film_ok || saved.valid) swap_table(film_tab, saved.film, sizeof film_tab);
+        if (lut_loaded >= 0 || saved.loaded >= 0) swap_table(lut_tab, saved.live, sizeof lut_tab);
+    } else {
+        if (saved.valid) p_memcpy(film_tab, saved.film, sizeof film_tab);
+        if (saved.loaded >= 0) p_memcpy(lut_tab, saved.live, sizeof lut_tab);
+    }
+    cfg.look = saved.look; cfg.film_var = saved.var;
+    cfg.lut = saved.lut; stash_on = saved.stash;
+    look_stash = saved.saved; auto_look = saved.automatic;
+    auto_lut = saved.companion; lut_before = saved.before;
+    film_key = saved.key; film_ok = saved.valid;
+    lut_loaded = saved.loaded; lut_loaded_base = saved.base;
+    feat_apply_look();
+}
+
+void feat_compare_preview(void)
+{
+    if (!film_preview) return;
+    restore_preview(1);
+    showing_original = !showing_original;
+}
+
 int feat_preview_lut(int lut, u8 backup[2187], u8 live_backup[2187])
 {
-    if (film_preview == TRY_FILM || lut < 0 || lut > n_luts) return 0;
+    if (showing_original || film_preview == TRY_FILM || lut < 0 || lut > n_luts) return 0;
     int first = !film_preview;
     if (first) save_preview(backup, live_backup);
     film_preview = TRY_LUT;
     if (lut == previous_film.lut) {
-        if (!first) { restore_preview(); feat_apply_look(); }
+        if (!first) restore_preview(0);
         return 1;
     }
     if (feat_try_lut(lut)) return 1;
@@ -1090,13 +1123,13 @@ int feat_preview_lut(int lut, u8 backup[2187], u8 live_backup[2187])
 
 int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
 {
-    if (film_preview == TRY_LUT || id < 0 || id > look_count()) return 0;
+    if (showing_original || film_preview == TRY_LUT || id < 0 || id > look_count()) return 0;
     int first = !film_preview;
     if (first) save_preview(backup, live_backup);
     if (id == previous_film.look && (!feat_film_is_lut(id) ||
          (previous_film.valid && previous_film.key == id * 8 + previous_film.var))) {
         film_preview = TRY_FILM;
-        if (!first) { restore_preview(); feat_apply_look(); }
+        if (!first) restore_preview(0);
         return 1;
     }
     if (!feat_prepare_film(id, 0)) return 0;
@@ -1112,7 +1145,9 @@ void feat_end_preview(int keep)
     if (!film_preview) return;
     int session = film_preview;
     film_preview = 0;
-    if (!keep) { restore_preview(); feat_apply_look(); return; }
+    /* SET on A just closes. The original is already active. */
+    if (showing_original) { showing_original = 0; return; }
+    if (!keep) { restore_preview(0); return; }
     if (session == TRY_LUT) {
         library_remember(LUT_HISTORY, cfg.lut);
         grain_apply();

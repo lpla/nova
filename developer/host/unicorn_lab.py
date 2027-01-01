@@ -107,11 +107,11 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        fields=struct.unpack("<53i",self.vm.mem_read(self.symbols["lab_state"],212))
+        fields=struct.unpack("<54i",self.vm.mem_read(self.symbols["lab_state"],216))
         data=dict(zip(ABI,fields))
         data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
         data["preview"],data["table_sum"]=fields[44:46]
-        data["opens"]=fields[52]
+        data["original"],data["opens"]=fields[52:54]
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])

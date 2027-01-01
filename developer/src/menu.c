@@ -845,14 +845,16 @@ static void key_peek(u32 k)
 {
     int s = stk[sp].scr;
     if (k & (K_DISP | K_FN2 | K_MENU)) {
-        feat_end_preview((k & K_MENU) != 0);
+        int keep = (k & K_MENU) && !feat_preview_original();
+        feat_end_preview(keep);
         compact = 0;
-        if (s == SC_LUT && lut_view == LUT_RECENTS && (k & K_MENU) && cfg.lut)
+        if (s == SC_LUT && lut_view == LUT_RECENTS && keep && cfg.lut)
             show_luts(lut_view, cfg.lut);
-        if (s == SC_SHELF && sh_group == SH_RECENT && (k & K_MENU))
+        if (s == SC_SHELF && sh_group == SH_RECENT && keep)
             shelf_enter();
         return;
     }
+    if (k & K_AFAE) { feat_compare_preview(); return; }
     int group = k & K_UP ? -1 : k & K_DOWN ? 1 : 0;
     if (s == SC_SHELF) {
         if (group) peek_film_group(group);
@@ -933,8 +935,14 @@ static int preview_selected(void)
         dt_tab_key = -1; dt_tab_ok = 0;
         lp_idx = -2; lp_ok = 0;
     }
-    if (stk[sp].scr == SC_LUT) return feat_preview_lut(selected_lut(), dt_tab, lp_tab);
-    return sh_n && feat_preview_film(sh_list[sh_target], dt_tab, lp_tab);
+    /* Browse relative to B even when looking at A. If the read fails,
+     * the caller restores the cursor and we stay on the same side. */
+    int from_original = feat_preview_original();
+    if (from_original) feat_compare_preview();
+    int ok = stk[sp].scr == SC_LUT ? feat_preview_lut(selected_lut(), dt_tab, lp_tab)
+                                   : sh_n && feat_preview_film(sh_list[sh_target], dt_tab, lp_tab);
+    if (!ok && from_original) feat_compare_preview();
+    return ok;
 }
 static int dt_var(int f) { return f == cfg.look ? cfg.film_var : 0; }
 static int dt_strength(int f) { return f == cfg.look ? cfg.look_strength : 100; }
@@ -1026,6 +1034,7 @@ static void fire(int id, int x, int y)
     case T_DTNAV: detail_step(i ? 1 : -1); break;
     case T_PEEK:
         if (i == 3) enter_peek();
+        else if (i == 5) feat_compare_preview();
         else if (i == 0 || i == 1) key_peek(i ? K_RIGHT : K_LEFT);
         else key_peek(i == 4 && feat_preview_active() ? K_MENU : K_FN2);
         break;
@@ -1690,10 +1699,46 @@ static void draw_app(void)
 /* ---------------------------------------------------------------- peek: one strip, the picture stays visible
  * touch pass: an 80 px strip with 112 x 96 previous / next buttons (hold = repeat on settings), the middle returns to the
  * menu; a swipe on the strip also steps; a tap on the picture returns */
+/* Display what is actually applied. In A the cursor still points at B. */
+static void draw_preview_colour(void)
+{
+    int es = i18n_lang() == LANG_ES, a = feat_preview_original();
+    int film = cfg.look > 0 && cfg.look <= look_count();
+    int lut = cfg.lut > 0 && cfg.lut <= n_luts;
+    char left[48], right[48], number[16];
+    left[0] = right[0] = 0;
+    s_cat(right, "LIVE LUT");
+    s_cat(left, es ? "PELÍCULA" : "FILM");
+    if (film) {
+        s_cat(left, "  "); fmt_int(number, cfg.look_strength); s_cat(left, number); s_cat(left, "%");
+        if (cfg.film_var) { s_cat(left, "  V"); fmt_int(number, cfg.film_var); s_cat(left, number); }
+    }
+    if (lut) {
+        s_cat(right, "  "); fmt_int(number, ui_lut_strength); s_cat(right, number); s_cat(right, "%");
+    }
+    g_rrect(16, 16, 688, 76, 20, ALPHA(ui_gray(20), 236));
+    g_rrect(28, 28, 52, 52, 14, a ? C_TEXT : C_ACCENT);
+    g_textb_c(&F_LG, 54, 64, a ? "A" : "B", ui_gray(14), 0);
+    g_textb_fit(&F_XS, 96, 46, left, C_TEXT2, 14, 206);
+    g_textb_fit(&F_MDB, 96, 74, film ? film_name(cfg.look) : lut && feat_lut_base(cfg.lut - 1) ?
+                "V-Log L" : "Camera style", C_TEXT, 0, 206);
+    g_textb_fit(&F_XS, 318, 46, right, C_TEXT2, 14, 202);
+    g_textb_fit(&F_MDB, 318, 74, lut ? lut_name[cfg.lut - 1] : "Off", C_TEXT, 0, 202);
+    int id = HT(T_PEEK, 5);
+    const char *label = a ? (es ? "Ver B" : "Show B") : (es ? "Ver A" : "Show A");
+    ui_button(536, 26, 156, 56, label, 0, 0, pressed_id() == id);
+    ui_hit(526, 16, 178, 76, id, 0);
+}
+
 static void draw_peek(void)
 {
     int y = SCR_H - 92, x0 = 16, w = SCR_W - 32, h = 80, s = stk[sp].scr, pid = pressed_id(); char lab[64], val[64]; lab[0] = val[0] = 0;
-    if (s == SC_SHELF) {
+    if (feat_preview_original()) {
+        s_cat(lab, i18n_lang() == LANG_ES ? "ANTES" : "ORIGINAL");
+        s_cat(val, s == SC_SHELF ? film_name(cfg.look) :
+                   cfg.lut > 0 && cfg.lut <= n_luts ? lut_name[cfg.lut - 1] : "Off");
+    }
+    else if (s == SC_SHELF) {
         int f = sh_n ? sh_list[sh_target] : 0;
         upper(lab, shelf_name(sh_group), sizeof lab / 2);
         char *brand = s_cat(lab, "  /  ");
@@ -1712,6 +1757,7 @@ static void draw_peek(void)
     else { s_cat(lab, "NOVA"); s_cat(val, cfg.look ? film_name(cfg.look) : "Camera style"); }
     int steps = s == SC_SHELF || s == SC_LUT || s == SC_PAGE;
     ui_hit(0, 0, SCR_W, SCR_H, HT(T_PEEK, 2), HK_MODAL | HK_NOPRESS);
+    if (feat_preview_active()) draw_preview_colour();
     g_rrect(x0, y, w, h, 22, ALPHA(ui_gray(48), 236)); g_rrect(x0 + 1, y + 1, w - 2, h - 2, 21, ui_gray(20));
     if (steps) for (int d = 0; d < 2; d++) { int bx = d ? x0 + w - 104 : x0 + 8, pr = pid == HT(T_PEEK, d);
         g_rrect(bx, y + 8, 96, h - 16, 16, pr ? C_ACCENT : ui_gray(30));
@@ -1723,7 +1769,7 @@ static void draw_peek(void)
     g_textb_cfit(&F_LG, 360, y + 60, val[0] ? val : "—", C_TEXT, 0, 420);
     ui_hit(132, y - 16, SCR_W - 264, SCR_H - (y - 16), HT(T_PEEK, 4), 0);
     if (s == SC_SHELF || s == SC_LUT) {
-        g_textb(&F_XS, x0 + 120, y + 28, "SET", C_ACCENT, 24);
+        g_textb(&F_XS, x0 + 120, y + 28, feat_preview_original() ? "OK" : "SET", C_ACCENT, 24);
         g_textb_r(&F_XS, x0 + w - 120, y + 28, "Fn2", C_TEXT3, 24);
     } else if (!touch_mode) g_textb_r(&F_XS, x0 + w - 120, y + 28, "DISP", C_TEXT3, 24);
 }

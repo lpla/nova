@@ -285,6 +285,57 @@ class Library(unittest.TestCase):
                     self.assertEqual((s["variant"], s["table_sum"], s["manual"]), (0, start["table_sum"], 0))
                 self.assertIn(b"film_var=0\n", (Path(td) / "NOVA.CFG").read_bytes())
 
+    def test_compare_film_swaps_composed_tables_without_io(self):
+        start, trial, original, back, again, done = boot(
+            self.card, SHELF + " =Portra_400 S b44 " + TUNE +
+            " =Film_variant R R =Strength L b20 B B b30 " + SEPIA,
+            ":home b18 S b26 =Classic_Chrome P b15", ":busy K400 b16", "K400 b16",
+            "K400 b16 K400 b16", "S b16")
+        self.assertEqual((start["variant"], start["strength"], start["live_name"]), (2, 70, "Sepia"))
+        self.assertEqual((original["original"], original["focus"], original["preview"]), (1, CHROME, 1))
+        self.assertNotEqual(start["table_sum"], trial["table_sum"])
+        for observed, expected in ((original, start), (back, trial), (again, trial), (done, trial)):
+            # With a manually chosen film, roll_saved follows the visible side.
+            for key in ("table_sum", "film", "strength", "variant", "live", "opacity", "manual"):
+                self.assertEqual(observed[key], expected[key], key)
+        for s in (trial, original, back, again):
+            for key in ("opens", "writes", "recent", "lut_recent", "status"):
+                self.assertEqual(s[key], trial[key], key)
+        self.assertEqual((done["original"], done["preview"], done["recent"]), (0, 0, [CHROME, PORTRA]))
+
+    def test_compare_original_set_back_and_half_never_commit_candidate(self):
+        for action in ("S", "B", "P", "H"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as td:
+                start, trial, original, end = boot(
+                    Path(td), SHELF, "R b15 P b24", "K400 b16", action + " b18")
+                self.assertEqual((trial["film"], original["film"], original["original"]), (PORTRA, CHROME, 1))
+                self.assertEqual((end["preview"], end["original"], end["open"]), (0, 0, int(action != "H")))
+                for key in ("film", "variant", "table_sum", "recent", "manual", "status", "writes"):
+                    self.assertEqual(end[key], start[key], key)
+
+    def test_compare_touch_keeps_reference_when_next_read_fails(self):
+        start, trial, original, blocked, next_lut, undo, cancel = boot(
+            self.card, SEPIA, "=Bleach_bypass M1 P b25", "t618,52 b21",
+            ":busy R b20", ":free R b20", "t618,52 b22", "t360,434 b20")
+        self.assertEqual((trial["live_name"], next_lut["live_name"]), ("Bleach bypass", "Cool matte"))
+        self.assertEqual((original["focus"], blocked["focus"]), ("Bleach bypass", "Bleach bypass"))
+        for s in (original, blocked, undo):
+            self.assertEqual((s["table_sum"], s["original"], s["preview"]), (start["table_sum"], 1, 1))
+        self.assertGreater(blocked["opens"], original["opens"])
+        self.assertEqual((cancel["preview"], cancel["original"], cancel["live_name"]), (0, 0, "Sepia"))
+        for s in (trial, original, blocked, next_lut, undo, cancel):
+            self.assertEqual((s["lut_recent"], s["writes"]), (start["lut_recent"], start["writes"]))
+
+    def test_compare_vlog_stash_and_lut_off(self):
+        start, off, original, trial, done, restored = boot(
+            self.card, ":close :gx31 :lens1 b145 " + LUT + " =Twin S b20 =Input_base R b20",
+            "=Off P b22", ":busy K400 b22", "K400 b22", "B b24", ":free =Input_base L b20")
+        self.assertEqual([(s["film"], s["live_name"]) for s in (start, off, original, trial, done, restored)],
+                         [("-", "Twin"), (CHROME, "-"), ("-", "Twin"), (CHROME, "-"), ("-", "Twin"), (CHROME, "Twin")])
+        self.assertEqual((original["opens"], trial["opens"]), (off["opens"], off["opens"]))
+        self.assertEqual((original["table_sum"], done["table_sum"]), (start["table_sum"], start["table_sum"]))
+        self.assertEqual(off["table_sum"], trial["table_sum"])
+
     def test_active_lut_chart_reuses_table_while_adjusting_opacity(self):
         start, ninety, eighty, other, back, up, reloaded = boot(
             self.card, SEPIA, "=Opacity L b22", "L b22", "=Bleach_bypass b24",

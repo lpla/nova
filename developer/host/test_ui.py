@@ -32,6 +32,14 @@ def exercise(br,url):
     p.keyboard.press("d")
     trial=check()
     assert trial["preview"]==1 and trial["film"]=="Portra 400" and trial["recent"]==initial["recent"]
+    p.keyboard.press("c")
+    original = check()
+    assert original["original"] and original["table_sum"] == initial["table_sum"]
+    assert "Antes" in p.locator("#active").text_content()
+    restored_trial = check("compare")
+    assert not restored_trial["original"] and restored_trial["table_sum"] == trial["table_sum"]
+    assert restored_trial["opens"] == trial["opens"]
+    p.screenshot(path=str(ROOT/"out/compare.png"), full_page=True)
     # Drag up from SET. This used to confirm the film and rewrite Recents.
     assert p.locator("#groups").is_hidden()
     x = box["x"] + box["width"] / 2
@@ -148,7 +156,10 @@ def exercise(br,url):
     jumped = check("set")
     assert (jumped["focus"], jumped["list"]) == ("Agfa Ultra 100", -1)
     assert jumped["table_sum"] == favorite["table_sum"] and jumped["lut_recent"] == favorite["lut_recent"]
-    assert check("disp")["preview"] and p.locator("#groups").is_disabled()
+    assert check("disp")["preview"] and p.locator("#groups").is_hidden()
+    assert check("compare")["table_sum"] == favorite["table_sum"]
+    assert p.evaluate("document.documentElement.scrollWidth") <= 390
+    p.screenshot(path=str(ROOT/"out/compare-mobile.png"), full_page=True)
     assert check("down")["focus"] != jumped["focus"]
     assert check("back")["table_sum"] == favorite["table_sum"]
     assert not errors,errors

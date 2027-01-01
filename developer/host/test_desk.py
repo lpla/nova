@@ -123,6 +123,22 @@ class Desk(unittest.TestCase):
                 self.assertEqual(act("restart")["bound"],"Portra 400")
             finally:
                 app.close()
+    def test_compare_is_scoped_to_disp(self):
+        with tempfile.TemporaryDirectory() as td, closing(Desktop(td, arm=bool(os.getenv("NOVA_TEST_ARM")))) as app:
+            def act(action):
+                app.event({"action": action})
+                return app.state
+            start = act("shelf")
+            self.assertEqual(act("compare")["screen"], start["screen"])
+            act("right")
+            trial = act("disp")
+            a, b = act("compare"), act("compare")
+            self.assertEqual((a["original"], b["original"]), (1, 0))
+            self.assertEqual((a["table_sum"], b["table_sum"]), (start["table_sum"], trial["table_sum"]))
+            self.assertEqual(act("back")["recent"], start["recent"])
+            act("luts")
+            self.assertFalse(act("compare")["groups"])
+
     def test_group_shortcut_only_moves_the_lut_cursor(self):
         shelf = self.get("shelf")
         self.assertEqual(self.get("groups")["screen"], shelf["screen"])

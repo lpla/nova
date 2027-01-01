@@ -130,6 +130,9 @@ class Desktop:
             # EOF without another tick. This never removes or truncates the saved file.
             self.stop(flush=False)
             self.start(lens,low,mm if lens==1 else 18)
+        elif a == "compare":
+            if self.state["preview"]:
+                self.send("K400 b16")
         elif a == "groups":
             # AF/AE has a different meaning on the film shelf.
             if self.state["lut_screen"] and not self.state["preview"] and not self.state["groups"]:
