@@ -228,6 +228,9 @@ Saturation and hue for eight colour bands
 Grain and texture
 = Grain et texture
 
+Inactive (SET)
+= Inactif (SET)
+
 Grain (photos)
 = Grain (photos)
 

@@ -228,6 +228,9 @@ Saturation and hue for eight colour bands
 Grain and texture
 = Grana e texture
 
+Inactive (SET)
+= Inattivo (SET)
+
 Grain (photos)
 = Grana (foto)
 
