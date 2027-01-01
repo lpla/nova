@@ -41,6 +41,21 @@ const char *tr(const char *en)
     if (!nents || !en || !*en) return en;
     u32 h = fnv(en), lo = 0, hi = nents;
     while (lo < hi) { u32 m = (lo + hi) >> 1; u32 v = ents[m].id; if (v == h) return pool + ents[m].off; if (v < h) lo = m + 1; else hi = m; }
+    /* Lab-only strings absent from the stock NOVALANG.BIN. */
+    if (loaded == 5) {
+        static const char *const es[][2] = {
+            {"Larger text", "Texto grande"},
+            {"High contrast", "Alto contraste"},
+            {"Larger NOVA labels where they fit and larger help text",
+             "Amplía la ayuda y los rótulos de NOVA cuando hay espacio"},
+            {"Brighter secondary text in NOVA menus", "Aclara los textos secundarios de NOVA"},
+        };
+        for (unsigned i = 0; i < sizeof es / sizeof *es; i++) {
+            const char *a = en, *b = es[i][0];
+            while (*a && *a == *b) a++, b++;
+            if (!*a && !*b) return es[i][1];
+        }
+    }
     return en;
 }
 /* glyph packs: FONTS[i] is the font whose letters pack i extends (identified by its glyph table: the F_SMALL-style aliases share it) */

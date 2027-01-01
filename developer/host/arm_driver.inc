@@ -61,6 +61,7 @@ int lab_input(int action,int a,int b) {
         p_memcpy(sim_lens.name,lab_selector,MODEL_MAX);
         sim_lens.wide=a; sim_lens.tele=b; break;
     case 22: return menu_test_browse(a, b);
+    case 24: if (!s9_test_text()) return -1; break;
     case 23: lab_mount_gx3(a); break;
     default: return -1;
     }

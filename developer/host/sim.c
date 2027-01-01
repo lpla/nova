@@ -24,6 +24,7 @@
 #include "../src/ui.h"
 #include "../src/boot.h"
 #include "card_luts.inc"
+int s9_test_text(void);
 #include "../src/i18n.h"
 void pages_lang_names(void);
 extern int nm_mock_lang, nm_mock_recording; int nm_mock_native_item(void); void nm_mock_native_exit(void); void nm_mock_set_state(int i, int which, int st);

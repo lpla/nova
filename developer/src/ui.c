@@ -1,3 +1,4 @@
+#include "utf8.h"
 /* NOVA design system and shared widgets: ports of the M-Film film OS (fos_ui.c, fos_pages.c) to NOVA's renderer. */
 #include "ui.h"
 #include "i18n.h"
@@ -182,24 +183,28 @@ void ui_icon(int kind, int cx, int cy, u32 c)
     case ICON_INFO: g_ring(X, Y, 10 * 256, 2 * 256, c); g_fill(cx - 1, cy - 2, 2, 8, c); g_disc(X, Y - 5 * 256, 300, c); break;
     }
 }
+static int line_width(const char *text, const void *context)
+{
+    return g_textb_w((const font *)context, text, 0);
+}
 /* word-wrapped text, y = first baseline; returns the lines used */
 int ui_wrap(const font *f, const char *s, int x, int y, int w, int lh, u32 c, int centre, int maxlines)
 {
-    char line[96]; int n = 0, lines = 0;
+    char line[96];
     if (!s) return 0;
-    s = tr(s);                                                          /* phase 4: wrap the translation, not the English */
+    s = tr(s);
+    int lines = 0;
     while (*s && lines < maxlines) {
-        const char *e = s; while (*e && *e != ' ') e++;
-        char t[96]; int k = 0; for (int i = 0; i < n; i++) t[k++] = line[i]; if (n) t[k++] = ' '; for (int i = 0; i < (int)(e - s) && k < 94; i++) t[k++] = s[i]; t[k] = 0;
-        if (n && g_textb_w(f, t, 0) > w) {
-            line[n] = 0;
-            if (lines == maxlines - 1) { for (int i = 0; i < k && i < 94; i++) line[i] = t[i]; line[k] = 0; if (centre) g_textb_cfit(f, x + w / 2, y + lines * lh, line, c, 0, w); else g_textb_fit(f, x, y + lines * lh, line, c, 0, w); return lines + 1; }
-            if (centre) g_textb_c(f, x + w / 2, y + lines * lh, line, c, 0); else g_textb(f, x, y + lines * lh, line, c, 0);
-            lines++; n = 0; continue;
+        s = utf8_line(s, line, sizeof line - 3, w, line_width, f);
+        if (lines + 1 == maxlines && *s) {
+            int k = 0;
+            while (line[k]) k++;
+            utf8_copy(line + k, "…", sizeof line - k);
         }
-        for (int i = 0; i < k; i++) line[i] = t[i]; n = k; s = *e ? e + 1 : e;
+        if (centre) g_textb_cfit(f, x + w / 2, y + lines * lh, line, c, 0, w);
+        else g_textb_fit(f, x, y + lines * lh, line, c, 0, w);
+        lines++;
     }
-    if (n && lines < maxlines) { line[n] = 0; if (centre) g_textb_cfit(f, x + w / 2, y + lines * lh, line, c, 0, w); else g_textb_fit(f, x, y + lines * lh, line, c, 0, w); lines++; }
     return lines;
 }
 void ui_caption(int cx, int y, const char *s, int maxw)
@@ -216,7 +221,7 @@ void ui_pill_button(int x, int y, int w, int h, const char *label, int primary, 
 }
 /* ---- toast (fos_ui.c toast_draw) ---- */
 static char toast[80]; static u32 toast_t0, toast_len;
-void ui_toast_show(const char *m, u32 ms, u32 now) { int i = 0; while (m[i] && i < 78) { toast[i] = m[i]; i++; } toast[i] = 0; toast_t0 = now; toast_len = ms < 900 ? 900 : ms; }
+void ui_toast_show(const char *m, u32 ms, u32 now) { utf8_copy(toast, m, sizeof toast); toast_t0 = now; toast_len = ms < 900 ? 900 : ms; }
 int ui_toast_active(u32 now) { return toast[0] && now - toast_t0 < toast_len; }
 int ui_toast_draw(u32 now)
 {

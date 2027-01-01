@@ -5,6 +5,7 @@ proportions only; nothing is traced or copied) with PIL primitives at 16x supers
 Solid filled shapes, rounded joints, the visual weight of the S9 set. Used by mkassets.py (icons_S9[] / S9I_* enum)."""
 from PIL import Image, ImageDraw
 import math
+from fontlib import noto
 SS = 16
 GW, GH = 45, 38
 
@@ -25,7 +26,7 @@ class Pen:
         self.d.line(self.P([(x0, y0), (x1, y1)]), fill=v, width=int(w * SS)); self.disc(x0, y0, w / 2, v); self.disc(x1, y1, w / 2, v)
     def arc(self, cx, cy, r, a0, a1, w, v=255):
         self.d.arc(((cx - r) * SS, (cy - r) * SS, (cx + r) * SS, (cy + r) * SS), a0, a1, fill=v, width=int(w * SS))
-    def text(self, x, y, s, size, v=255, font='/usr/share/fonts/noto/NotoSans-Bold.ttf', sx=1.0):
+    def text(self, x, y, s, size, v=255, font=noto('NotoSans-Bold.ttf'), sx=1.0):
         from PIL import ImageFont
         f = ImageFont.truetype(font, int(size * SS))
         bb = f.getbbox(s); t = Image.new('L', (bb[2] - bb[0] + 4, bb[3] - bb[1] + 4), 0)
@@ -142,7 +143,7 @@ def _(p):
     brackets(p, 3, 5, 42, 33, 8, 3.0); p.text(22.5, 19, 'FOCUS', 10.5, sx=.80)
 @icon('af')
 def _(p):
-    brackets(p, 3, 4, 42, 34, 8, 3.0); p.text(22.5, 19.5, 'AF', 18, font='/usr/share/fonts/noto/NotoSans-Bold.ttf')
+    brackets(p, 3, 4, 42, 34, 8, 3.0); p.text(22.5, 19.5, 'AF', 18, font=noto('NotoSans-Bold.ttf'))
 @icon('flash')
 def _(p): p.poly([(26, 2), (11, 21), (21, 21), (17, 36), (34, 15), (24, 15), (29, 2)])
 @icon('photo_other')
@@ -196,7 +197,7 @@ def _(p):
 @icon('setup_other')
 def _(p): wrench(p, 6, -1, .72); p.dots3(32.5, 3.6)
 def _page(p, digit):
-    person(p, 19, .92, 0); p.text(38, 26, digit, 17, font='/usr/share/fonts/noto/NotoSans-Regular.ttf')
+    person(p, 19, .92, 0); p.text(38, 26, digit, 17, font=noto('NotoSans-Regular.ttf'))
 @icon('page1')
 def _(p): _page(p, '1')
 @icon('page2')
@@ -229,7 +230,7 @@ def _(p):
     p.rect(26, 10, 43, 28)
     for x in (29, 34, 39): p.rect(x, 11.5, x + 2.4, 14, v=0); p.rect(x, 24, x + 2.4, 26.5, v=0)
 @icon('n_lut')
-def _(p): p.frame(2, 7, 43, 31, 2.4, r=2); p.text(22.5, 19, 'LUT', 14, font='/usr/share/fonts/noto/NotoSans-Bold.ttf')
+def _(p): p.frame(2, 7, 43, 31, 2.4, r=2); p.text(22.5, 19, 'LUT', 14, font=noto('NotoSans-Bold.ttf'))
 @icon('n_video')
 def _(p): movie(p, 3, 4, 42, 34)
 @icon('n_expo')

@@ -1070,6 +1070,7 @@ static item *scrub_item(void)
     return 0;
 }
 int menu_touch_on = 1;
+int menu_large_text, menu_contrast;
 void menu_touch(int x, int y, int state)
 {
     if (!menu_touch_on) { tc.down = 0; return; }                     /* switched off: taps are swallowed (fw.c keeps them from the camera) */
@@ -1257,6 +1258,8 @@ static int value_pill(int rx, int cy, const char *b, int sel)
 }
 static int label_fit(int x, int base, const char *s, u32 c, int room)
 {
+    if (menu_large_text && g_textb_w(&F_LG, s, 0) <= room)
+        return g_textb(&F_LG, x, base + 1, s, c, 0);
     if (g_textb_w(&F_ROW, s, 0) <= room) return g_textb(&F_ROW, x, base, s, c, 0);
     return g_textb_fit(&F_MDB, x, base - 1, s, c, 0, room);
 }
@@ -1310,8 +1313,11 @@ static void preview_item(const vrow *v)
         if (q->n > 4) g_textb_c(&F_SM, cx, hy + k * 22, "…", C_TEXT3, 0);
         hy += 5 * 22 + 8; if (hy > PV_Y + PV_H - 70) hy = PV_Y + PV_H;
     }
-    int lines = (PV_Y + PV_H - 34 - hy) / 22; if (lines > 6) lines = 6;
-    if (lines > 0 && it->help) ui_wrap(&F_SM, it->help, PV_X + 14, hy + (it->type == IT_INT ? 0 : 6), PV_W - 28, 22, C_TEXT2, 1, lines);
+    int lh = menu_large_text ? 25 : 22;
+    int lines = (PV_Y + PV_H - 34 - hy) / lh; if (lines > 6) lines = 6;
+    if (lines > 0 && it->help)
+        ui_wrap(menu_large_text ? &F_MD : &F_SM, it->help, PV_X + 14,
+                hy + (it->type == IT_INT ? 0 : 6), PV_W - 28, lh, C_TEXT2, 1, lines);
     ui_caption(cx, PV_Y + PV_H - 14, it->label, PV_W - 16);
 }
 /* the rows of the current list: highlight, rows, separators, targets (the visible part of every selectable row) */
@@ -1947,6 +1953,8 @@ static void edge_hint(void)                                   /* the left-edge b
 }
 void menu_draw(void)
 {
+    C_TEXT2 = ui_gray(menu_contrast ? 222 : 170);
+    C_TEXT3 = ui_gray(menu_contrast ? 195 : 112);
     g_noclip();
     { int y0, y1; ui_hits_begin(g_rows(&y0, &y1) && y0 == 0); }               /* touch pass: the first band records the targets */
     if (!g_open && s9_is_open()) { s9_draw(); return; }                       /* S9: */

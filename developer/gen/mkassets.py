@@ -18,8 +18,8 @@ import os, sys
 import fontlib
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '..', 'src')
 BARLOW = os.path.join(HERE, 'fonts')   # copied from the M-Film clone (ml-dev/filmos/fonts), SIL OFL 1.1
-NOTO = '/usr/share/fonts/noto/NotoSans-Medium.ttf'; SYM2 = '/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf'
-MAT = '/usr/share/fonts/TTF/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf'
+NOTO, SYM2 = fontlib.NOTO, fontlib.SYM2
+MAT = os.environ.get('NOVA_MATERIAL_FONT') or '/usr/share/fonts/TTF/MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf'
 ASCII = ''.join(chr(c) for c in range(32, 127))
 EXTRAS = '·°×–—’…•‹›±µ½→←↑↓▲▼◀▶✓'
 UPPER = " !\"#%&'()*+,-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -243,7 +243,7 @@ def s9_picto(name):
     h.append('extern const font %s;' % name); h.append('#define S9_NPICTO %d' % len(chars)); h.append('extern const unsigned short s9_picto_code[S9_NPICTO];   /* firmware glyph code of F_S9P code point 0xE000+i */')
 
 
-NOTO_M = '/usr/share/fonts/noto/NotoSans-Medium.ttf'; NOTO_R = '/usr/share/fonts/noto/NotoSans-Regular.ttf'
+NOTO_M, NOTO_R = fontlib.NOTO, fontlib.noto('NotoSans-Regular.ttf')
 blob9 = bytearray()
 # one master face; s9menu.c draws the condensed (values, long labels: x 0.80) and header (x/y 0.87) variants by scaling these
 # glyphs at run time, which saves ~55 KB of glyph data

@@ -30,6 +30,7 @@ int  fmt_int(char *d, int v); int fmt_hex(char *d, u32 v, int digits); char *s_c
 extern int ui_lut_strength;                              /* Live LUT strength 0..100 (shown and previewed; feat.c should blend the table by it) */
 extern int menu_smooth;                                  /* kept for compatibility (animations are always on now) */
 /* test entry points (emu.py): -1 closed, else screen | depth << 8 | peek << 12; select a row / film by label */
+extern int menu_large_text, menu_contrast;
 extern int menu_touch_on;                                /* touch pass: Interface > Touch control (1 by default); the touch hook itself stays installed (cfg.touch) */
 void menu_set_touch_mode(int on);                        /* touch pass: the simulator shows a screen as after a touch (no key hints) */
 #ifdef CUBE_HOST

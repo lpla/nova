@@ -19,7 +19,10 @@ check:
 	$(CC) -ffreestanding -DNOVA_FW=13 -fsyntax-only src/rolls.c src/library.c
 out/test-cube: host/test_cube.c src/cube.c $(HEADERS) | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
-test: all check test-reader out/test-cube
+out/test-utf8: host/test_utf8.c src/utf8.h | out
+	$(CC) $(COMMON) $(CFLAGS) $< -o $@
+test: all check test-reader out/test-cube out/test-utf8
+	./out/test-utf8
 	./out/test-cube
 	$(PYTHON) host/test_card.py
 	$(PYTHON) host/test_lab.py
@@ -36,6 +39,8 @@ arm-test:
 run: all
 	$(PYTHON) host/desk.py
 sanitize: all
+	$(CC) $(COMMON) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_utf8.c -o out/utf8-asan
+	./out/utf8-asan
 	$(CC) $(COMMON) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_cube.c -o out/cube-asan
 	./out/cube-asan
 	$(CC) $(COMMON) -O1 -g -fsanitize=address -fno-omit-frame-pointer $(if $(filter Linux,$(shell uname)),-no-pie) $(SOURCES) -o out/sim-asan

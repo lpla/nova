@@ -3,8 +3,12 @@ in NOVALANG.BIN). 4-bit coverage, run-length coded exactly as gfx.c / s9menu.c d
 import os, unicodedata
 from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); BARLOW = os.path.join(HERE, 'fonts')
-SYM2 = '/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf'
-NOTO = '/usr/share/fonts/noto/NotoSans-Medium.ttf'; NOTO_SB = '/usr/share/fonts/noto/NotoSans-Medium.ttf'   # no SemiBold installed: Medium stands in for Barlow SemiBold; SYM2 = '/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf'
+def noto(filename):
+    directory = os.environ.get("NOVA_NOTO_DIR") or "/usr/share/fonts/noto"
+    return os.path.join(os.path.expanduser(directory), filename)
+
+SYM2 = noto("NotoSansSymbols2-Regular.ttf")
+NOTO = NOTO_SB = noto("NotoSans-Medium.ttf")
 _F = {}
 def font(path, size):
     k = (path, size)

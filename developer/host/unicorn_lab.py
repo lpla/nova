@@ -18,7 +18,7 @@ OUT=pack.ROOT/"out"
 IMAGE, SYMBOLS = OUT/"arm-lab.bin",OUT/"arm-lab.sym"
 ABI="time look film wide tele mm lens name bound status active low open screen sel writes errors loaded rec table lut strength grain awb warm tint variant manual count".split()
 KEYS={"K80000":0x80000,"H":1,"L":64,"R":32,"S":4096,"D":16,"U":8,"K100":256,"K400":0x400,"B":128,"P":2048}
-SIMPLE={":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
+SIMPLE={":text":(24,),":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
         ":modeP":(18,1),":modeA":(18,2),":modeC":(18,3),":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
         ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,)}
 

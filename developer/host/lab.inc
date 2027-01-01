@@ -121,6 +121,7 @@ static int lab_token(char *t) {
     else if(!strcmp(t,":tearCFG")) tear_write=1;
     else if(!strcmp(t,":tearNEW")) tear_write=2;
     else if(!strcmp(t,":intact")) tear_write=0;
+    else if(!strcmp(t,":text")) { if(!s9_test_text()) exit(3); }
     else if(!strncmp(t,":gx3",4)) lab_mount_gx3(atoi(t+4));
     else if(!strncmp(t,":cap",4)) lab_recipe_limit=atoi(t+4);
     else if(!strncmp(t,":browse",7)) {

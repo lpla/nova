@@ -262,6 +262,8 @@ static item it_disp[] = {
  {"Status chip in live view", IT_TOGGLE, 0, IC_VISIBILITY, &cfg.hud, 0,0, 0,0,0,0, 0, 0, "Shows the active look while shooting", 0},
  {"Start-up indicator", IT_CHOICE, 0, IC_AUTO_AWESOME, &cfg.splash, SPLASH, N(SPLASH), 0,0,0,0, 0, 0, "Shows that NOVA is starting and when it is ready, then disappears by itself: a chip on the screen and / or the camera's lamp", 0},
  {"Touch control", IT_TOGGLE, 0, IC_TOUCH_APP, &menu_touch_on, 0,0, 0,0,0,0, 0, 0, "On by default: tap any row, drag to scroll, swipe from the left edge to go back. Off: NOVA's menus ignore taps (the panel still never reaches the camera while a menu is open)", 0},
+ {"Larger text", IT_TOGGLE, 0, IC_VISIBILITY, &menu_large_text, 0,0, 0,0,0,0, 0, 0, "Larger NOVA labels where they fit and larger help text", 0},
+ {"High contrast", IT_TOGGLE, 0, IC_VISIBILITY, &menu_contrast, 0,0, 0,0,0,0, 0, 0, "Brighter secondary text in NOVA menus", 0},
  G9P_DISP_ITEMS,   /* G9P */
  {"Camera UI", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Camera menu theme", IT_CHOICE, FL_EXP, IC_PALETTE, &cfg.cam_accent, CAMACC, N(CAMACC), 0,0,0,0, camui_changed, 0, "Restyles the camera's own menus like recent Lumix bodies; each level adds one part", 0},

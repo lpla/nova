@@ -12,6 +12,16 @@ class CardTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_text_rendering_and_readability_settings(self):
+        page = ":home b18 =Interface S b24 "
+        cfg = self.card / "NOVA.CFG"
+        boot(self.card, ":text " + page + "=Larger_text S b15 =High_contrast S b15" + SAVE)
+        self.assertIn(b"large_text=1", cfg.read_bytes())
+        self.assertIn(b"contrast_ui=1", cfg.read_bytes())
+        boot(self.card, page + "=Larger_text S b15 =High_contrast S b15" + SAVE)
+        self.assertIn(b"large_text=0", cfg.read_bytes())
+        self.assertIn(b"contrast_ui=0", cfg.read_bytes())
+
     def test_same_path_replacement_requires_explicit_selection(self):
         a, same, replaced, b = boot(
             self.card, LUT + " =Twin" + STAR + " S b22" + SAVE,
