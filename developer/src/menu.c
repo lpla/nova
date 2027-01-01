@@ -16,6 +16,7 @@
 #include "feat.h"
 #include "lutgroups.h"
 #include "cube.h"
+#include "utf8.h"
 #include "s9menu.h"                                 /* S9: */
 theme T = { RGBA(16,16,19,246), RGB(24,24,28), RGB(30,30,35), RGB(48,48,56), RGB(242,242,245), RGB(150,150,160),
             RGB(255,196,0), RGB(20,16,0), RGB(255,122,69), RGB(95,211,141), RGB(58,58,66) };
@@ -87,7 +88,7 @@ static u32 accent_src = 1, accent_set;
 typedef struct { int n, x, w, top, vis; short h[MAXR]; int y[MAXR + 1]; int sel; spring scroll, hl, hlh; int scroll_to, fling; } list_t;   /* fling: px/s of momentum */
 static list_t L;                                  /* the list of the current screen (home, page, LUT) */
 /* the settings view */
-typedef struct { item *it; const page *pg; short idx; } vrow;
+typedef struct { item *it; const page *pg; } vrow;
 static vrow vr[MAXR]; static int nvr; static const char *v_title, *v_sub; static spring knob[MAXR]; static u32 help_t0;
 static item hdr_items[4];
 /* LUT browser rows */
@@ -257,7 +258,7 @@ void menu_run_app(void (*draw)(int, int, int, int, u32), int (*key)(u32))
     if (draw && sp + 1 < 10) { stk[sp].sel = L.sel; stk[sp].scroll = L.scroll_to; sp++; stk[sp].scr = SC_APP; go_transition(); }
 }
 /* ---------------------------------------------------------------- building screens */
-static void view_add(item *it, const page *pg, int idx) { if (nvr < MAXR) { vr[nvr].it = it; vr[nvr].pg = pg; vr[nvr].idx = (short)idx; nvr++; } }
+static void view_add(item *it, const page *pg, int idx) { if (nvr < MAXR) { vr[nvr].it = it; vr[nvr].pg = idx >= 0 ? pg : 0; nvr++; } }
 static int skip_in_finetune(const item *it)
 {
     if (it->type == IT_SUB && it->sub && s_has(it->sub->title, "librar")) return 1;   /* the look and LUT browsers: the shelf and Live LUT replace them */
@@ -280,7 +281,16 @@ static void build_view(frame *f)
         if (s->ntabs == 1 && g_tabs[s->tabs[0]]->sub) v_sub = g_tabs[s->tabs[0]]->sub;
     }
     static char sub[96];
-    if (!v_sub) { sub[0] = 0; int k = 0; for (int i = 0; i < nvr && k < 3; i++) if (vr[i].it->type != IT_HEADER) { if (k) s_cat(sub, ", "); s_cat(sub, tr(vr[i].it->label)); k++; } v_sub = sub; }   /* phase 4: the labels translated */
+    if (!v_sub) {
+        int n = 0, count = 0;
+        sub[0] = 0;
+        for (int i = 0; i < nvr && count < 3; i++) {
+            if (vr[i].it->type == IT_HEADER) continue;
+            if (count++) n += utf8_copy(sub + n, ", ", sizeof sub - n);
+            n += utf8_copy(sub + n, tr(vr[i].it->label), sizeof sub - n);
+        }
+        v_sub = sub;
+    }
     for (int i = 0; i < nvr; i++) { L.h[i] = vr[i].it->type == IT_HEADER ? HDR_H : ROW_H; const item *it = vr[i].it; knob[i].x = it->type == IT_TOGGLE && it->val && *it->val ? Q16(1) : 0; knob[i].v = 0;
         if (it->type == IT_INT && it->val && !is_wide_int(it)) knob[i].x = knob_of(it); }
     list_layout(nvr, P_X, P_W, LIST_Y, LIST_H);
@@ -1299,7 +1309,7 @@ static void prow(int i, int y, int sel)
 static void preview_item(const vrow *v)
 {
     const item *it = v->it; int cx = PV_X + PV_W / 2; char b[64];
-    if (v->pg && v->pg->side && v->idx >= 0) { v->pg->side(v->pg, v->idx, PV_X, PV_Y, PV_W, PV_H); return; }
+    if (v->pg && v->pg->side) { v->pg->side(v->pg, (int)(v->it - v->pg->items), PV_X, PV_Y, PV_W, PV_H); return; }
     if (it->flags & FL_EXP) g_textb_c(&F_XS, cx, PV_Y + 26, "EXPERIMENTAL", C_ACCENT2, 40);
     if (it->flags & FL_RESEARCH) g_textb_c(&F_XS, cx, PV_Y + 26, "COMING LATER", C_TEXT3, 40);
     if (it->icon >= 0) g_icon(icons_M, it->icon, cx - 14, PV_Y + 44, C_ACCENT); else ui_icon(ICON_SYSTEM, cx, PV_Y + 58, C_ACCENT);

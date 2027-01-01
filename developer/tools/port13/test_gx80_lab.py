@@ -89,6 +89,13 @@ class PublicBuildTests(unittest.TestCase):
                            + "0090a800 B _end\n00800004 B __far_end\n")
         with self.assertRaisesRegex(ValueError, "Memory limit exceeded at __far_end"):
             lab.check_link(self.work)
+        symbols.write_text(symbols.read_text().replace("00800004", "007ff000"))
+        standalone = self.work / "nova.sym"
+        standalone.write_text("0090a801 B _end\n")
+        with self.assertRaisesRegex(ValueError, "restart journal"):
+            lab.check_link(self.work)
+        standalone.write_text("00906000 B _end\n")
+        self.assertEqual(lab.check_link(self.work)[1]["nova_bin_end"], 0x4800)
         nm.return_value = "   U missing"
         with self.assertRaisesRegex(ValueError, "Unresolved symbols"):
             lab.check_link(self.work)

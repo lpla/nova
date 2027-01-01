@@ -147,6 +147,13 @@ def check_link(build):
         require(line is not None, f"Missing linker symbol: {symbol}")
         margins[symbol] = limit - int(line[1], 16)
         require(margins[symbol] >= 0, f"Memory limit exceeded at {symbol}")
+    # The PC-loaded ELF links at a different address. The language
+    # allocator is bounded by the same journal in both builds.
+    standalone = (build / "nova.sym").read_text()
+    end = re.search(r"^([0-9a-fA-F]+) . _end$", standalone, re.M)
+    require(end is not None, "Missing _end for NOVA.BIN")
+    margins["nova_bin_end"] = 0x90A800 - int(end[1], 16)
+    require(margins["nova_bin_end"] >= 0, "NOVA.BIN exceeds the restart journal")
     return payload, margins
 
 
@@ -188,6 +195,7 @@ def build(name):
         (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(f"{len(payload)} bytes  SHA-256 {digest(payload)}")
         print(f"Headroom: {margins['_end']} bytes, {margins['__far_end']} bytes in FAR")
+        print(f"NOVA.BIN journal headroom: {margins['nova_bin_end']} bytes")
         print(f"Build check only. No card created. See {dest / 'report.json'}")
 
 

@@ -18,9 +18,9 @@ OUT=pack.ROOT/"out"
 IMAGE, SYMBOLS = OUT/"arm-lab.bin",OUT/"arm-lab.sym"
 ABI="time look film wide tele mm lens name bound status active low open screen sel writes errors loaded rec table lut strength grain awb warm tint variant manual count".split()
 KEYS={"K80000":0x80000,"H":1,"L":64,"R":32,"S":4096,"D":16,"U":8,"K100":256,"K400":0x400,"B":128,"P":2048}
-SIMPLE={":text":(24,),":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
+SIMPLE={":tearA":(20,3),":tearB":(20,4),":text":(24,),":tearCFG":(20,1),":tearNEW":(20,2),":intact":(20,0),
         ":modeP":(18,1),":modeA":(18,2),":modeC":(18,3),":close":(4,),":home":(5,),"M1":(7,1),"M0":(7,0),"low":(8,0),"normal":(8,1),
-        ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,)}
+        ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,),":s9lut":(13,1),":s9film":(13,2)}
 
 class Simulator:
     def __init__(self,card,lut,low=False):
@@ -37,13 +37,14 @@ class Simulator:
         self.vm.mem_write(self.symbols["lab_pack"],pack.read(Path(lut)))
         language = pack.ROOT / "host/data/NOVALANG.BIN"
         self.copy("lab_lang", language.read_bytes() if language.is_file() else b"", 65536)
-        self.files={"lab_cfg":self.card,"lab_new":self.card.with_suffix(".NEW")}
+        self.files={"lab_cfg":self.card,"lab_new":self.card.with_suffix(".NEW"),
+                    "lab_sa":self.card.with_name("NVA80A.SAV"), "lab_sb":self.card.with_name("NVA80B.SAV")}
         self.prev={}
         for name,path in self.files.items():
-            raw=path.read_bytes()[:6143] if path.exists() else b""
+            raw=path.read_bytes()[:6144] if path.exists() else b""
             self.prev[name]=(path.exists(),raw)
             self.vm.mem_write(self.symbols[name+"_exists"],struct.pack("<I",path.exists()))
-            self.copy(name,raw,6143)
+            self.copy(name,raw,6144)
         if os.getenv("LAB_GX3"):
             self.vm.mem_write(self.symbols["lab_gx3_mask"], struct.pack("<I", int(os.environ["LAB_GX3"])))
         self.call("lab_start",int(low))

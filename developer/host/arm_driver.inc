@@ -46,7 +46,7 @@ int lab_input(int action,int a,int b) {
     case 12: fs_ready=a; break;
     case 13:
         menu_close(); cfg.lang=1; i18n_tick(); s9_enabled=1; menu_open();
-        return s9_test_find("Night mode");
+        return s9_test_find(a==2 ? "Film Simulation" : a ? "Real Time LUT" : "Night mode");
     case 14: menu_touch(a,b,1); break;
     case 15: case 16:
         now_ms+=16; menu_touch(a,b,3);

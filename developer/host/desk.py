@@ -57,7 +57,7 @@ class Desktop:
         self.temp=tempfile.TemporaryDirectory(prefix="nova-screen-")
         self.card=Path(card).resolve()
         self.card.mkdir(exist_ok=True,parents=True)
-        for f in ("NOVA.CFG","NOVA.NEW"):
+        for f in ("NOVA.CFG","NOVA.NEW","NVA80A.SAV","NVA80B.SAV"):
             if (self.card/f).is_symlink():
                 raise RuntimeError("Se necesita una tarjeta virtual sin enlaces.")
         self.pack=pack.simulator_luts()

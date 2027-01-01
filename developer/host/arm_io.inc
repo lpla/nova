@@ -23,25 +23,38 @@ u8 lab_pack[721120], lab_lang[65536], lab_cfg[6144];
 u32 lab_lang_size, lab_cfg_size;
 u8 lab_new[6144];
 u32 lab_new_size, lab_new_exists, lab_cfg_exists;
-static int file(const char *p) {
-    return eq(p,"a:\\NOVA.CFG")?1:eq(p,"a:\\NOVA.NEW")?2:0;
+u8 lab_sa[6144], lab_sb[6144];
+u32 lab_sa_size, lab_sb_size, lab_sa_exists, lab_sb_exists;
+typedef struct { const char *path; u8 *data; u32 *size, *exists; } lab_file;
+static const lab_file lab_files[] = {
+    {"a:\\NOVA.CFG", lab_cfg, &lab_cfg_size, &lab_cfg_exists},
+    {"a:\\NOVA.NEW", lab_new, &lab_new_size, &lab_new_exists},
+    {"a:\\NVA80A.SAV", lab_sa, &lab_sa_size, &lab_sa_exists},
+    {"a:\\NVA80B.SAV", lab_sb, &lab_sb_size, &lab_sb_exists},
+};
+static const lab_file *file(const char *p) {
+    for (unsigned i=0; i<sizeof lab_files/sizeof *lab_files; i++)
+        if (eq(p, lab_files[i].path)) return &lab_files[i];
+    return 0;
 }
 int p_file_read(const char *p,void *d,u32 n) {
-    int k=file(p); u32 len=k==1?lab_cfg_size:lab_new_size;
-    if (!fs_ready || !k || !(k==1?lab_cfg_exists:lab_new_exists)) return -1;
-    if (len>n) len=n;
-    p_memcpy(d,k==1?lab_cfg:lab_new,len);
-    return (int)len;
+    const lab_file *f=file(p);
+    if (!fs_ready || !f || !*f->exists) return -1;
+    if (*f->size<n) n=*f->size;
+    p_memcpy(d,f->data,n);
+    return (int)n;
 }
 int p_file_write(const char *p,const void *s,u32 n) {
-    int k=file(p); if (!fs_ready || !k || n>sizeof lab_cfg) return -1;
-    if(tear_write==k) n/=2;
-    if(k==1) {lab_cfg_exists=1; lab_cfg_size=n;} else {lab_new_exists=1; lab_new_size=n;}
-    p_memcpy(k==1?lab_cfg:lab_new,s,n); return (int)n;
+    const lab_file *f=file(p);
+    if (!fs_ready || !f || n>sizeof lab_cfg) return -1;
+    if (tear_write==f-lab_files+1) n/=2;
+    *f->exists=1; *f->size=n;
+    p_memcpy(f->data,s,n); return (int)n;
 }
 int p_file_remove(const char *p) {
-    int k=file(p); if (!fs_ready || !k) return -1;
-    if(k==1) lab_cfg_exists=lab_cfg_size=0; else lab_new_exists=lab_new_size=0;
+    const lab_file *f=file(p);
+    if (!fs_ready || !f || !*f->exists) return -1;
+    *f->exists=*f->size=0;
     return 0;
 }
 static u8 *source;
@@ -53,9 +66,11 @@ int p_fopen(const char *p) {
     else if(eq(p,"a:\\NOVALANG.BIN")) {source=lab_lang;length=lab_lang_size;}
     else if((source=lab_gx3_file(p))) length=LAB_GX3_BYTES;
     else if((source=lab_cube_file(p, &length))) {}
-    else if(file(p)==1 && lab_cfg_size) {source=lab_cfg;length=lab_cfg_size;}
-    else if(file(p)==2 && lab_new_size) {source=lab_new;length=lab_new_size;}
-    else return -1;
+    else {
+        const lab_file *f=file(p);
+        if (!f || !*f->exists) return -1;
+        source=f->data; length=*f->size;
+    }
     position=0; return 0;
 }
 void p_fclose(void) { source=0; }

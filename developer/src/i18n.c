@@ -44,6 +44,13 @@ const char *tr(const char *en)
     /* Lab-only strings absent from the stock NOVALANG.BIN. */
     if (loaded == 5) {
         static const char *const es[][2] = {
+            {"Redundant saves", "Guardado doble"},
+            {"Retry save", "Reintentar guardado"},
+            {"Last verified save in this session", "Último guardado verificado de la sesión"},
+            {"Keep CFG and alternate two verified copies. Turn off to export back to CFG",
+             "Conserva CFG y alterna dos copias. Desactiva para volver a CFG"},
+            {"Retry pending changes when safe after closing the menu",
+             "Vuelve a guardar los cambios pendientes al cerrar el menú"},
             {"Larger text", "Texto grande"},
             {"High contrast", "Alto contraste"},
             {"Larger NOVA labels where they fit and larger help text",

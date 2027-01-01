@@ -22,6 +22,17 @@ class CardTests(unittest.TestCase):
         self.assertIn(b"large_text=0", cfg.read_bytes())
         self.assertIn(b"contrast_ui=0", cfg.read_bytes())
 
+    def test_s9_opens_the_shared_film_shelf(self):
+        shelf, picked = boot(self.card, ":s9film b12 S b25 =Portra_400 b16", "S b32")
+        self.assertEqual((shelf["focus"], picked["film"]), ("Portra 400", "Portra 400"))
+
+    def test_s9_delegates_to_the_shared_lut_browser(self):
+        opened, groups, picked = boot(self.card, ":s9lut b12 S b25 =AB b12",
+                                       "K400 b22", "D S b22 S b24", gx3=32)
+        self.assertEqual((opened["lut_screen"], opened["focus"]), (1, "AB"))
+        self.assertEqual((groups["groups"], groups["group_pos"]), (14, 0))
+        self.assertEqual(picked["live_name"], "Blue")
+
     def test_group_order_callback_and_array(self):
         for card in (33, 33 | 128):
             with self.subTest(array=card & 128):

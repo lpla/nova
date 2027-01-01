@@ -1,6 +1,6 @@
-/* Simulator only. Two private files, no virtual pass-through to a real card. */
+/* Simulator only. Four private files, no virtual pass-through to a real card. */
 static int fs_ready = 1, simulated_half, tear_write;
-static char cfg_file[768], tmp_file[768];
+static char cfg_file[768], tmp_file[768], slot_a[768], slot_b[768];
 int c24_fix_extra;
 volatile u32 nova_card_events;
 int nova_fs_ok(void) { return fs_ready; }
@@ -12,11 +12,15 @@ static void set_card(const char *dir) {
     if (strlen(dir) > sizeof(cfg_file)-16) { fputs("Simulator path too long\n",stderr); exit(2); }
     snprintf(cfg_file,sizeof(cfg_file),"%s/NOVA.CFG",dir);
     snprintf(tmp_file,sizeof(tmp_file),"%s/NOVA.NEW",dir);
+    snprintf(slot_a,sizeof(slot_a),"%s/NVA80A.SAV",dir);
+    snprintf(slot_b,sizeof(slot_b),"%s/NVA80B.SAV",dir);
 }
 static const char *map_cfg(const char *p) {
     if (!cfg_file[0] || !fs_ready) return NULL;
     if (!strcmp(p,"a:\\NOVA.CFG")) return cfg_file;
     if (!strcmp(p,"a:\\NOVA.NEW")) return tmp_file;
+    if (!strcmp(p,"a:\\NVA80A.SAV")) return slot_a;
+    if (!strcmp(p,"a:\\NVA80B.SAV")) return slot_b;
     return NULL;
 }
 int p_file_read(const char *p, void *d, u32 m) {
@@ -34,7 +38,8 @@ int p_file_write(const char *p, const void *s, u32 l) {
     FILE *f = fopen(path,"wb");
     if (!f) return -1;
     /* Fault injection, only on the private virtual card. */
-    if((tear_write==1 && path==cfg_file) || (tear_write==2 && path==tmp_file)) l/=2;
+    if ((tear_write==1 && path==cfg_file) || (tear_write==2 && path==tmp_file) ||
+        (tear_write==3 && path==slot_a) || (tear_write==4 && path==slot_b)) l/=2;
     int n = (int)fwrite(s,1,l,f);
     return fclose(f) ? -1 : n;
 }

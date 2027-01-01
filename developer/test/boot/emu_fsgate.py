@@ -50,8 +50,10 @@ check('F4: card removed -> read %d; back in 1 s -> %d (settling); 4.5 s -> %d; c
 # C1 (D.24): the .cube listing after the card came back (rescan), with its diagnostics
 secs(1); dbg = [E.s32(u32(SYM['cube_dbg'] + 4 * i)) for i in range(8)]
 
-lab1 = E.cstr(u32(SYM['lut_index'] + 0x34)) if 'lut_index' in SYM else '?'
-check('C1 (b21): the Live LUT list starts with the "Custom" section of card LUTs (first group "%s")' % lab1, lab1 == 'Custom')
+group = call(SYM['feat_lut_group_at'], 0, stack=0x30060000)
+first = u32(SYM['first_cube'])
+check('C1: first Live LUT group contains the root card files',
+      group == 11 and E.u8(SYM['lut_group'] + first) == group)
 dbg = [E.s32(u32(SYM['cube_dbg'] + 4 * i)) for i in range(16)]
 check('C1: card LUTs rescanned after the card came back: n_cubes %d, cube_dbg %s (b23: attempts 1-2 callback mode not modelled here, attempt 3 array mode used)' % (u32(SYM['n_cubes']), dbg),
       u32(SYM['n_cubes']) >= 2 and dbg[14] >= 2 and dbg[3] == 0 and dbg[13] == 3 and dbg[9] == 1)

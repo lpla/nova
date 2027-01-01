@@ -116,8 +116,10 @@ class Desk(unittest.TestCase):
                 self.assertEqual(app.boots,2)
                 self.assertEqual(saved,(app.card/"NOVA.CFG").read_bytes())
                 act("right"); act("set"); act("link"); act("busy")
+                before = app.state["writes"], app.state["errors"]
                 self.assertTrue(act("save")["pending"])
-                self.assertTrue(app.state["errors"])
+                # A closed file gate defers the write without spending a retry.
+                self.assertEqual((app.state["writes"], app.state["errors"]), before)
                 act("free")
                 self.assertFalse(act("save")["pending"])
                 self.assertEqual(act("restart")["bound"],"Portra 400")

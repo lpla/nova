@@ -258,8 +258,8 @@ int roll_verify(const char *text, int required) {
         } else if(prefix(s,"lens_auto=")) {
             if(start || (s[10]!='0' && s[10]!='1') || s[11]!='\n') return 0;
             start=s;
-        } else if(prefix(s,"lens")) {
-            if(!start || done || s[4]<'0' || s[4]>='0'+LENS_N || s[5]!='=') return 0;
+        } else if(prefix(s,"lens") && s[4]>='0' && s[4]<='9' && s[5]=='=') {
+            if(!start || done || s[4]>='0'+LENS_N) return 0;
             int i=s[4]-'0';
             pair b;
             if((seen&(1<<i)) || !decode(s+6,&b)) return 0;

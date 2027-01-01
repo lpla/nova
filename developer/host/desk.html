@@ -241,10 +241,11 @@ function update(s,a){
  $('pending').textContent=s.save_issue?'Escritura suspendida':(s.busy?'Tarjeta bloqueada · ':'')+(s.preview?'Vista previa temporal':s.pending?'Escritura pendiente':'Tarjeta virtual al día');
  $('pending').style.color=s.pending||s.busy||s.save_issue?'#ffba51':'';
  $('io').textContent='Arranque '+s.boots+' · '+s.writes+(s.writes===1?' escritura':' escrituras')+' · '+s.errors+' errores';
- $('restore').textContent=s.loaded>0?(s.loaded===2?'Recuperado de NOVA.NEW · ':'Leídos al arrancar · ')+(s.restored.join(', ')||'Ninguno'):(s.loaded<0?'Configuración dañada. Se usan los valores iniciales.':'Primer arranque con tarjeta virtual vacía.');
+ $('restore').textContent=s.loaded>0?(s.loaded===4?'NVA80B.SAV · ':s.loaded===3?'NVA80A.SAV · ':s.loaded===2?'Recuperado de NOVA.NEW · ':'Leídos al arrancar · ')+(s.restored.join(', ')||'Ninguno'):(s.loaded<0?'Configuración dañada. Se usan los valores iniciales.':'Primer arranque con tarjeta virtual vacía.');
  $('type').textContent=s.fixture?'Tablas de prueba · Sin evaluación del color':'Tablas de NOVA · Sin previsualización fotográfica';
  let message='';
- if(s.save_issue===2) message='Configuración dañada. Escritura suspendida para conservar los archivos.';
+ if(s.save_issue===3) message='Tres fallos de escritura. Revisa la tarjeta y usa Herramientas → Reintentar guardado.';
+ else if(s.save_issue===2) message='Configuración dañada. Escritura suspendida para conservar los archivos.';
  else if(s.save_issue===1) message='La configuración no cabe o es inválida. Se conserva la copia anterior.';
  else if(s.preview) message=s.original?'A conserva el color de partida. Pulsa C para volver a la prueba.':'B es temporal. SET aplica y Atrás cancela.';
  else if(a==='cut') message='Arranque sin guardado previo.';

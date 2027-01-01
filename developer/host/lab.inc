@@ -114,12 +114,14 @@ static int lab_token(char *t) {
         roll_auto=!strcmp(t,":on"); roll_enable();
     } else if(!strcmp(t,":link") || !strcmp(t,":unlink")) {
         printf("LINK %s\n",roll_bind(t[1]=='u'));
-    } else if(!strcmp(t,":night")) {
+    } else if(!strcmp(t,":night") || !strcmp(t,":s9lut") || !strcmp(t,":s9film")) {
         menu_close(); cfg.lang=1; i18n_tick(); s9_enabled=1; menu_open();
-        if (s9_test_find("Night mode")<0) { fprintf(stderr,"Night mode missing\n"); exit(3); }
+        if (s9_test_find(t[1]=='n' ? "Night mode" : t[3]=='l' ? "Real Time LUT" : "Film Simulation")<0) exit(3);
     }
     else if(!strcmp(t,":tearCFG")) tear_write=1;
     else if(!strcmp(t,":tearNEW")) tear_write=2;
+    else if(!strcmp(t,":tearA")) tear_write=3;
+    else if(!strcmp(t,":tearB")) tear_write=4;
     else if(!strcmp(t,":intact")) tear_write=0;
     else if(!strcmp(t,":text")) { if(!s9_test_text()) exit(3); }
     else if(!strncmp(t,":gx3",4)) lab_mount_gx3(atoi(t+4));

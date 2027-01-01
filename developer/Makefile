@@ -25,6 +25,7 @@ test: all check test-reader out/test-cube out/test-utf8
 	./out/test-utf8
 	./out/test-cube
 	$(PYTHON) host/test_card.py
+	$(PYTHON) host/test_saves.py
 	$(PYTHON) host/test_lab.py
 	$(PYTHON) host/test_desk.py
 	$(PYTHON) host/test_regressions.py
@@ -49,6 +50,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_recipes.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_library.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
+	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_saves.py
 clean:
 	rm -f out/test-cube out/cube-asan
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
@@ -64,6 +66,7 @@ out/arm-lab.bin: out/arm-lab.elf
 	llvm-nm --defined-only $< >out/arm-lab.sym
 unicorn: out/arm-lab.bin out/fixture.bin
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_card.py
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_saves.py
 	$(PYTHON) host/unicorn_lab.py --test
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_regressions.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py

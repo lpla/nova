@@ -1,14 +1,12 @@
-#include "library.h"
 #include "rolls.h"
 #include "can.h"
 /* NOVA menu content. Items marked FL_RESEARCH are placeholders for features whose firmware side is still being mapped. */
 #include "s9menu.h"                                 /* S9: */
 #include "menu.h"
 #include "feat.h"
-#include "lutgroups.h"
-#include "cube.h"
 #include "g9menu.h"   /* G9P */
 #include "i18n.h"
+#include "ui.h"
 #define N(a) (int)(sizeof(a) / sizeof(a[0]))
 #ifndef NOVA_VERSION
 #define NOVA_VERSION "slim 1"
@@ -21,24 +19,16 @@ static void act_shot(item *it) { (void)it; feat_screenshot(); }   /* slim: devel
 void pages_lang_names(void);
 static void theme_changed(item *it);
 static void act_reset(item *it) { (void)it; feat_reset_all(); theme_changed(0); menu_toast(tr("NOVA settings reset"), 1600); }
+static void retry_cfg(item *it) { (void)it; feat_save(); }
 static const char *inf_cfg(item *it) { (void)it; return feat_cfg_state(); }
 /* word-wrapped small text */
 static int wrap(const char *s, int x, int y, int w, u32 c)
 {
-    char line[64]; int n = 0, lines = 0; s = tr(s);
-    while (*s) {
-        const char *e = s; while (*e && *e != ' ') e++;
-        int wl = (int)(e - s); char t[64]; int k = 0; for (int i = 0; i < n; i++) t[k++] = line[i]; if (n) t[k++] = ' '; for (int i = 0; i < wl && k < 62; i++) t[k++] = s[i]; t[k] = 0;
-        if (n && g_text_w(&F_SMALL, t) > w) { line[n] = 0; g_text(&F_SMALL, x, y + lines * 19, line, c); lines++; n = 0; continue; }
-        for (int i = 0; i < k; i++) line[i] = t[i]; n = k; s = *e ? e + 1 : e;
-    }
-    if (n) { line[n] = 0; g_text(&F_SMALL, x, y + lines * 19, line, c); lines++; }
-    return lines;
+    return ui_wrap(&F_SMALL, s, x, y + F_SMALL.ascent, w, 19, c, 0, 5);
 }
-static int preview_look = -1;            /* look shown in the side panel; -1 = the active one */
 static void curve_panel(const page *p, int sel, int x, int y, int w, int h)
 {
-    (void)p; (void)sel; (void)h; int lk = preview_look >= 0 ? preview_look : cfg.look;
+    (void)p; (void)sel; (void)h; int lk = cfg.look;
     int gx = x + 16, gy = y + 46, gw = w - 32, gh = 150;
     const char *nm = lk ? film_name(lk) : (tone_active() ? "Custom tone" : "Camera default");
     g_textb_fit(&F_BOLD, gx, y + 12 + F_BOLD.ascent, nm, T.text, 0, gw);
@@ -69,60 +59,13 @@ static void curve_panel(const page *p, int sel, int x, int y, int w, int h)
         b[0] = 0; s_cat(b, "Mix "); fmt_int(b + 4, cfg.look_strength); s_cat(b, "%"); g_text_r(&F_SMALL, x + w - 16, yy, b, T.text);
     } else wrap("The camera's own curve for the selected Photo Style.", x + 16, yy, w - 32, T.dim);
 }
-/* ---- browsers: looks and Live LUTs grouped by category; item.min carries the index ---- */
-static item look_items[140 + MAX_USER_LOOKS]; static page look_pages[N_LOOK_GROUPS + 1]; static item look_index[N_LOOK_GROUPS + 2]; static page pg_look_browser;
-static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS + CUBE_FOLDERS]; static item lut_index[N_LUT_GROUPS + CUBE_FOLDERS + 1]; static int n_lut_index;
-static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
-static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
-static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? film_name(cfg.look) : "Look off", 1200); }
-static void pick_lut(item *it)
-{
-    if (!feat_try_lut(cfg.lut == it->min ? 0 : it->min)) {
-        menu_toast("Could not load LUT", 1600);
-        return;
-    }
-    library_remember(LUT_HISTORY, cfg.lut);
-    menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "LUT off", 1200);
-}
-static void look_side(const page *p, int sel, int x, int y, int w, int h) { preview_look = p->items[sel].min; curve_panel(p, sel, x, y, w, h); preview_look = -1; }
 static const char *inf_cur_look(item *it) { (void)it; return cfg.look ? film_name(cfg.look) : "Off"; }
 static const char *inf_cur_lut(item *it) { (void)it; return (cfg.lut > 0 && cfg.lut <= n_luts) ? lut_name[cfg.lut - 1] : (n_luts ? "Off" : "No NOVALUTS.BIN"); }
-static page pg_lut_browser = {"Live LUT library", IC_LAYERS, lut_index, 1, 0};
-static void look_off(item *it) { (void)it; roll_manual(0); cfg.look = 0; feat_apply_look(); menu_toast("Look off", 1000); }
-static void lut_off(item *it) { (void)it; feat_lut_select(0); menu_toast("LUT off", 1000); }
-static const char *inf_count(item *it) { static char b[12]; fmt_int(b, it->max); return b; }
-static void browsers_init(void)
-{
-    int n = 0;
-    look_index[0] = (item){"No look", IT_ACTION, 0, IC_RADIO_BUTTON_UNCHECKED, 0,0,0, 0,0,0,0, look_off, 0, "Camera curves and colour", 0};
-    for (int g = 0; g < N_LOOK_GROUPS; g++) {
-        int first = n;
-        for (int i = 0; i < n_looks && n < 140; i++) if (looks[i].group == g)
-            look_items[n++] = (item){looks[i].name, IT_ACTION, 0, looks[i].mono ? IC_FILTER_B_AND_W : IC_FILTER_VINTAGE, 0,0,0, i + 1,0,0,0, pick_look, 0, looks[i].desc, inf_look_on};
-        look_pages[g] = (page){look_groups[g], IC_FILTER_VINTAGE, look_items + first, n - first, look_side};
-        look_index[g + 1] = (item){look_groups[g], IT_SUB, 0, IC_FOLDER, 0,0,0, 0, n - first,0,0, 0, &look_pages[g], "Tone curve and colour response, set SET to switch on or off", inf_count};
-    }
-    { int first = n, k = N_LOOK_GROUPS + 1;
-      for (int i = 0; i < n_user_looks; i++) { const look *L = look_get(n_looks + 1 + i); look_items[n++] = (item){L->name, IT_ACTION, 0, IC_STAR, 0,0,0, n_looks + 1 + i,0,0,0, pick_look, 0, L->desc, inf_look_on}; }
-      if (n > first) { look_pages[N_LOOK_GROUPS] = (page){"My looks", IC_STAR, look_items + first, n - first, look_side}; look_index[k++] = (item){"My looks", IT_SUB, 0, IC_STAR, 0,0,0, 0, n - first,0,0, 0, &look_pages[N_LOOK_GROUPS], "LOOKnn.GXL files from the card (tools/mklook.py)", inf_count}; }
-      pg_look_browser = (page){"Look library", IC_FILTER_VINTAGE, look_index, k, curve_panel}; }
-    n = 0; n_lut_index = 0;
-    lut_index[n_lut_index++] = (item){"No LUT", IT_ACTION, 0, IC_RADIO_BUTTON_UNCHECKED, 0,0,0, 0,0,0,0, lut_off, 0, "Switch the 3D LUT stage off", 0};
-    for (int gi = 0; gi < feat_lut_groups(); gi++) {
-        int g = feat_lut_group_at(gi), first = n;
-        for (int pos = 0; pos < n_luts; pos++) {
-            int i = feat_lut_at(pos);
-            if (lut_group[i] == g) lut_items[n++] = (item){lut_name[i], IT_ACTION, 0,
-                g == 1 ? IC_GRADIENT : IC_LAYERS, 0,0,0, i + 1,0,0,0, pick_lut, 0,
-                "SET loads it into the camera's 9x9x9 colour table", inf_lut_on};
-        }
-        if (n == first) continue;
-        const char *gname = g == LUT_GROUP_CARD ? "Custom" : feat_lut_group_name(g);     /* shown only when the card has LUTs (empty groups are skipped) */
-        lut_pages[g] = (page){gname, IC_LAYERS, lut_items + first, n - first, 0};
-        lut_index[n_lut_index++] = (item){gname, IT_SUB, 0, IC_FOLDER, 0,0,0, 0, n - first,0,0, 0, &lut_pages[g], "Applied live to the viewfinder, photos and video", inf_count};
-    }
-    pg_lut_browser.n = n_lut_index;
-}
+/* These markers preserve the S9 My Menu keys. Both menu styles open
+ * the shared film shelf and SC_LUT. Duplicating them as trees of item
+ * structs consumed over 27 KiB of static storage on the camera. */
+static const page pg_look_browser = { .title = "Look library", .icon = IC_FILTER_VINTAGE };
+static const page pg_lut_browser = { .title = "Live LUT library", .icon = IC_LAYERS };
 static item it_tone[] = {
  {"Contrast", IT_INT, 0, IC_CONTRAST, &cfg.t_contrast, 0,0, -50,50,5,0, look_changed, 0, "S-curve around middle grey", 0},
  {"Shadows", IT_INT, 0, IC_BRIGHTNESS_6, &cfg.t_shadows, 0,0, -50,50,5,0, look_changed, 0, "Open or deepen the dark tones", 0},
@@ -286,7 +229,9 @@ static item it_tools[] = {
 #ifdef NOVA_TEST
  {"Screenshot", IT_ACTION, FL_EXP, IC_SCREENSHOT_MONITOR, 0, 0,0, 0,0,0,0, act_shot, 0, "Save the screen overlay to the card as a BMP", 0},
 #endif
- {"NOVA settings", IT_INFO, FL_LIVE, IC_SAVE, 0, 0,0, 0,0,0,0, 0, 0, "Saved automatically to NOVA.CFG on the card (shortly after a change, once the menu is closed) and read at start-up", inf_cfg},
+ {"NOVA settings", IT_INFO, FL_LIVE, IC_SAVE, 0, 0,0, 0,0,0,0, 0, 0, "Last verified save in this session", inf_cfg},
+ {"Redundant saves", IT_TOGGLE, 0, IC_SAVE, &cfg_redundant, 0,0, 0,0,0,0, 0, 0, "Keep CFG and alternate two verified copies. Turn off to export back to CFG", 0},
+ {"Retry save", IT_ACTION, 0, IC_SAVE, 0, 0,0, 0,0,0,0, retry_cfg, 0, "Retry pending changes when safe after closing the menu", 0},
  {"Reset NOVA settings", IT_ACTION, FL_DANGER, IC_RESTART_ALT, 0, 0,0, 0,0,0,0, act_reset, 0, "Every NOVA setting back to its default and switched off; deletes NOVA.CFG", 0},
  {"USB webcam", IT_TOGGLE, FL_EXP, IC_USB, &ucam_ui_on, 0,0, 0,0,0,0, act_webcam, 0, "Streams the camera picture over USB to the GX80 Webcam app on the PC", 0},
  {"Webcam: camera HUD (experimental)", IT_TOGGLE, FL_EXP, IC_USB, &ucam_hud_on, 0,0, 0,0,0,0, 0, 0, "Adds the camera's HDMI on-screen info to the webcam picture. Experimental: may stop the stream after some seconds. Without HUD is the stable mode", 0},
@@ -317,11 +262,9 @@ static void theme_changed(item *it)
     T.accent = acc[cfg.theme]; T.accent_text = acct[cfg.theme];
     T.bg = (T.bg & 0xffffff) | ((u32)(cfg.opacity * 255 / 100) << 24);
 }
-void pages_luts_changed(void) { browsers_init(); }   /* b21: card LUTs rescanned (feat.c) */
 void pages_init(void)
 {
     pages_lang_names();
-    browsers_init();
     theme_changed(0);
     menu_init(TABS, N(TABS));
     s9_init();                                                              /* S9: */

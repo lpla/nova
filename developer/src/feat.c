@@ -1474,7 +1474,7 @@ void feat_screenshot(void)
 #endif
 
 /* ---------- settings: NOVA.CFG, saved automatically (slim phase 2) ----------
- * Every user setting of both menus is one "key=value" line (human readable; unknown keys are ignored; a value outside the
+ * Every user setting of both menus is one "key=value" line (human readable; unknown keys are retained; a value outside the
  * key's range falls back to that key's default; a damaged file means defaults). Written by NOVA's task only:
  *   - 2 s after the last change has settled (the serialised text is hashed every 500 ms; equal hash = no write),
  *   - never while a NOVA / S9 menu is open or a firmware screen is handed over, never while recording, never within 4 s
@@ -1517,9 +1517,13 @@ static char *put_kv(char *p, const char *k, int v) { p = s_cat(p, k); *p++ = '='
 #ifdef CUBE_HOST
 int lab_recipe_limit, lab_save_issue;
 #endif
+static char extra_keys[512];
+static int extra_len;
 static int cfg_serialize(char *buf)
 {
+    if (extra_len < 0) return 0;
     char *p = buf; *p = 0; p = s_cat(p, CFG_HEAD);
+    if (extra_len) { p_memcpy(p, extra_keys, extra_len); p += extra_len; *p = 0; }
 #define X(n, lo, hi) p = put_kv(p, #n, roll_saved(&cfg.n));
     CFG_ITEMS(X)
     G9P_CFG_ITEMS(X)   /* G9P */
@@ -1554,33 +1558,56 @@ static int write_verified(const char *path, const char *buf, int n)
     if (p_file_write(path, buf, (u32)n) != n) return -1;
     u32 h; int len; return file_hash(path, &h, &len) == 0 && len == n && h == fnv(buf, n) ? 0 : -2;
 }
+#include "saves.inc"
 volatile u32 cfg_stats[6];                                              /* writes, write failures, skipped (equal), deferred (unsafe), loads ok, loads rejected */
 static int preserve_new, damaged_card;
-static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force;
+static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t;
+static int as_init, as_force, as_failed, as_dirty;
+static u32 as_failed_at, as_saved_at;
+enum { SAVE_MAX_TRIES = 3 };
+
+static u32 cfg_hash(const char *buf, int n)
+{
+    return fnv(buf, n) ^ (cfg_redundant ? 0x80000000u : 0);
+}
+
 #ifdef CUBE_HOST
-/* Report state between completed simulator events even before the next autosave tick. */
 int lab_pending(void)
 {
     int n = cfg_serialize(nova_scratch);
-    lab_save_issue=damaged_card?2:!n?1:0;
-    return !n || (as_init && fnv(nova_scratch,n)!=as_written);
+    lab_save_issue = damaged_card ? 2 : !n ? 1 : as_failed >= SAVE_MAX_TRIES ? 3 : 0;
+    return !n || as_dirty || (as_init && cfg_hash(nova_scratch, n) != as_written);
 }
 #endif
-static int cfg_write_now(void)
+
+static int legacy_write(const char *buf, int n)
 {
-    char *buf = nova_scratch; int n = cfg_serialize(buf);
-    if(!n || damaged_card) return -1;
-    u32 h = fnv(buf, n);
     /* If NEW is the only good copy, leave it alone until CFG verifies. */
     int r = preserve_new ? 0 : write_verified(NEW_PATH, buf, n);
-    if (r == 0) {
-        preserve_new=1; /* also applies to further retries in this process */
-        r = write_verified(CFG_PATH, buf, n);
-    }
-    if (r == 0) { p_file_remove(NEW_PATH); preserve_new=0; as_written=h; cfg_stats[0]++; return 0; }
-    cfg_stats[1]++; return r;
+    if (r) return r;
+    preserve_new = 1;
+    r = write_verified(CFG_PATH, buf, n);
+    if (r) return r;
+    p_file_remove(NEW_PATH);
+    preserve_new = 0;
+    return slots.latest >= 0 ? slots_remove() : 0;
 }
-static u32 as_any_t;
+
+static void cfg_write_now(u32 now, int n, u32 h)
+{
+    int r = cfg_redundant ? slot_write(nova_scratch, n) : legacy_write(nova_scratch, n);
+    if (r) {
+        as_failed_at = now;
+        as_failed++;
+        as_dirty = 1;
+        cfg_stats[1]++;
+        return;
+    }
+    as_failed = as_dirty = 0;
+    as_saved_at = now;
+    as_written = h;
+    cfg_stats[0]++;
+}
 static int cfg_write_safe_now(int open)                                 /* the conditions of the comment above */
 {
     /* b23 (F.43): the owner switched settings on and powered off with NOVA's menu still open -> nothing was saved
@@ -1594,20 +1621,27 @@ static int cfg_write_safe_now(int open)                                 /* the c
 void feat_autosave_tick(u32 now, int open)
 {
     if (nova_raw_keys() & 0x03) as_key_t = now ? now : 1;               /* half / full press: the camera may write a file now */
-    { static int was_open; if (nova_raw_keys() || (open && !was_open)) as_any_t = now ? now : 1;
+    { static int was_open;
       if (was_open && !open) { as_force = 1; as_change_t = 0; } was_open = open; }   /* b23: menu closed -> save now if anything changed */
     if (!nova_running() || now - as_check_t < 500) return;
     as_check_t = now;
     int n = cfg_serialize(nova_scratch);
     if(!n) { set_status("Config too large or invalid, previous file kept"); return; }
     if(damaged_card) { set_status("Config damaged, saving paused"); return; }
-    u32 h = fnv(nova_scratch, n);
+    u32 h = cfg_hash(nova_scratch, n);
     if (!as_init) { as_init = 1; as_seen = as_written = h; return; }      /* the state right after start-up counts as saved */
-    if (h != as_seen) { as_seen = h; as_change_t = now; }
-    if (h == as_written) { as_force = 0; return; }
+    if (h != as_seen) { as_seen = h; as_change_t = now; as_failed = 0; }
+    if (h == as_written && !as_dirty) { as_force = 0; return; }
+    if (as_failed >= SAVE_MAX_TRIES || (as_failed && now - as_failed_at < 2000u * as_failed)) return;
     if (!as_force && now - as_change_t < 2000) return;                   /* debounce: 2 s after the last change */
-    if (!cfg_write_safe_now(open)) { cfg_stats[3]++; return; }
-    as_force = 0; cfg_write_now();
+    extern int nova_fs_ok(void);
+    if (!cfg_write_safe_now(open) || feat_preview_active() || !nova_fs_ok() ||
+        ((cfg_redundant || slots.latest >= 0) && slots.card != nova_card_events)) {
+        cfg_stats[3]++;
+        return;
+    }
+    as_force = 0;
+    cfg_write_now(now, n, h);
 }
 /* b21 (F.43): camera settings (NOVACSnn.BIN, G9 port 4) saved automatically and reloaded at NOVA start, switch
  * "Auto save + reload" (default on). Reload: at start-up, only when the file is valid and differs from the camera's current
@@ -1640,14 +1674,31 @@ static void cs_auto_tick(u32 now, int open)
 }
 void feat_save(void)                                                    /* "Save now": at the next safe moment, no debounce */
 {
-    as_force = 1; as_change_t = 0;
+    as_failed = 0; as_force = 1; as_change_t = 0;
     menu_toast(tr("Settings will be saved when the menu closes"), 1500);
 }
 const char *feat_cfg_state(void)
 {
+    int es = i18n_lang() == 5;
+    if (damaged_card) return es ? "Dañado" : "Damaged";
+    if (extra_len < 0) return es ? "Sin espacio" : "Too large";
     if (!as_init) return tr("Not loaded yet");
-    if (as_seen != as_written) return tr("Saving after the menu closes");
-    return cfg_stats[0] ? tr("Saved") : tr("Up to date");
+    if (cfg_redundant || slots.latest >= 0) {
+        if (slots.card != nova_card_events) return es ? "Reiniciar" : "Restart";
+        if (slots.foreign) return es ? "Conflicto" : "File conflict";
+    }
+    if (as_failed >= SAVE_MAX_TRIES) return es ? "En pausa" : "Paused";
+    if (as_failed) return es ? "Reintento" : "Retrying";
+    if (as_seen != as_written || as_dirty) return tr("Saving after the menu closes");
+    if (slots.degraded) return es ? "Recuperado" : "Recovered";
+    if (!cfg_stats[0]) return tr("Up to date");
+    static char age[24];
+    age[0] = 0;
+    u32 secs = (p_ticks() - as_saved_at) / 1000;
+    char *p = s_cat(age, es ? "Hace " : "Saved ");
+    p += fmt_int(p, (int)secs);
+    s_cat(p, es ? " s" : "s ago");
+    return age;
 }
 static int keyeq(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) if (a[i] != b[i]) return 0; return b[n] == 0; }
 static int cfg_valid(const char *buf, int n)                            /* v2: header and the closing "end" line; older files: accepted as they are */
@@ -1660,6 +1711,30 @@ static int cfg_valid(const char *buf, int n)                            /* v2: h
     }
     return n >= 4 && buf[n - 4] == 'e' && buf[n - 3] == 'n' && buf[n - 2] == 'd' && buf[n - 1] == '\n' && (n == 4 || buf[n - 5] == '\n');
 }
+/* Keep unrecognized key=value lines verbatim. If they cannot all fit,
+ * reject further saves instead of silently dropping a newer fork's data. */
+static void keep_extra(const char *line)
+{
+    if (extra_len < 0) return;
+    int n = 0;
+    while (line[n] && line[n] != '\n') n++;
+    if (n + 1 > (int)sizeof extra_keys - extra_len) { extra_len = -1; return; }
+    p_memcpy(extra_keys + extra_len, line, n);
+    extra_len += n;
+    extra_keys[extra_len++] = '\n';
+}
+static int special_key(const char *k, int n)
+{
+    static const char *const keys[] = {
+        "lutname", "lutstamp", "library", "recipe_check", "lens_auto",
+        "s9.on", "s9.guide", "s9.bar", "s9.myflags", "s9.my"
+    };
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++)
+        if (keyeq(k, keys[i], n)) return 1;
+    if (n == 5 && pfx(k, "lens") && k[4] >= '0' && k[4] < '0' + LENS_N) return 1;
+    if (n == 7 && pfx(k, "recent") && k[6] >= '0' && k[6] < '0' + LIBRARY_RECENT) return 1;
+    return n > 8 && n < 8 + CUBE_NAME_LEN && pfx(k, "lutbase.");
+}
 static void cfg_parse(char *buf)
 {
     int stamp = 0;
@@ -1668,16 +1743,18 @@ static void cfg_parse(char *buf)
         char *e = l; while (*e && *e != '=' && *e != '\n') e++;
         if (*e == '=' && *l != '#') { int v = 0, neg = 0, digits = 0; char *q = e + 1; if (*q == '-') { neg = 1; q++; } while (*q >= '0' && *q <= '9') { if (digits < 9) v = v * 10 + (*q - '0'); q++; digits++; } if (neg) v = -v;
             int kl = (int)(e - l), bad = !digits || digits > 9 || (*q && *q != '\n' && *q != '\r');
+            int known = 0;
             roll_load(l,kl,e+1);
             if (keyeq(l, "lutstamp", kl)) stamp = bad || v <= 0 ? -1 : v;
             s9_cfg_line(l, kl, e + 1);                                   /* S9: */
-#define X(nm, lo, hi) if (keyeq(l, #nm, kl)) cfg.nm = (bad || v < (lo) || v > (hi)) ? cfg_def.nm : v;
+#define X(nm, lo, hi) if (keyeq(l, #nm, kl)) { known = 1; cfg.nm = (bad || v < (lo) || v > (hi)) ? cfg_def.nm : v; }
             CFG_ITEMS(X)
             G9P_CFG_ITEMS(X)   /* G9P */
 #undef X
-#define X(k, var, lo, hi, def) if (keyeq(l, #k, kl)) var = (bad || v < (lo) || v > (hi)) ? (def) : v;
+#define X(k, var, lo, hi, def) if (keyeq(l, #k, kl)) { known = 1; var = (bad || v < (lo) || v > (hi)) ? (def) : v; }
             EXTRA_ITEMS(X)
 #undef X
+            if (!known && !special_key(l, kl)) keep_extra(l);
             if (keyeq(l, "lutname", kl)) { int k = 0; for (const char *r = e + 1; *r && *r != '\n' && *r != '\r' && k < 19; r++) lutname[k++] = *r; lutname[k] = 0; }
             if (kl > 8 && kl < 8 + CUBE_NAME_LEN && l[0] == 'l' && l[1] == 'u' && l[2] == 't' && l[3] == 'b' && l[4] == 'a' && l[5] == 's' && l[6] == 'e' && l[7] == '.') {
                 char nm[CUBE_NAME_LEN]; int k = 0; for (const char *r = l + 8; r < e; r++) nm[k++] = *r; nm[k] = 0; base_store(nm, v); }
@@ -1699,41 +1776,79 @@ static void cfg_parse(char *buf)
     if (cfg.lut > n_luts) cfg.lut = 0;
     if (feat_lut_is_card(cfg.lut - 1)) cfg.lut = restore_card_lut(cfg.lut, stamp);
 }
-int cfg_load_result;                                                     /* 1 NOVA.CFG, 2 NOVA.NEW, 0 no file, -1 damaged (defaults) */
+int cfg_load_result; /* 1 CFG, 2 NEW, 3/4 slot A/B, 0 absent, -1 damaged */
 static int cfg_header(const char *text, const char *header)
 {
     while (*header) if (*text++ != *header++) return 0;
     return 1;
 }
+static int cfg_accept(char *buf, int n, int slot)
+{
+    if (n <= 0 || n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) return 0;
+    buf[n] = 0;
+    for (int j = 0; j < n; j++) if (!buf[j]) return 0;
+    int library = cfg_header(buf, CFG_HEAD);
+    if ((slot && !library) || !roll_verify(buf, library || cfg_header(buf, RECIPE_HEAD)) ||
+        !library_read(buf, library)) return 0;
+    cfg_parse(buf);
+    roll_finish();
+    cfg_stats[4]++;
+    return 1;
+}
+
 void feat_load(void)
 {
-    char *buf = nova_scratch; cfg_load_result = preserve_new = damaged_card = 0;
+    cfg_load_result = preserve_new = damaged_card = extra_len = cfg_redundant = 0;
+    slots_reset();
+    u32 serial[2] = {0, 0};
+    int len[2];
     for (int k = 0; k < 2; k++) {
-        int n = p_file_read(k ? NEW_PATH : CFG_PATH, buf, NOVA_SCRATCH - 1);
-        if (n < 0) continue;
-        if (n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) { cfg_load_result = -1; cfg_stats[5]++; continue; }
-        buf[n]=0;
-        int j = 0, library = cfg_header(buf, CFG_HEAD);
-        while (j < n && buf[j]) ++j;
-        if (j != n || !roll_verify(buf, library || cfg_header(buf, RECIPE_HEAD)) ||
-            !library_read(buf, library)) {
-            cfg_load_result = -1;
-            cfg_stats[5]++;
-            continue;
-        }
-        cfg_parse(buf); roll_finish(); cfg_load_result=k+1; preserve_new=k; cfg_stats[4]++; return;
+        len[k] = slot_read(k, &serial[k]);
+        if (len[k] < 0 && (slots.owned & (1 << k))) cfg_load_result = -1;
     }
-    damaged_card=cfg_load_result<0;
+    /* Unsigned subtraction keeps generation order across wrap-around. */
+    int newest = len[1] > 0 && (len[0] <= 0 || (int)(serial[1] - serial[0]) > 0);
+    for (int i = 0; i < 2; i++) {
+        int k = newest ^ i;
+        if (len[k] <= 0) continue;
+        u32 seq;
+        int n = slot_read(k, &seq);
+        if (n == len[k] && seq == serial[k] && cfg_accept(nova_scratch + SLOT_HEADER, n, 1)) {
+            slots.latest = k;
+            slots.serial = seq;
+            slots.degraded = i || len[1 - k] <= 0;
+            cfg_redundant = 1;
+            cfg_load_result = k + 3;
+            return;
+        }
+        cfg_load_result = -1;
+        cfg_stats[5]++;
+    }
+    for (int k = 0; k < 2; k++) {
+        int n = p_file_read(k ? NEW_PATH : CFG_PATH, nova_scratch, NOVA_SCRATCH - 1);
+        if (n < 0) continue;
+        if (cfg_accept(nova_scratch, n, 0)) {
+            slots.degraded = slots.owned != 0;
+            cfg_load_result = k + 1;
+            preserve_new = k;
+            return;
+        }
+        cfg_load_result = -1;
+        cfg_stats[5]++;
+    }
+    damaged_card = cfg_load_result < 0;
 }
 /* "Reset NOVA settings": everything back to the defaults and switched off, the file removed (the next change writes a new one) */
 void feat_reset_all(void)
 {
+    if (slots_remove()) { set_status("Could not remove settings slots"); return; }
+    cfg_redundant = extra_len = as_failed = as_dirty = 0;
     p_file_remove(CFG_PATH); p_file_remove(NEW_PATH);
     feat_defaults(); s9_cfg_defaults();
     feat_apply_look(); feat_apply_rec_limit(); feat_apply_video(); feat_apply_sscan(); feat_apply_ecm(); feat_apply_assist(); feat_apply_native(); feat_apply_camui();
     feat_grain_changed(); og_uv_changed();
     cfg_load_result=preserve_new=damaged_card=0;
-    as_seen = as_written = fnv(nova_scratch, cfg_serialize(nova_scratch)); as_force = 0;
+    as_seen = as_written = cfg_hash(nova_scratch, cfg_serialize(nova_scratch)); as_force = 0;
     set_status("NOVA settings reset; NOVA.CFG removed");
 }
 /* Start-up: settings from NOVA.CFG are applied ONCE, in NOVA's task, after the camera is ready (fw.c), never in a start the
@@ -1770,6 +1885,7 @@ void feat_boot_apply(void)
       if (w_vq && !cfg.vq) { if (n++) p = s_cat(p, ", "); p = s_cat(p, tr("Hidden quality")); }
       if (w_ss && !cfg.sscan) { if (n++) p = s_cat(p, ", "); p = s_cat(p, tr("Synchro Scan")); }
       if (n) { s_cat(p, tr(": not restored (camera not set for it)")); feat_note(boot_note, 5000); } }
+    if (slots.degraded) feat_note(i18n_lang() == 5 ? "Ajustes recuperados" : "Settings recovered", 4000);
     if (cfg_load_result < 0) feat_note(tr("NOVA.CFG damaged: defaults used"), 4000);
 }
 void feat_init(void) { feat_defaults(); luts_scan(); user_looks_scan(); feat_load(); i18n_init(); ucam_init(); }
@@ -1801,11 +1917,13 @@ void feat_tick(u32 now, int open)
         /* [video-fix 3] 24p open gate re-points readout + encoder entry 13: undo if Rec Quality leaves 4K 24p */
         if (og_is24() && !p_recording() && p_peek8(S_BASE + 0x1db) != 0x28) { og_set(0); cfg.open_gate = 0; set_status("Open gate off: Rec Quality was changed"); menu_toast(feat_status(), 2500); }
         { extern volatile u32 nova_card_events; extern int nova_fs_ok(void); static u32 ce_seen;   /* b20 (D.24): card back in: rescan its LUTs */
-          extern void pages_luts_changed(void); static int was_open;
-          if (nova_card_events != ce_seen && !open && nova_fs_ok() && p_peek8(0x01d78682u)) { u32 t0 = p_ticks(); ce_seen = nova_card_events; luts_rescan_card(); pages_luts_changed(); step_max(4, t0); }
-          /* b26: no rescan when the menu opens any more (16 opens + a directory listing on the menu's task); the card part is
-           * rescanned when the card comes back (menu closed) */
-          was_open = open; }
+          if (nova_card_events != ce_seen && !open && nova_fs_ok() && p_peek8(0x01d78682u)) {
+              u32 t0 = p_ticks();
+              ce_seen = nova_card_events;
+              luts_rescan_card();
+              step_max(4, t0);
+          }
+        }
         { static int br_rec_was; static u32 br_rec_t0;          /* b20: a bitrate override whose recording dies within 3 s is undone */
           int rec = p_recording();
           if (rec && !br_rec_was) br_rec_t0 = now;
