@@ -7,6 +7,9 @@ static union { ram_sample s; u32 words[32]; } monitor;
 #define R monitor.s
 static u32 phase_start, stream_start, keepalive, keepalive_at;
 static int owns_preview;
+/* Only the NOVA task updates the monitor. Latch changes until the next
+ * menu frame, even when a second poll happens to read the same values. */
+static int ram_redraw;
 
 void ram_reset(void)
 {
@@ -17,10 +20,12 @@ void ram_reset(void)
     R.epoch = epoch;
     R.version = 1;
     owns_preview = 0;
+    ram_redraw = 0;
 }
 
 void ram_lease(u32 bytes, u32 why)
 {
+    ram_redraw = 1;
     R.requested = bytes;
     R.lease_reason = why;
     if (why) R.refused++;
@@ -29,6 +34,7 @@ void ram_lease(u32 bytes, u32 why)
 
 void ram_release(int failed)
 {
+    ram_redraw = 1;
     if (failed) R.release_errors++;
     else { R.released++; R.leased = 0; }
 }
@@ -37,6 +43,7 @@ static int measuring(void) { return R.phase >= RAM_ARMED && R.phase <= RAM_OFF_A
 
 static void phase(u32 next, u32 now)
 {
+    ram_redraw = 1;
     R.phase = next;
     R.phase_samples = R.phase_min = 0;
     phase_start = now;
@@ -58,6 +65,7 @@ static void ram_abort(u32 why)
 
 static int ram_key(u32 k)
 {
+    ram_redraw = 1;
     if (measuring()) { ram_abort(RAM_CANCEL); return 1; }
     if (k != K_MENU) return 1;
     volatile ucam_hdr *h = ucam_ram_header();
@@ -217,6 +225,11 @@ void ram_poll(u32 now)
     if (!live) ram_abort(RAM_MODE);
     else if (p_pool3(r) || r[2] > r[1]) { R.query_errors++; ram_abort(RAM_QUERY); }
     else valid = 1;
+    /* A new minimum also changes the current largest block or validity.
+     * Sequence numbers and MJPEG counters never appear on this page. */
+    if (valid != !!(R.flags & RAM_VALID) ||
+        (valid && (R.free_bytes != r[1] || R.largest != r[2])) ||
+        R.film != cfg.look || R.lut != cfg.lut) ram_redraw = 1;
     R.flags = (rec ? RAM_REC : 0) | (live ? RAM_LIVE : 0);
     R.free_bytes = R.largest = 0;
     if (valid) {

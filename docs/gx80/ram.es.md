@@ -2,7 +2,7 @@
 
 [Guía del fork](README.es.md) · [Protocolo y compilación](ram.md) · [Código del monitor](../../developer/src/ramdiag.inc) · [Lector del Mac](../../developer/host/ram_monitor.py)
 
-**Perfil experimental independiente.** La compilación normal no ofrece este monitor. El perfil permite observar la memoria con la cámara en directo y comparar una secuencia breve de color con la webcam encendida y apagada. No hay una versión pública para instalar. Las capturas y los números de esta página proceden del emulador.
+**Perfil experimental independiente.** La compilación normal no ofrece este monitor. El perfil permite observar la memoria con la cámara en directo y comparar una secuencia breve de color con la webcam encendida y apagada. No hay una versión pública para instalar. Las capturas son del emulador. Las mediciones físicas indican la versión usada.
 
 ## Qué mide la pantalla
 
@@ -51,6 +51,12 @@ En una GX80 con firmware 1.3 y el perfil anterior `043ca53`, hicimos tres apertu
 El grupo recuperó el total libre. El mayor bloque se quedó por debajo del umbral de las etiquetas completas. La medición es compatible con fragmentación y no permite saber si el sistema uniría bloques al recibir otra petición.
 
 Las [pruebas del monitor](../../developer/host/test_ram.py) reproducen estos tamaños en modo nativo y ARM con `Bench.gx80_pool()`. Comprueban la secuencia anterior, la nueva reserva diferida, un fallo al liberar y el reinicio. El modelo manual sigue disponible para otras cifras. Todavía hace falta repetir las tres aperturas en cámara con la nueva versión. Entrar en el selector de películas sí puede reducir el bloque.
+
+### Menos trabajo de dibujo en el monitor
+
+En `043ca53` el monitor pedía dibujar las diez bandas de pantalla en cada vuelta. En el nuevo perfil una lectura idéntica no pide otro dibujo. Se mantienen los cambios visibles, las fases de color, los controles de cancelación, las transiciones y el refresco general de un segundo. El muestreo y la vigilancia de USB siguen en la tarea principal. Las demás herramientas conservan su animación.
+
+Con la pantalla ya estable, el ensayo de 630 vueltas de 16 ms solicita 10 redibujos en lugar de 630. Es una cuenta de trabajo solicitado. Para medir fps hay que repetir la transferencia real en la cámara con este perfil.
 
 ## Una tanda de comparación en la cámara
 

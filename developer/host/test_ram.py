@@ -39,11 +39,16 @@ class Bench:
 
     def raw(self, op=0, a=250, b=0):
         if ARM:
-            if self.sim.call("lab_ram", op, a, b):
+            result = self.sim.call("lab_ram", op, a, b)
+            if op == 15:
+                return result
+            if result:
                 raise AssertionError("ARM simulation failed")
             return bytes(self.sim.vm.mem_read(self.sim.symbols["lab_header"], 512))
         print(op, a, b, file=self.proc.stdin, flush=True)
         for line in self.proc.stdout:
+            if op == 15 and line.startswith("DRAW "):
+                return int(line.split()[1])
             if line.startswith("GXCM "):
                 return bytes.fromhex(line[5:])
         raise AssertionError("No simulator output")
@@ -62,6 +67,9 @@ class Bench:
     def gx80_pool(self):
         self.raw(14)
         return self.step()
+
+    def draws(self, ticks=0, ms=16):
+        return self.raw(15, ticks, ms)
 
     def arm(self):
         self.raw(7)
@@ -224,6 +232,52 @@ class TestRAM(unittest.TestCase):
         rows = self.b.run(cycle=False)
         self.assertTrue(all(r["phase"] == 0 for r in rows))
         self.assertEqual((self.b.starts, self.b.stops), (0, 0))
+
+    def settle_monitor(self):
+        self.b.raw(7)
+        for _ in range(5):
+            r = self.b.step()
+        self.assertEqual(self.b.draws(), 0)
+        return r
+
+    def test_idle_monitor_keeps_polling_without_continuous_redraws(self):
+        b = self.b
+        first = self.settle_monitor()
+        # 630 iterations at 16 ms. A periodic refresh every 63 iterations.
+        self.assertEqual(b.draws(630), 10)
+        last = b.step()
+        self.assertEqual(last["samples"] - first["samples"], 40)
+        self.assertEqual(b.draws(), 0)
+
+    def test_monitor_redraws_on_visible_values_and_validity(self):
+        b = self.b
+        self.settle_monitor()
+        for op, a, c in ((1, 270000, 256000), (1, 270000, 220000),
+                         (2, 1, 0), (2, 0, 0), (10, 84, 0)):
+            b.raw(op, a, c)
+            b.step()
+            self.assertEqual(b.draws(), 1)
+            b.step()
+            self.assertEqual(b.draws(), 0)
+
+    def test_monitor_redraws_on_usb_phase_and_cancel_even_at_constant_pool(self):
+        b = self.b
+        self.settle_monitor()
+        b.key(4096)
+        b.step(0, 250, 3)  # first production and heartbeat
+        self.assertEqual(b.draws(), 1)
+        b.step(0, 250, 3)
+        self.assertEqual(b.draws(), 0)
+        for _ in range(5):
+            b.step(0, 250, 3)
+        self.assertEqual(b.draws(), 1)
+        b.raw(5, 1)
+        # ram_step cancels after publishing the last observation of Vivid.
+        # Repaint immediately, even before the next header reports RAM_ABORT.
+        b.step(0, 250, 3)
+        self.assertEqual(b.draws(), 1)
+        r = b.step(0, 250, 3)
+        self.assertEqual((r["phase"], r["film"], r["reason"]), (12, 0, 7))
 
     def test_cannot_start_without_local_arm(self):
         with self.assertRaisesRegex(monitor.MonitorError, "locally"):

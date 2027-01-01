@@ -210,7 +210,9 @@ int main(int argc, char **argv)
     if (!strcmp(sc, "--ram")) {
         int op; unsigned a,b;
         while (scanf("%d%u%u", &op, &a, &b) == 3) {
-            if (lab_ram(op, a, b)) return 3;
+            int result = lab_ram(op, a, b);
+            if (result < 0) return 3;
+            if (op == 15) { printf("DRAW %d\n", result); fflush(stdout); continue; }
             printf("GXCM ");
             for (unsigned i=0; i<sizeof lab_header; i++) printf("%02x", ((u8 *)&lab_header)[i]);
             printf("\n"); fflush(stdout);

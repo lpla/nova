@@ -96,6 +96,25 @@ int lab_ram(int op, u32 a, u32 b)
         if (held) return -1;
         gx80_trace = 1; gx80_cold_pool();
         break;
+    case 15: {
+        /* Count frame requests on a settled page. Keep polling independently,
+         * just like fw.c. No claim about the physical cost of rendering. */
+        if (!a) return !!menu_animating();
+        if (a > 4096 || !b || b > 1000) return -1;
+        u32 last = now_ms;
+        int frames = 0;
+        while (a--) {
+            now_ms += b;
+            lab_header.now = p_ticks();
+            ram_poll(p_ticks());
+            if (menu_animating() || now_ms - last >= 1000) {
+                menu_tick(now_ms);
+                last = now_ms;
+                frames++;
+            }
+        }
+        return frames;
+    }
     default: return -1;
     }
     return 0;

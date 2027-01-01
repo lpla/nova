@@ -40,6 +40,10 @@ The [RAM tests](../../developer/host/test_ram.py) include a separate trace from 
 
 `Bench.gx80_pool()` selects those measurements for the fixed 96,000-byte request. The simulated restart restores the initial pair. Setting manual pool sizes returns to the original synthetic model. Tests replay the former eager request and repeat the same home visits with the new policy. The latter preserves the initial pair until the shelf actually requests its extra labels. Opening the shelf can still split the pool. The trace models neither other allocations nor Panasonic's internal merging policy. Both builds of the simulator run these cases. The new policy still needs an on-camera repeat.
 
+### Monitor repainting
+
+Only the diagnostic page stops requesting a continuous animation once settled. A changed reading, validity, lease outcome, colour or phase requests a fresh frame. Keys, transitions, the display watchdog, the periodic one-second refresh and other tools keep their existing paths. The 250 ms sample gate is independent of drawing. In a stable synthetic window of 630 iterations at 16 ms the scheduler requests 10 frames instead of 630. This measures draw requests. Camera frame rate still needs a matched USB transfer experiment.
+
 ## Host operation
 
 For a prepared development camera only. Confirm DMC-GX80 firmware 1.3 and the instrumented build before proceeding. Use a separate test card, live view, a charged battery, no HDMI, no recording and a USB data cable. Close other USB clients. The engine requires libusb and the [existing NOVA Webcam interface](../webcam.md). The reader is idle with no options. No network service or driver is started.

@@ -111,6 +111,16 @@ def check(path):
     first = p.poll(False)
     if first["largest"] != p.largest:
         raise RuntimeError("Pool reading lost")
+    for _ in range(5):
+        p.call("menu_tick", p.now)
+        p.poll(False)
+    if p.call("menu_animating"):
+        raise RuntimeError("Idle monitor kept requesting frames")
+    p.largest -= 1
+    p.poll(False)
+    if not p.call("menu_animating"):
+        raise RuntimeError("A changed block size failed to request a frame")
+    p.call("menu_tick", p.now)
     p.call("menu_key", 4096, 4096)
     rows = [p.poll(False)]
     for _ in range(65):

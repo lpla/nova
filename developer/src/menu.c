@@ -1193,6 +1193,9 @@ void menu_tick(u32 now_ms)
 #endif
     if (T.accent != accent_set) { accent_src = T.accent; ui_theme(accent_src); accent_set = T.accent = C_ACCENT; T.accent_text = ui_gray(14); T.text = C_TEXT; T.dim = C_TEXT3; T.line = C_LINE; T.row = C_CARD; T.row_sel = C_ROW; }
     if (!g_open) return;
+#ifdef NOVA_RAM
+    if (ram_page()) ram_redraw = 0;
+#endif
     if (toast_pending) { menu_toast(toast_pending, 1500); toast_pending = 0; }
     int s = stk[sp].scr;
     if (s == SC_HOME || s == SC_PAGE || s == SC_LUT) list_tick(dt);
@@ -1230,7 +1233,13 @@ int menu_animating(void)
     if (s == SC_SHELF) m |= sh_pos.v != 0 || sh_pos.x != (sh_target << 16) || sh_drop.x != 0 || sh_loading;
     if (s == SC_HOME) m |= home_spin.x != 0;
     if (s == SC_DETAIL) m |= dt_spin.x != 0;
-    if (s == SC_APP) m = 1;
+    if (s == SC_APP) {
+#ifdef NOVA_RAM
+        m = ram_page() ? ram_redraw : 1;
+#else
+        m = 1;
+#endif
+    }
     if (s == SC_HOME || s == SC_PAGE || s == SC_LUT) m |= L.fling != 0;
     if (picker && pick_list) m |= sh_fling != 0 || sh_scroll.x != sh_scroll_to << 16;
     m |= sheet.x != ((picker || confirm || adj) ? Q16(1) : 0) || iris_on() || (tr_on && now - tr_t0 < 260) || tc.down || now - help_t0 < 300 || ui_toast_active(now);
