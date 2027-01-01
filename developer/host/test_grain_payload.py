@@ -160,16 +160,31 @@ class Grain(unittest.TestCase):
         self.assertEqual(c, self.chroma[:half] + self.rough[half:])
 
     def test_queue_and_idle_boundary(self):
-        self.band(1)
-        self.now += 200
-        self.assertEqual(self.band(2)[1], self.chroma)  # close together, no queue
-        self.now += 100
-        self.assertEqual(self.band(4), (self.rough, self.rough))  # two requests outstanding
-        self.now += 1499
-        self.assertEqual(self.band(4), (self.rough, self.rough))  # caught up but still held
-        self.now += 1500
-        self.assertEqual(self.band(5)[1], self.chroma)
-        self.assertEqual(self.stats()[:5], (5, 3, 2, 0, 0))
+        # Five shots per level. Keep the request counter running across series.
+        n = 0
+        for level in (1, 2, 3):
+            with self.subTest(level=level):
+                self.d.word(self.d.symbols["nova_g9_cfg"], 0x80000000 | level)
+                before = self.stats()
+                self.assertEqual(self.band(n + 1)[1], self.chroma)
+                self.assertEqual(self.stats()[7] >> 8, level)
+                self.now += 200
+                self.assertEqual(self.band(n + 2)[1], self.chroma)  # close together, no queue
+                self.now += 100
+                # Two requests outstanding. Keep both bands of this shot native.
+                native = (self.rough, self.rough)
+                self.assertEqual(self.band(n + 4, bands=2), native)
+                self.now += 100
+                self.assertEqual(self.band(n + 4, bands=2), native)
+                self.now += 1499  # since the last band, 1,599 ms since the first
+                self.assertEqual(self.band(n + 4), native)
+                self.now += 1500
+                self.assertEqual(self.band(n + 5)[1], self.chroma)
+                after = self.stats()
+                self.assertEqual(after[6] - before[6], 5)
+                self.assertEqual(tuple(a - b for a, b in zip(after[:5], before[:5])), (6, 3, 2, 0, 0))
+                n += 5
+                self.now += 1500
 
     def test_change_in_queue_does_not_split_the_current_picture(self):
         self.band(1, bands=2)
