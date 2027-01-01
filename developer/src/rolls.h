@@ -14,6 +14,7 @@ void roll_load(const char *key, int length, const char *value);
 void roll_finish(void);
 void roll_poll(u32 now, int allow);
 const char *roll_bind(int remove);
+const char *roll_recall(void);
 const char *roll_status(void);
 const char *roll_name(void);
 int roll_map(void);

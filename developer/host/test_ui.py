@@ -37,6 +37,7 @@ def exercise(br,url):
     p.locator("#faults summary").click()
     assert check("#busy")["busy"]==1
     assert p.locator("[data-a=restart]").is_disabled()
+    assert p.locator("[data-a=recall]").is_disabled()
     assert not check("#busy")["busy"]
     check("shelf")
     check("right")
@@ -60,6 +61,9 @@ def exercise(br,url):
     assert check('powerdown')['strength']==70
     assert check('amberup')['warm']==1
     assert "difiere" in p.locator("#changed").text_content()
+    restored = check("recall")
+    assert (restored["lens"], restored["film"], restored["strength"], restored["warm"]) == (1, "Portra 400", 80, 0)
+    assert "Receta recuperada" in p.locator("#notice").text_content()
     assert check('lens2')['strength']==80
     assert check('lens1')['strength']==80
     check('powerdown')
@@ -79,6 +83,7 @@ def exercise(br,url):
     s=check("restart")
     assert (s['strength'],s['warm'],s['tint'],s['contrast'],s['variant'],s['awb'])==(70,1,-1,5,1,0)
     check("forget")
+    assert p.locator("[data-a=recall]").is_disabled()
     assert check('restart')['bound']=='-'
     check("home")
     check("shelf")

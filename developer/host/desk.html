@@ -104,7 +104,7 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 <details><summary>Cómo probar las recetas</summary>
 <p>La primera sesión monta el fijo y luego el zoom. Cambia al fijo de 25 mm y comprueba la película activa. Vuelve al zoom y pulsa «Probar a 25 mm». El modelo del zoom sigue siendo el mismo.</p>
 <p>En Películas, elige otro carrete con las flechas y pulsa SET. Si ya era el activo, se descargará. DISP permite probar un carrete antes de confirmarlo. El cambio manual dura hasta el siguiente cambio de objetivo. «Guardar receta» vincula los ajustes visibles al objetivo y escribe la tarjeta virtual. «Cerrar y guardar» guarda los ajustes generales y las reglas ya vinculadas. Las pruebas temporales dejan intacta la receta asignada.</p>
-<p>Prueba el fijo al 70 % y con calidez +1. Cambia al zoom y vuelve al fijo sin guardar la receta. Después repite pulsando «Guardar receta» antes de cambiar. Reinicia para comparar los dos resultados.</p>
+<p>Prueba el fijo al 70 % y con calidez +1. Pulsa «Recuperar receta» para volver a los ajustes guardados. Repite el ajuste, pulsa «Guardar receta» y cambia al zoom. Al volver al fijo se recuperará tu nueva receta.</p>
 <p>Con dos o más recientes, activa «Memoria reducida» y observa los carretes laterales. Reinicia y consulta los datos de la tarjeta al arrancar. La carga automática puede cambiar el orden después de leerla.</p>
 <p>La pantalla procede del simulador en C. Los controles exteriores simulan el objetivo, el tiempo y la memoria. El tiempo virtual avanza con cada acción.</p>
 </details>
@@ -135,6 +135,7 @@ footer{padding:19px 0;margin-top:15px;border-top:1px solid var(--line);font-size
 </details>
 <p id="map"></p>
 <div id="changed" aria-live="polite"></div>
+<div class="row opts"><button data-a="recall" title="Vuelve a aplicar la película y los ajustes guardados para este objetivo">Recuperar receta</button></div>
 <div class="row opts"><button data-a="recipe" title="Sustituye la receta del objetivo simulado y guarda la tarjeta virtual">Guardar receta</button><button data-a="forget">Desvincular</button></div>
 <div id="notice" role="status"></div>
 </section>
@@ -219,6 +220,7 @@ function update(s,a){
  $('zoom').disabled=s.lens!==1;$('zoom').textContent=s.lens===1&&s.mm===25?'Volver a 18 mm':'Probar a 25 mm';
  const blocked=!!s.preview||!!s.busy||!!s.save_issue||!s.active||s.name==='-';
  document.querySelector('[data-a=recipe]').disabled=blocked||unavailable||full;
+ document.querySelector('[data-a=recall]').disabled=blocked||!!s.live||s.bound==='-';
  document.querySelector('[data-a=forget]').disabled=blocked||!assigned;
  updateLibrary(s);
  $('busy').checked=!!s.busy;
@@ -235,6 +237,7 @@ function update(s,a){
  else if(a==='cut') message='Arranque sin guardado previo.';
  else if(s.busy) message='Desbloquea la tarjeta virtual para volver a usarla.';
  else if(s.pending&&s.errors) message='Escritura pendiente. Vuelve a guardar.';
+ else if(a==='recall') message=s.status==='Applied'&&!s.differs?'Receta recuperada.':'No se pudo recuperar la receta.';
  else if(a==='recipe') message=s.status!=='Linked'||s.differs?'No se pudo vincular la receta.':s.pending?'Receta vinculada. Escritura pendiente.':'Receta guardada para este objetivo.';
  else if(a==='forget') message=s.bound==='-'?'Objetivo desvinculado.':'La asociación sigue activa.';
  else if(a==='restart') message=s.pending?'Reinicio aplazado. Hay cambios sin guardar.':'Proceso reiniciado.';

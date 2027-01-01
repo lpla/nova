@@ -1862,6 +1862,18 @@ Use this film when this lens is mounted
 = Aplica esta película al montar el objetivo
 
 # rolls.c
+Recall lens recipe
+= Recuperar receta
+
+# rolls.c
+Close menu to restore the saved film and settings for this lens
+= Cierra el menú para recuperar la película y los ajustes de este objetivo
+
+# rolls.c
+Close menu to apply
+= Cierra el menú para aplicar
+
+# rolls.c
 Unlink lens
 = Desvincular objetivo
 

@@ -162,6 +162,7 @@ static const char *const TEXT4[] = {"Off", "Low", "Standard", "High"};
 #if defined(CUBE_HOST) || NOVA_FW == 12
 static void lens_changed(item *it) { (void)it; roll_enable(); }
 static void lens_link(item *it) { menu_toast(tr(roll_bind(it->min)),2000); }
+static void lens_recall(item *it) { (void)it; menu_toast(tr(roll_recall()), 2000); }
 static const char *lens_info_text(item *it) { (void)it; return roll_name(); }
 static const char *lens_assignment(item *it) {
     (void)it;
@@ -178,6 +179,7 @@ static item it_looks[] = {
 #if defined(CUBE_HOST) || NOVA_FW == 12
  {"Film by lens", IT_TOGGLE, 0, IC_FILTER_VINTAGE, &roll_auto, 0,0, 0,0,0,0, lens_changed, 0, "Enable in P or A, close menu and wait one second", 0},
  {"Link current film", IT_ACTION, 0, IC_STAR, 0,0,0, 0,0,0,0, lens_link, 0, "Use this film when this lens is mounted", lens_info_text},
+ {"Recall lens recipe", IT_ACTION, 0, IC_FILTER_VINTAGE, 0,0,0, 0,0,0,0, lens_recall, 0, "Close menu to restore the saved film and settings for this lens", lens_assignment},
  {"Unlink lens", IT_ACTION, 0, IC_RESTART_ALT, 0,0,0, 1,0,0,0, lens_link, 0, "Remove this lens binding", lens_assignment},
 #endif
  {"Strength", IT_INT, 0, IC_TUNE, &cfg.look_strength, 0,0, 0,100,10,"%", look_changed, 0, "Film: blends its 3D LUT toward neutral (0) / full film (100). Other looks: camera curve to look", 0},

@@ -16,6 +16,7 @@ ARM=bool(os.getenv("NOVA_TEST_ARM"))
 BIN=(ROOT/os.environ.get("LAB_BIN","out/sim")).resolve()
 PORTRA,CHROME="Portra 400","Classic Chrome"
 LINK=" =Link_current_film S b12 :close b145"
+RECALL = TUNE + " =Recall_lens_recipe S b12"
 Z=":close :modeP :lens1 b145"
 P=":close :modeA :lens2 b145"
 MANUAL=":home b15 S b23 =Portra_400 S b44 K100 b34 D S b20 =Strength L L b14 B b34 :close b155"
@@ -204,6 +205,36 @@ class Recipes(unittest.TestCase):
         a,b=self.run_card(Z+" "+TUNE+" =Strength L :lens2"+LINK,Z)
         self.assertEqual((a["bound"],a["strength"],b["bound"],b["strength"]),(PORTRA,80,CHROME,80))
         self.assertEqual([s["bound_strength"] for s in self.run_card(P,Z)],[80,80])
+
+    def test_recall_waits_for_stable_read_and_preserves_manual_default(self):
+        manual = ":home b18 S b26 =Gold_200 S b40 :close b145"
+        original, gold, queued, early, recalled, idle = self.run_card(
+            Z, manual, RECALL, ":close b9", "b145", "b145")
+        for state in (gold, queued, early):
+            self.assertEqual((state["film"], state["table_sum"]), ("Gold 200", gold["table_sum"]))
+            self.assertEqual(state["recent"], gold["recent"])
+        self.assertEqual(queued["status"], "Waiting")
+        for state in (recalled, idle):
+            self.assertEqual((read(state), state["table_sum"]), (read(original), original["table_sum"]))
+            self.assertEqual(state["recent"], [CHROME, "Gold 200"])
+            self.assertEqual(state["manual"], gold["look"])
+        self.assertEqual(idle["writes"], recalled["writes"])
+        cold, prime = self.run_card(":close :lens0 b45", P)
+        self.assertEqual((cold["film"], prime["film"]), ("Gold 200", PORTRA))
+
+    def test_recall_rechecks_lens_and_respects_new_decisions(self):
+        tune = TUNE + " =Strength L L :close b145"
+        gold = ":home b18 S b26 =Gold_200 S b40 :close b145"
+        edited, busy, live, prime, manual = self.run_card(
+            Z + " " + tune,
+            ":busy " + RECALL + " :free :close b145",
+            ":home b18 =Live_LUT S b26 =Sepia S b22 " + RECALL + " :close b145",
+            ":home b18 =Live_LUT S b26 =Off S b22 " + RECALL + " :lens2 :close b145",
+            RECALL + " " + gold)
+        self.assertEqual((edited["strength"], busy["strength"], live["strength"]), (60, 60, 60))
+        self.assertEqual(live["live_name"], "Sepia")
+        self.assertEqual((prime["film"], prime["strength"]), (PORTRA, 80))
+        self.assertEqual((manual["film"], manual["status"]), ("Gold 200", "Manual"))
 
     def test_manual_choice_after_swap_in_open_menu(self):
         # No lens poll runs between mounting the prime and selecting Gold.

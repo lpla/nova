@@ -68,7 +68,8 @@ static int read_lens(lens_info *out) {
 }
 static int ready(void) {
 #ifdef CUBE_HOST
-    return sim_ready && (sim_dial==1 || sim_dial==2) && sim_mode==sim_dial;
+    extern int nova_fs_ok(void);
+    return sim_ready && nova_fs_ok() && (sim_dial==1 || sim_dial==2) && sim_mode==sim_dial;
 #elif defined(ROLL_V12)
     int mode = st_mode_dial();
     return (mode == ST_MODE_P || mode == ST_MODE_A) && mode == st_mode()
@@ -337,6 +338,21 @@ void roll_enable(void) {
     if (!roll_auto) { overlay=0; stable.name[0]=0; } /* keep the visible choice on disable */
     status=roll_auto?"Waiting":"Off";
 }
+const char *roll_recall(void) {
+    if (!roll_auto || feat_preview_active() || !lens_still_mounted())
+        return "Close menu and wait for lens";
+    if (cfg.lut) return "Live LUT active";
+    int i = find(&stable);
+    if (i < 0) return "Unassigned";
+    if (!bindings[i].recipe.film) return "Film unavailable";
+
+    /* Re-arm only. After the menu closes, roll_poll must identify the lens
+     * again and pass all the normal shooting and table checks. A subsequent
+     * manual choice can still supersede this request. */
+    roll_enable();
+    return "Close menu to apply";
+}
+
 const char *roll_bind(int remove) {
     if (!roll_auto || feat_preview_active() || !lens_still_mounted())
         return "Close menu and wait for lens";

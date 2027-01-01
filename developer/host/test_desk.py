@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the local HTTP bridge with a real C process and a fresh card."""
 import base64
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -68,6 +69,30 @@ class Desk(unittest.TestCase):
         t=self.get("touch",x=95,y=384)
         self.assertEqual(t["screen"]&255,1)
         self.get("normal")
+
+    def test_recall_restores_saved_tuning_without_changing_lenses(self):
+        with (tempfile.TemporaryDirectory(prefix="nova recall ") as tmp,
+              closing(Desktop(Path(tmp), arm=bool(os.getenv("NOVA_TEST_ARM")))) as app):
+
+            def act(action):
+                app.event({"action": action})
+                return app.state
+
+            act("lens2")
+            act("powerdown")
+            act("amberup")
+            saved = act("recipe")
+            self.assertEqual((saved["strength"], saved["warm"], saved["pending"]), (70, 1, 0))
+            act("powerdown")
+            act("amberdown")
+            act("busy")
+            self.assertEqual(act("recall")["strength"], 60)
+            act("free")
+            recalled = act("recall")
+            for key in ("lens", "film", "strength", "warm", "table_sum", "bound", "slots"):
+                self.assertEqual(recalled[key], saved[key], key)
+            self.assertEqual((recalled["status"], recalled["differs"]), ("Applied", 0))
+            self.assertEqual(act("restart")["strength"], 70)
 
     def test_faults_and_pending(self):
         # Independent virtual card, unrelated to the other HTTP workflow.

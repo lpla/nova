@@ -108,10 +108,14 @@ class Desktop:
     def event(self,data):
         if not isinstance(data,dict) or not isinstance(data.get("action"),str): raise ValueError()
         a=data["action"]
-        if a in ("recipe","forget"):
+        if a in ("recipe","forget","recall"):
             s=self.state
             if (s["busy"] or s["preview"] or s["save_issue"] or s["name"]=="-" or
                 not s["active"] or (a=="recipe" and (s["live"] or not s["look"]))):
+                return
+            if a == "recall":
+                if not s["live"] and s["bound"] != "-":
+                    self.send(TUNE + " =Recall_lens_recipe S b12 :close b145 " + SHELF)
                 return
             self.send(ACTIONS["link" if a=="recipe" else "unlink"])
             if ((a=="recipe" and self.state["status"]=="Linked" and not self.state["differs"])

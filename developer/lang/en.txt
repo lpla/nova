@@ -2317,6 +2317,15 @@ Link current film
 Use this film when this lens is mounted
 
 # rolls.c
+Recall lens recipe
+
+# rolls.c
+Close menu to restore the saved film and settings for this lens
+
+# rolls.c
+Close menu to apply
+
+# rolls.c
 Unlink lens
 
 # rolls.c
