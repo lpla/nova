@@ -1,0 +1,40 @@
+name: GX80 simulator
+
+on:
+  push:
+    branches: [lab/gx80]
+  pull_request:
+    branches: [lab/gx80]
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    name: ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [test, unicorn]
+    defaults:
+      run:
+        working-directory: developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare the ARM simulator
+        if: matrix.target == 'unicorn'
+        run: |
+          if ! test -x /usr/lib/llvm-18/bin/ld.lld || ! test -x /usr/lib/llvm-18/bin/llvm-objcopy; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends clang-18 llvm-18 lld-18
+          fi
+          python3 -m venv "$RUNNER_TEMP/arm"
+          "$RUNNER_TEMP/arm/bin/python" -m pip install --only-binary=:all: -r requirements-arm.txt
+          echo "$RUNNER_TEMP/arm/bin" >> "$GITHUB_PATH"
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Run against generated LUTs and temporary cards
+        run: make -j2 CC=clang ${{ matrix.target }}
