@@ -1185,13 +1185,25 @@ static int write_verified(const char *path, const char *buf, int n)
 }
 volatile u32 cfg_stats[6];                                              /* writes, write failures, skipped (equal), deferred (unsafe), loads ok, loads rejected */
 static u32 as_seen, as_written, as_change_t, as_check_t, as_key_t; static int as_init, as_force;
+/* Keep the last verified NEW through a failed rewrite of CFG. Even if
+ * the user undoes an edit, CFG may still need a repair after a short write. */
+static int preserve_new, as_failed;
+static u32 as_failed_at;
+enum { SAVE_MAX_TRIES = 3 };
 static int cfg_write_now(void)
 {
-    char *buf = nova_scratch; int n = cfg_serialize(buf); u32 h = fnv(buf, n);
-    int r = write_verified(NEW_PATH, buf, n);                            /* 1. the new text next to the old file */
-    if (r == 0) r = write_verified(CFG_PATH, buf, n);                    /* 2. the file itself */
-    if (r == 0) { p_file_remove(NEW_PATH); as_written = h; cfg_stats[0]++; return 0; }   /* 3. */
-    cfg_stats[1]++; return r;
+    char *buf = nova_scratch; int n = cfg_serialize(buf);
+    int r = preserve_new ? 0 : write_verified(NEW_PATH, buf, n);
+    if (!r) {
+        preserve_new = 1;
+        r = write_verified(CFG_PATH, buf, n);
+    }
+    if (r) { cfg_stats[1]++; return r; }
+    p_file_remove(NEW_PATH);
+    preserve_new = 0;
+    as_written = fnv(buf, n);
+    cfg_stats[0]++;
+    return 0;
 }
 static u32 as_any_t;
 static int cfg_write_safe_now(int open)                                 /* the conditions of the comment above */
@@ -1213,11 +1225,15 @@ void feat_autosave_tick(u32 now, int open)
     as_check_t = now;
     int n = cfg_serialize(nova_scratch); u32 h = fnv(nova_scratch, n);
     if (!as_init) { as_init = 1; as_seen = as_written = h; return; }      /* the state right after start-up counts as saved */
-    if (h != as_seen) { as_seen = h; as_change_t = now; }
-    if (h == as_written) { as_force = 0; return; }
+    if (h != as_seen) { as_seen = h; as_change_t = now; as_failed = 0; }
+    if (h == as_written && !preserve_new) { as_force = 0; return; }
+    if (as_failed >= SAVE_MAX_TRIES || (as_failed && now - as_failed_at < 2000u * as_failed)) return;
     if (!as_force && now - as_change_t < 2000) return;                   /* debounce: 2 s after the last change */
-    if (!cfg_write_safe_now(open)) { cfg_stats[3]++; return; }
-    as_force = 0; cfg_write_now();
+    extern int nova_fs_ok(void);
+    if (!cfg_write_safe_now(open) || !nova_fs_ok()) { cfg_stats[3]++; return; }
+    as_force = 0;
+    if (cfg_write_now()) { as_failed_at = now; ++as_failed; }
+    else as_failed = 0;
 }
 /* b21 (F.43): camera settings (NOVACSnn.BIN, G9 port 4) saved automatically and reloaded at NOVA start, switch
  * "Auto save + reload" (default on). Reload: at start-up, only when the file is valid and differs from the camera's current
@@ -1250,13 +1266,14 @@ static void cs_auto_tick(u32 now, int open)
 }
 void feat_save(void)                                                    /* "Save now": at the next safe moment, no debounce */
 {
-    as_force = 1; as_change_t = 0;
+    as_failed = 0; as_force = 1; as_change_t = 0;
     menu_toast(tr("Settings will be saved when the menu closes"), 1500);
 }
 const char *feat_cfg_state(void)
 {
     if (!as_init) return tr("Not loaded yet");
-    if (as_seen != as_written) return tr("Saving after the menu closes");
+    if (as_failed >= SAVE_MAX_TRIES) return tr("Save paused");
+    if (as_seen != as_written || preserve_new) return tr("Saving after the menu closes");
     return cfg_stats[0] ? tr("Saved") : tr("Up to date");
 }
 static int keyeq(const char *a, const char *b, int n) { for (int i = 0; i < n; i++) if (a[i] != b[i]) return 0; return b[n] == 0; }
@@ -1296,17 +1313,18 @@ static void cfg_parse(char *buf)
 int cfg_load_result;                                                     /* 1 NOVA.CFG, 2 NOVA.NEW, 0 no file, -1 damaged (defaults) */
 void feat_load(void)
 {
-    char *buf = nova_scratch; cfg_load_result = 0;
+    char *buf = nova_scratch; cfg_load_result = preserve_new = as_failed = 0;
     for (int k = 0; k < 2; k++) {
         int n = p_file_read(k ? NEW_PATH : CFG_PATH, buf, NOVA_SCRATCH - 1);
         if (n <= 0) continue;
         if (n >= NOVA_SCRATCH - 1 || !cfg_valid(buf, n)) { cfg_load_result = -1; cfg_stats[5]++; continue; }
-        buf[n] = 0; cfg_parse(buf); cfg_load_result = k + 1; cfg_stats[4]++; return;
+        buf[n] = 0; cfg_parse(buf); preserve_new = k; cfg_load_result = k + 1; cfg_stats[4]++; return;
     }
 }
 /* "Reset NOVA settings": everything back to the defaults and switched off, the file removed (the next change writes a new one) */
 void feat_reset_all(void)
 {
+    preserve_new = as_failed = 0;
     p_file_remove(CFG_PATH); p_file_remove(NEW_PATH);
     feat_defaults(); s9_cfg_defaults();
     feat_apply_look(); feat_apply_rec_limit(); feat_apply_video(); feat_apply_sscan(); feat_apply_ecm(); feat_apply_assist(); feat_apply_native(); feat_apply_camui();
