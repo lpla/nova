@@ -1,5 +1,5 @@
 /* Simulator only. Four private files, no virtual pass-through to a real card. */
-static int fs_ready = 1, simulated_half, tear_write;
+static int fs_ready = 1, tear_write;
 static char cfg_file[768], tmp_file[768], slot_a[768], slot_b[768];
 int c24_fix_extra;
 volatile u32 nova_card_events;

@@ -10,7 +10,7 @@ void *p_memset(void *d,int c,u32 n) { u8 *b=d; while (n--) *b++=(u8)c; return d;
 u32 p_ticks(void) { return now_ms+754000; }
 int c24_fix_extra;
 volatile u32 nova_card_events;
-static int simulated_half, tear_write;
+static int tear_write;
 static int fs_ready = 1;
 int nova_fs_ok(void) { return fs_ready; }
 int g9cs_current_crc(int slots,u32 *out) { (void)slots;(void)out;return -1; }

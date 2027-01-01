@@ -87,6 +87,8 @@ static void emit_state(void) {
     int pending=lab_pending();
     printf(",\"contrast\":%d,\"texture\":%d,\"bound_strength\":%d,\"differs\":%d,\"slots\":%d,\"save_issue\":%d",
            cfg.t_contrast,cfg.grain_type,roll_bound_strength(),roll_differs(),roll_slots(),lab_save_issue);
+    /* Keep "texture" as the original grain_type alias for older traces. */
+    printf(",\"grain_type\":%d,\"video_texture\":%d",cfg.grain_type,cfg.texture);
     printf(",\"animating\":%d,\"pending\":%d,\"busy\":%d",menu_animating(),pending,!fs_ready);
     printf(",\"wide\":%d,\"tele\":%d,\"mm\":%d",sim_lens.wide,sim_lens.tele,lens_id==1?zoom_mm:sim_lens.wide);
     printf(",\"lens\":%d,\"name\":",lens_id);json_text(roll_name());
@@ -138,8 +140,9 @@ static int lab_token(char *t) {
     else if(!strcmp(t,":switch")) { sim_mode=2; sim_dial=1; }
     else if(!strcmp(t,":video")) sim_ready=0;
     else if(!strcmp(t,":still")) sim_ready=1;
-    else if(!strcmp(t,":half")) simulated_half=1;
-    else if(!strcmp(t,":up")) simulated_half=0;
+    else if(!strcmp(t,":half")) simulated_shutter=K_HALF;
+    else if(!strcmp(t,":full")) simulated_shutter=3;
+    else if(!strcmp(t,":up")) simulated_shutter=0;
     else if(!strcmp(t,":live")) cfg.lut=1;
     else if(!strcmp(t,":unlive")) cfg.lut=0;
     else if(!strcmp(t,":reset")) feat_reset_all();

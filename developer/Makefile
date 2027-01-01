@@ -31,6 +31,7 @@ test: all check test-reader out/test-cube out/test-utf8
 	$(PYTHON) host/test_regressions.py
 	$(PYTHON) host/test_recipes.py
 	$(PYTHON) host/test_library.py
+	$(PYTHON) host/test_shooting.py
 arm-check:
 	$(PYTHON) host/arm_check.py
 arm-build:
@@ -49,6 +50,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_regressions.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_recipes.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_library.py
+	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_shooting.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_saves.py
 clean:
@@ -73,6 +75,7 @@ unicorn: out/arm-lab.bin out/fixture.bin
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_recipes.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_library.py
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_shooting.py
 run-arm: out/arm-lab.bin out/fixture.bin
 	$(PYTHON) host/desk.py --arm
 
