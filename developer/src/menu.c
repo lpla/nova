@@ -134,6 +134,10 @@ static int selectable(const item *it) { return it && it->type != IT_HEADER; }
 static void value_text(const item *it, char *b)
 {
     b[0] = 0;
+    if (it->val == &cfg.grain && feat_grain_pending()) {
+        s_cat(b, i18n_lang() == LANG_ES ? "Inactivo (SET)" : "Inactive (SET)");
+        return;
+    }
     if (it->info) { const char *s = it->info((item *)it); if (s) s_cat(b, s); return; }
     if (it->type == IT_TOGGLE && it->val) s_cat(b, *it->val ? "On" : "Off");
     else if (it->type == IT_CHOICE && it->val && it->choices) s_cat(b, it->choices[clampi(*it->val, 0, it->nch - 1)]);
@@ -588,7 +592,12 @@ static void pick_apply(int k)
         if (k >= 0 && k < it->nch) show_luts(LUT_ALL, groups.first[k]);
         return;
     }
-    if (it && it->val && k >= 0 && k < it->nch && *it->val != k) { *it->val = k; if (it->changed) it->changed(it); }
+    if (!it || !it->val || k < 0 || k >= it->nch) return;
+    /* A saved grain level is dormant at boot. Confirming it is an explicit
+     * opt-in. Opening or dismissing the picker must leave it dormant. */
+    if (*it->val == k && !(it->val == &cfg.grain && feat_grain_pending())) return;
+    *it->val = k;
+    if (it->changed) it->changed(it);
 }
 static void lut_op_changed(item *it) { (void)it; lp_idx = -2; if (cfg.lut) feat_apply_engine(); }
 static item lut_op_item = { "Opacity", IT_INT, 0, IC_LAYERS, &ui_lut_strength, 0, 0, 0, 100, 10, "%", lut_op_changed, 0, "0% = the base only (camera style, or plain V-Log L), 100% = the full LUT", 0 };

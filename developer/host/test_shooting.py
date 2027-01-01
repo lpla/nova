@@ -147,6 +147,22 @@ class Shooting(unittest.TestCase):
                           for s in (fine, rough, saved, cold, changed, off)],
                          [(1, 1), (1, 0), (1, 1), (0, 0), (2, 2), (0, 0)])
 
+    def test_confirm_saved_grain_after_boot_without_changing_strength(self):
+        for kind, change in ((0, ""), (1, " =Grain_type R")):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                card = Path(tmp)
+                boot(card, ":off " + SHELF + " =Portra_400 S b44 " + TUNE +
+                     change + " =Grain_(photos) R b14" + SAVE)
+                cold, opened, cancelled, accepted = boot(
+                    card, TUNE + " =Grain_(photos) b18", "S b16", "B b16", "S b16 S b16")
+                for s in (cold, opened, cancelled, accepted):
+                    self.assertEqual((s["grain"], s["grain_type"]), (2, kind))
+                for s in (cold, opened, cancelled):
+                    self.assertEqual((s["grain_stage"], s["lumix_stage"]), (0, 0))
+                self.assertEqual((accepted["grain_stage"], accepted["lumix_stage"]), (1, 1 - kind))
+                again, = boot(card, "b18")
+                self.assertEqual((again["grain_stage"], again["lumix_stage"]), (0, 0))
+
     def test_grain_refusals_leave_the_reported_fallback(self):
         for fault, expected, message in (
                 (":grain_mismatch", (1, 0, 0), "left off"),

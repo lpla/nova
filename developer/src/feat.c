@@ -179,6 +179,7 @@ int feat_grain_level(void)
     if (cfg.grain > 0) return cfg.grain - 1;
     return cfg.look > 0 && cfg.look <= n_looks ? looks[cfg.look - 1].grain : 0;
 }
+int feat_grain_pending(void) { return !grain_session && feat_grain_level() > 0; }
 static int grain_apply(void)
 {
     int lv = feat_grain_level();

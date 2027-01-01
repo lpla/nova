@@ -75,6 +75,7 @@ int  feat_film_is_lut(int lk); int feat_film_nvar(int lk); const char *feat_film
 int  feat_film_lut_index(int lk, int var); int feat_film_table(int lk, int var, u8 *dst); int feat_film_curve_y(const u8 *tab, int s, int x14);
 int  feat_hw_table(u8 *dst);
 int  feat_grain_level(void);
+int  feat_grain_pending(void);  /* Saved nonzero level awaiting explicit opt-in this session. */
 int  feat_grain_changed(void);  /* Negative only if this change produced a warning in feat_status(). */
 void feat_apply_sscan(void); void feat_apply_ecm(void); int feat_sscan_text(char *b);
 void feat_webcam_toggle(void); const char *feat_webcam_text(void); int feat_webcam_running(void);                /* Live LUT, instant tone/saturation, WB shift: publishes a new plan for the push hook */
