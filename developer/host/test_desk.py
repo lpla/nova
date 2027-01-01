@@ -115,7 +115,7 @@ class Desk(unittest.TestCase):
             self.assertEqual(err.exception.code,403)
 
     def test_pack_import_checks_before_use(self):
-        data=(pack.ROOT/"host/data/NOVALUTS.BIN").read_bytes()
+        data=pack.simulator_luts().read_bytes()
         archive=self.root/"pack.zip"
         with zipfile.ZipFile(archive,"w") as z:
             z.writestr("data/NOVALUTS.BIN",data)

@@ -60,8 +60,7 @@ class Desktop:
         for f in ("NOVA.CFG","NOVA.NEW"):
             if (self.card/f).is_symlink():
                 raise RuntimeError("Se necesita una tarjeta virtual sin enlaces.")
-        self.pack=pack.data_file("NOVALUTS.BIN")
-        if not self.pack.is_file(): self.pack=OUT/"fixture.bin"
+        self.pack=pack.simulator_luts()
         pack.read(self.pack)
         self.proc=None
         self.boots=0

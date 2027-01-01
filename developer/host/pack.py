@@ -10,6 +10,11 @@ def data_file(name):
     candidate=ROOT/"out"/name
     return candidate if candidate.is_file() else ROOT/"host/data"/name
 
+def simulator_luts():
+    """Only the simulator may fall back to generated data on a fresh checkout."""
+    local = data_file("NOVALUTS.BIN")
+    return local if local.is_file() else ROOT / "out/fixture.bin"
+
 N,ROW=326,2212
 SIZE=8+N*ROW
 

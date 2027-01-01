@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pack import simulator_luts
 
 ROOT = Path(__file__).resolve().parents[1]
 CHROME, PORTRA = "Classic Chrome", "Portra 400"
@@ -14,7 +15,7 @@ CHROME, PORTRA = "Classic Chrome", "Portra 400"
 
 def run_sim(exe, card, commands, fault="", demo=False):
     env = {k:v for k,v in os.environ.items() if not k.startswith("LAB_")}
-    env.update(LAB_CARD=str(card), LAB_LUT=str(ROOT/"host/data/NOVALUTS.BIN"),
+    env.update(LAB_CARD=str(card), LAB_LUT=str(simulator_luts()),
                NOVALANG=str(ROOT/"host/data/NOVALANG.BIN"), LAB_READER_FAULT=fault)
     if demo:
         env["LAB_DEMO"] = "1"

@@ -35,7 +35,8 @@ class Simulator:
             if len(fields)==3 and fields[2].startswith("lab_"):
                 self.symbols[fields[2]]=int(fields[0],16)
         self.vm.mem_write(self.symbols["lab_pack"],pack.read(Path(lut)))
-        self.copy("lab_lang", (pack.ROOT/"host/data/NOVALANG.BIN").read_bytes(),65536)
+        language = pack.ROOT / "host/data/NOVALANG.BIN"
+        self.copy("lab_lang", language.read_bytes() if language.is_file() else b"", 65536)
         self.files={"lab_cfg":self.card,"lab_new":self.card.with_suffix(".NEW")}
         self.prev={}
         for name,path in self.files.items():
@@ -141,7 +142,7 @@ class Simulator:
 
 def tests():
     with tempfile.TemporaryDirectory() as d:
-        lut=pack.data_file("NOVALUTS.BIN")
+        lut=pack.simulator_luts()
         sim=Simulator(d,lut)
         a=sim.advance("b3 :close :video :lens2 b45")
         assert a["look"]==0,a

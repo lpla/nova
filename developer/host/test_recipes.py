@@ -8,9 +8,10 @@ import tempfile
 import unittest
 
 from desk import TUNE
+from pack import simulator_luts
 
 ROOT=Path(__file__).resolve().parents[1]
-PACK=ROOT/"host/data/NOVALUTS.BIN"
+PACK=simulator_luts()
 ARM=bool(os.getenv("NOVA_TEST_ARM"))
 BIN=(ROOT/os.environ.get("LAB_BIN","out/sim")).resolve()
 PORTRA,CHROME="Portra 400","Classic Chrome"

@@ -8,9 +8,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pack import simulator_luts
 
 ROOT=Path(__file__).resolve().parents[1]
-PACK=ROOT/"host/data/NOVALUTS.BIN"
+PACK=simulator_luts()
 LANG=ROOT/"host/data/NOVALANG.BIN"
 ARM=bool(os.getenv("NOVA_TEST_ARM"))
 BIN=(ROOT/os.environ.get("LAB_BIN","out/sim")).resolve()
@@ -122,7 +123,7 @@ class Regression(unittest.TestCase):
         self.assertFalse(self.step("b55")["animating"])
         self.assertFalse(self.step("B b55")["animating"])
 
-    def test_spanish_tab_edges_and_navigation(self):
+    def test_tab_edges_and_navigation(self):
         s=self.step(":close :lens2 b45 :home b20 S b25 M1 b12 t212,52 b28")
         self.assertEqual((s["screen"],s["sel"]),(258,7))
         s=self.step("t108,52 b28")
@@ -134,10 +135,11 @@ class Regression(unittest.TestCase):
 
     def test_full_hint_strip(self):
         self.step(":close :lens2 b45 :home b20 S b25 M0 b12")
-        # Right padding should be empty, with the final translated label visible.
+        # The final hint ends at x=691 in Spanish and x=664 in stock English.
+        # Keep the right margin clear and check the last word in both layouts.
         def bright(x,w): return max(self.crop(x,449,w,23))
         self.assertLess(bright(700,20),80)
-        self.assertGreater(bright(670,22),80)
+        self.assertGreater(bright(670 if LANG.is_file() else 643,22),80)
 
     def test_lut_failure_preserves_film_and_recent(self):
         s=self.step("b5 S b25 =Classic_Chrome S b42")

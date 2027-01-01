@@ -49,13 +49,13 @@ out/arm-lab.elf: $(SOURCES) $(HEADERS) host/arm_lab.ld | out
 out/arm-lab.bin: out/arm-lab.elf
 	llvm-objcopy -O binary $< $@
 	llvm-nm --defined-only $< >out/arm-lab.sym
-unicorn: out/arm-lab.bin
+unicorn: out/arm-lab.bin out/fixture.bin
 	$(PYTHON) host/unicorn_lab.py --test
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_regressions.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_recipes.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_library.py
-run-arm: out/arm-lab.bin
+run-arm: out/arm-lab.bin out/fixture.bin
 	$(PYTHON) host/desk.py --arm
 
 # Exercise the non-CUBE_HOST reader in isolation, using only synthetic inputs.
@@ -71,5 +71,5 @@ out/reader-%.o: out/reader-src/rolls.c $(HEADERS)
 out/reader-%: out/reader-%.o $(READER_COMMON) $(HEADERS)
 	$(CC) $(COMMON) $(CFLAGS) $(READER_COMMON) $< -o $@
 .PHONY: test-reader
-test-reader: out/sim out/reader-12 out/reader-13
+test-reader: out/fixture.bin out/reader-12 out/reader-13
 	$(PYTHON) host/test_reader.py

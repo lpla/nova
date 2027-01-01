@@ -12,20 +12,33 @@ static void change_lens(int n) {
     sim_lens=lenses[lens_id];
 }
 static int fixture(const char *file) {
+    /* A handful of stable menu labels let the same tests drive this catalog
+     * and a local release pack. All color data below is synthetic. */
+    static const char *const labels[] = {
+        [0] = "Identity (test)", [4] = "Bleach bypass", [5] = "Cool matte",
+        [7] = "Sepia", [10] = "False colour"
+    };
     FILE *f=fopen(file,"wb"); if(!f) return 1;
     const unsigned n=LOOKS_PACK_RECORDS;
     u8 h[8]={'N','L','U','T',n&255,n>>8,2212&255,2212>>8};
     if(fwrite(h,1,8,f)!=8) return 1;
     for(unsigned i=0;i<n;i++) {
         u8 row[2212]={0};
-        snprintf((char *)row,20,"TEST %03u",i);
+        if (i < sizeof labels / sizeof labels[0] && labels[i])
+            snprintf((char *)row, 20, "%s", labels[i]);
+        else
+            snprintf((char *)row, 20, "LAB %03u", i);
         for(int k=0;k<n_looks;k++)
             if(looks[k].lut==(int)i && looks[k].lutname)
                 snprintf((char *)row,20,"%.19s",looks[k].lutname);
-        row[20]=1; row[21]=7;
+        row[20] = (u8)(i < 10 || i == 14 ? 0 : i < 14 ? 1 : 2 + (i - 15) / 40);
         for(int k=0;k<729;k++) {
             const int node[3]={k/81,(k/9)%9,k%9};
             for(int j=0;j<3;j++) row[24+3*k+j]=(u8)(node[j]==8?63:8*node[j]);
+            /* Distinct midtones exercise both the chart and the strength
+             * curve. Keep the end points and the identity entry untouched. */
+            if (i && node[0] > 0 && node[0] < 8)
+                row[24 + 3*k] = (u8)(8*node[0] + (int)(i % 13) - 6);
         }
         /* Six-bit Y, Cb, Cr identity grid plus a diagnostic node at black. */
         row[24]=(u8)(i&63); row[25]=(u8)(i>>6);
