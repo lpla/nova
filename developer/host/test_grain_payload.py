@@ -89,13 +89,14 @@ class GrainNotice(unittest.TestCase):
             self.assertEqual(self.toasts, [])
 
 
-class Grain(unittest.TestCase):
+class GrainBench(unittest.TestCase):
     BASE = 0x21000000
     Y, C, OUT_Y, OUT_C = (0x21001000, 0x21002000, 0x21003000, 0x21004000)
     STRIDE, H = 32, 4
 
-    def setUp(self):
-        d = self.d = StubImage(IMAGE)
+    def setup_grain(self, image):
+        d = self.d = StubImage(image, local=("hdr_mem",))
+        self.assertEqual(d.ram, "grain_diag_open" in d.symbols)
         for address in (self.BASE, self.Y, self.C, self.OUT_Y, self.OUT_C):
             d.page(address)
         self.now = 2000
@@ -110,11 +111,14 @@ class Grain(unittest.TestCase):
         d.vm.mem_write(self.Y, self.luma)
         d.vm.mem_write(self.C, self.chroma)
         d.stub(0xE31D2, self.blend)
-        d.stub(0x325E8, lambda *_: self.now)
+        d.stub(0x325E8, lambda *_: self.now & 0xFFFFFFFF)
         d.stub(0x2E6F0, lambda ptr, *_: d.word(ptr, 58))
-        d.stub(0x2CE18, lambda tid, value, _: self.priorities.append((tid, value)))
+        d.stub(0x2CE18, self.priority)
         d.stub(0x20BB2, lambda at, size, _: self.flushes.append((at, size)))
         d.word(d.symbols["nova_g9_cfg"], 0x80000001)  # Lumix Low
+
+    def priority(self, tid, value, _):
+        self.priorities.append((tid, value))
 
     def blend(self, rq, *_):
         self.assertEqual(rq, self.rq)
@@ -126,11 +130,11 @@ class Grain(unittest.TestCase):
     def stats(self):
         return struct.unpack("<9I", self.d.vm.mem_read(self.d.symbols["nova_g9_stats"], 36))
 
-    def band(self, n, *, forced=True, playback=False, bands=1, fmt=0, width=32):
+    def band(self, n, *, forced=True, playback=False, bands=1, fmt=0, width=32, full_height=None):
         d = self.d
         d.word(d.symbols["grain_req"], (n << 1) | int(forced))
         d.word(self.BASE + 4, width)
-        d.word(self.BASE + 8, self.H * bands)
+        d.word(self.BASE + 8, self.H * bands if full_height is None else full_height)
         d.word(self.BASE + 20, self.Y)
         fields = [0] * 20
         fields[:3] = fmt, width, self.H
@@ -145,6 +149,11 @@ class Grain(unittest.TestCase):
         self.assertEqual(d.vm.mem_read(self.Y, self.length), self.luma)
         self.assertEqual(d.vm.mem_read(self.C, self.length), self.chroma)
         return tuple(bytes(d.vm.mem_read(a, self.length)) for a in (self.OUT_Y, self.OUT_C))
+
+
+class Grain(GrainBench):
+    def setUp(self):
+        self.setup_grain(IMAGE)
 
     def test_luma_only_and_worker_priority(self):
         y, c = self.band(1)

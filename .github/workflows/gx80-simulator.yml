@@ -68,6 +68,7 @@ jobs:
           python3 host/test_ram_payload.py out/gx80-fw13/ram-a
           python3 host/test_restore_payload.py out/gx80-fw13/ram-a
           python3 host/test_grain_payload.py out/gx80-fw13/ram-a
+          python3 host/test_grain_timing.py out/gx80-fw13/ram-a
           git diff --exit-code HEAD
           git status --short
           test -z "$(git status --porcelain)"

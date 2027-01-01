@@ -1,6 +1,7 @@
 /* Synthetic pool and GXCM header. Uses the camera's actual lease policy.
  * No firmware, host USB or camera I/O. Inputs are scenarios, never pointers. */
 #include "../src/usbcam.h"
+#include "../src/graindiag.h"
 
 ucam_hdr lab_header;
 static u32 total = 280000, largest = 256000, held, faults;
@@ -50,7 +51,7 @@ static void ram_boot(void)
     lab_header.magic = UCAM_MAGIC;
     lab_header.version = UCAM_VERSION;
     lab_header.hdr_size = UCAM_HDR_SIZE;
-    lab_header.caps = UCAM_CAP_RAM;
+    lab_header.caps = UCAM_CAP_RAM | UCAM_CAP_GRAIN;
     ram_reset();
 }
 
@@ -115,6 +116,15 @@ int lab_ram(int op, u32 a, u32 b)
         }
         return frames;
     }
+    case 16: grain_diag_open(); break;
+    case 17:
+        /* Synthetic two-band shot for the UI and transport. The firmware
+         * test exercises the real decision instead of passing in a path. */
+        if (a < GRAIN_LUMIX || a > GRAIN_NATIVE || b < 1 || b > 3) return -1;
+        grain_diag_band(a, b, 0, 10, 12, a == GRAIN_LUMIX ? 23 : 12);
+        grain_diag_band(GRAIN_CONTINUE, b, 1, 37, 42, a == GRAIN_LUMIX ? 56 : 42);
+        break;
+    case 18: grain_diag_reject(); break;
     default: return -1;
     }
     return 0;

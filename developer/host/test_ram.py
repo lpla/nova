@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import grain_monitor as grain
 import ram_monitor as monitor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -124,6 +125,80 @@ class TestRAM(unittest.TestCase):
         r = b.step()
         self.assertTrue(r["flags"] & monitor.PAGE)
         self.assertEqual((r["requested"], r["granted"], r["refused"], r["released"]), (0, 0, 0, 0))
+
+    def test_grain_history_is_read_only_and_replays_while_idle(self):
+        b = self.b
+        b.raw(16)
+        self.assertEqual(grain.collect(b.raw, b.clock, b.sleep)["shots"], [])
+        self.assertLessEqual(b.draws(8, 100), 4)
+        for path in (1, 2, 3, 1, 4, 1, 1):
+            b.raw(17, path, 2)
+        self.assertTrue(b.draws())
+        for key in (64, 32, 4096):  # older, newer, SET must never arm colour
+            row = b.key(key)
+            self.assertEqual((row["phase"], row["camera"], row["requested"]), (0, 0, 0))
+        self.assertFalse(b.key(1)["flags"] & monitor.MENU)
+        result = grain.collect(b.raw, b.clock, b.sleep)
+        self.assertEqual([s["result"] for s in result["shots"]],
+                         ["lumix", "rough_queue", "rough_hold", "lumix", "native", "lumix", "lumix"])
+        self.assertEqual(result["shots"][0], dict(id=1, bands=2, level="standard", result="lumix",
+                                                 span_ms=46, work_ms=32, extra_ms=25))
+        self.assertFalse(result["incomplete"])
+        b.raw(18)
+        self.assertTrue(grain.collect(b.raw, b.clock, b.sleep)["incomplete"])
+        b.raw(8)
+        self.assertEqual(grain.collect(b.raw, b.clock, b.sleep)["shots"], [])
+
+    def test_grain_rejects_torn_unsupported_and_inconsistent_headers(self):
+        b = self.b
+        b.raw(17, 2, 3)
+        raw = b.raw()
+        for offset in (0x164, 0x1E0, 0x1FC):
+            bad = bytearray(raw)
+            struct.pack_into("<I", bad, offset, 0)
+            self.assertIsNone(grain.decode(bad))
+        for offset, value in ((0x7C, 64), (0x1E8, 2), (0x1EC, 0), (0x1F4, 123), (0x1F8, 1)):
+            bad = bytearray(raw)
+            struct.pack_into("<I", bad, offset, value)
+            with self.assertRaises(monitor.MonitorError):
+                grain.decode(bad)
+        with self.assertRaisesRegex(monitor.MonitorError, "recording"):
+            grain.decode(b.raw(0, 250, 1))
+
+    def test_grain_reader_never_merges_sessions_or_fills_gaps(self):
+        b = self.b
+        for _ in range(3):
+            b.raw(17, 1, 1)
+        first = b.raw()
+        with self.assertRaisesRegex(monitor.MonitorError, "10 s"):
+            grain.collect(lambda: first, b.clock, b.sleep)
+        second = bytearray(b.raw())
+        struct.pack_into("<I", second, 0x16C, 99)  # epoch
+        b.raw(17, 2, 1)
+        for changed in (second, b.raw()):
+            with self.assertRaisesRegex(monitor.MonitorError, "changed"):
+                grain.collect(iter([first, changed]).__next__, b.clock, b.sleep)
+
+    def test_grain_reader_only_requests_header_and_releases_interface(self):
+        cam = monitor.camera_module()
+        usb = Mock()
+        with patch.object(monitor, "camera_module", return_value=cam), \
+                patch.object(grain, "header_address", return_value=1234), \
+                patch.object(cam, "LibUsb", return_value=usb), \
+                patch.object(cam.E2Transport, "read", side_effect=[self.b.raw(), self.b.raw()]) as read:
+            self.assertFalse(grain.read_usb(None)["shots"])
+            self.assertEqual([call.args for call in read.call_args_list], [(1234, 512)] * 2)
+            usb.close.assert_called_once()
+        usb.reset_mock()
+        with patch.object(monitor, "camera_module", return_value=cam), \
+                patch.object(grain, "header_address", return_value=1234), \
+                patch.object(cam, "LibUsb", return_value=usb), \
+                patch.object(cam.E2Transport, "_one_raw", side_effect=cam.UsbError("offline")) as read:
+            with self.assertRaisesRegex(cam.UsbError, "offline"):
+                grain.read_usb(None)
+            read.assert_called_once()
+            usb.reset.assert_not_called()
+            usb.close.assert_called_once()
 
     def test_only_first_shelf_frame_requests_labels(self):
         b = self.b
