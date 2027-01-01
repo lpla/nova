@@ -59,6 +59,10 @@ class Bench:
         self.raw(13)
         return self.step()
 
+    def gx80_pool(self):
+        self.raw(14)
+        return self.step()
+
     def arm(self):
         self.raw(7)
         self.raw()
@@ -147,6 +151,52 @@ class TestRAM(unittest.TestCase):
         b.arm()
         rows = b.run()
         self.assertEqual((rows[0]["leased"], rows[-1]["released"], rows[-1]["leased"]), (96000, 1, 0))
+
+    def test_gx80_trace_replays_original_three_openings(self):
+        b = self.b
+        first = b.gx80_pool()
+        self.assertEqual((first["free_bytes"], first["largest"]), (294232, 294224))
+        for visit in range(3):
+            if visit:
+                b.reopen()
+            b.raw(3, 1)  # old firmware requested textures on every open
+            opened = b.step()
+            self.assertEqual((opened["free_bytes"], opened["largest"], opened["leased"]),
+                             (294232, 198216, 0) if visit else (198224, 198216, 96000))
+            self.assertEqual((opened["refused"], opened["lease_reason"]), (visit, 4 if visit else 0))
+            closed = b.key(1)
+            self.assertEqual((closed["free_bytes"], closed["largest"], closed["leased"],
+                              closed["released"]), (294232, 198216, 0, 1))
+
+    def test_gx80_trace_defers_split_until_shelf_and_resets_on_restart(self):
+        b = self.b
+        b.gx80_pool()
+        for _ in range(3):
+            b.key(1)
+            r = b.reopen()
+            self.assertEqual((r["requested"], r["free_bytes"], r["largest"]), (0, 294232, 294224))
+        self.assertEqual(b.key(4096)["leased"], 96000)
+        self.assertEqual(b.key(1)["largest"], 198216)
+        r = b.reopen()  # remembered shelf, same pool
+        self.assertTrue(r["flags"] & monitor.COMPACT)
+        self.assertEqual((r["leased"], r["refused"], r["lease_reason"]), (0, 1, 4))
+        b.raw(8)
+        self.assertEqual(b.step()["largest"], 294224)
+        self.assertEqual(b.reopen()["leased"], 96000)
+
+    def test_gx80_trace_release_failure_and_manual_profile(self):
+        b = self.b
+        b.gx80_pool()
+        b.key(4096)
+        b.raw(2, 4)
+        r = b.key(1)
+        self.assertEqual((r["free_bytes"], r["released"], r["release_errors"], r["leased"]),
+                         (198224, 0, 1, 96000))
+        b.raw(2, 0)
+        b.raw(8)
+        b.raw(1, 280000, 256000)
+        self.assertEqual(b.reopen()["free_bytes"], 184000)
+        self.assertEqual(b.key(1)["largest"], 256000)
 
     def test_paired_cycle_and_restoration(self):
         b = self.b

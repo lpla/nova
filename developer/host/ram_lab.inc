@@ -6,6 +6,15 @@ ucam_hdr lab_header;
 static u32 total = 280000, largest = 256000, held, faults;
 static u32 ram_labels[24000];
 static int bars = 3, shooting = 1;
+/* Optional replay of one GX80 1.3 session with the 96,000-byte shelf.
+ * The 8 extra bytes and post-release largest block are observations.
+ * They do not describe the allocator for other request sizes. */
+static int gx80_trace;
+static void gx80_cold_pool(void)
+{
+    total = 294232;
+    largest = 294224;
+}
 
 volatile ucam_hdr *ucam_ram_header(void) { return &lab_header; }
 int p_plain_shooting(void) { return shooting; }
@@ -14,8 +23,9 @@ static int pool3_recording(void) { return p_recording(); }
 int p_pool3(u32 r[3])
 {
     if (faults & 1) return -1;
-    r[1] = total > held ? total - held : 0;
-    r[2] = largest > held ? largest - held : 0;
+    u32 used = held + (gx80_trace && held == 96000 ? 8u : 0u);
+    r[1] = total > used ? total - used : 0;
+    r[2] = largest > used ? largest - used : 0;
     return 0;
 }
 static int pool3_get(u32 bytes, void **p)
@@ -28,6 +38,7 @@ static int pool3_get(u32 bytes, void **p)
 static int pool3_release(void *p)
 {
     if ((faults & 4) || p != ram_labels) return -1;
+    if (gx80_trace && held == 96000) largest = 198216;
     held = 0;
     return 0;
 }
@@ -65,19 +76,26 @@ int lab_ram(int op, u32 a, u32 b)
         ram_poll(p_ticks());
         if (!menu_is_open()) can_lease(0);
         break;
-    case 1: total = a; largest = b; break;
+    case 1: gx80_trace = 0; total = a; largest = b; break;
     case 2: faults = a; break;
     case 3: can_lease(a); break;
     case 4: nm_mock_recording = a; shooting = b; break;
     case 5: bars = (int)a; break;
     case 6: menu_key(a, a); break;
     case 7: ram_open(); break;
-    case 8: menu_close(); lease_forget(); can_lease_forget(); held = 0; ram_reset(); break;
+    case 8:
+        menu_close(); lease_forget(); can_lease_forget(); held = 0; ram_reset();
+        if (gx80_trace) gx80_cold_pool();
+        break;
     case 9: lab_header.last_err = a; break;
     case 10: cfg.look = a; cfg.lut = b; break;
     case 11: (void)p_lease(a); break;
     case 12: cfg.lang = a; i18n_tick(); break;
     case 13: menu_open_classic(); break;
+    case 14:
+        if (held) return -1;
+        gx80_trace = 1; gx80_cold_pool();
+        break;
     default: return -1;
     }
     return 0;

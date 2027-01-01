@@ -34,6 +34,12 @@ make CC=clang ram-sanitize
 
 These builds use the real monitor, preview logic, GXCM layout, menu textures and [pool policy](../../developer/src/lease.inc). [The lab backend](../../developer/host/ram_lab.inc) supplies deterministic pool sizes, failure paths and webcam counters. The same Python reader collects both simulated and hardware observations. A test with 280,000 free bytes and a largest block of 227,071 bytes forces compact labels. Raising the latter by one byte allows the 96,000-byte lease with a 128 KiB reserve. Only the diagnostic backend accepts arbitrary test request sizes. The normal camera caller uses one constant size checked at compile time.
 
+### GX80 allocation replay
+
+The [RAM tests](../../developer/host/test_ram.py) include a separate trace from a single GX80 1.3 running the earlier `043ca53` diagnostic build. With the webcam off and no colour selection, opening and closing the menu three times produced 363 consecutive samples. The initial free total and largest block were 294,232 and 294,224 bytes. With the first lease these went to 198,224 and 198,216. The free total recovered on close, while the largest block stayed at 198,216 through the next two openings. The next requests were refused by the reserve check.
+
+`Bench.gx80_pool()` selects those measurements for the fixed 96,000-byte request. The simulated restart restores the initial pair. Setting manual pool sizes returns to the original synthetic model. Tests replay the former eager request and repeat the same home visits with the new policy. The latter preserves the initial pair until the shelf actually requests its extra labels. Opening the shelf can still split the pool. The trace models neither other allocations nor Panasonic's internal merging policy. Both builds of the simulator run these cases. The new policy still needs an on-camera repeat.
+
 ## Host operation
 
 For a prepared development camera only. Confirm DMC-GX80 firmware 1.3 and the instrumented build before proceeding. Use a separate test card, live view, a charged battery, no HDMI, no recording and a USB data cable. Close other USB clients. The engine requires libusb and the [existing NOVA Webcam interface](../webcam.md). The reader is idle with no options. No network service or driver is started.

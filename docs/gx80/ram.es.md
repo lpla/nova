@@ -38,6 +38,20 @@ make CC=clang ram-sanitize
 
 El catálogo es sintético. Se comprueban la vuelta de los colores originales, la liberación, el límite de reserva, la grabación, una lectura fallida, el reloj al desbordarse, la pérdida de conexión y las muestras incompletas. La [prueba del componente enlazado](ram.md#linked-camera-component) ejecuta las funciones del perfil 1.3 con periféricos simulados.
 
+### Reproducir la fragmentación observada
+
+En una GX80 con firmware 1.3 y el perfil anterior `043ca53`, hicimos tres aperturas y cierres desde la portada sin activar la webcam ni seleccionar colores. Se recogieron 363 muestras consecutivas.
+
+| Momento | Libre en el grupo 3 | Mayor bloque |
+| --- | ---: | ---: |
+| Arranque | 294.232 B | 294.224 B |
+| Primera apertura | 198.224 B | 198.216 B |
+| Primer cierre y dos aperturas más | 294.232 B | 198.216 B |
+
+El grupo recuperó el total libre. El mayor bloque se quedó por debajo del umbral de las etiquetas completas. La medición es compatible con fragmentación y no permite saber si el sistema uniría bloques al recibir otra petición.
+
+Las [pruebas del monitor](../../developer/host/test_ram.py) reproducen estos tamaños en modo nativo y ARM con `Bench.gx80_pool()`. Comprueban la secuencia anterior, la nueva reserva diferida, un fallo al liberar y el reinicio. El modelo manual sigue disponible para otras cifras. Todavía hace falta repetir las tres aperturas en cámara con la nueva versión. Entrar en el selector de películas sí puede reducir el bloque.
+
 ## Una tanda de comparación en la cámara
 
 Para el propietario de una unidad de pruebas con el perfil de diagnóstico ya preparado. Esta guía no instala NOVA ni modifica el firmware de Panasonic.
