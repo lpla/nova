@@ -44,6 +44,20 @@ Se ejecutaron los mismos 14 casos sobre cada componente enlazado en el Mac. La p
 
 La [corrección independiente](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) incluye cuatro pruebas ARM para la base original con este único cambio. Requiere LLVM, LLD y Unicorn. Consulta las [ramas independientes](README.es.md#correcciones-y-contribuciones).
 
+## Distinguir un salto de secuencia de una desconexión
+
+Ejecuta las [cinco pruebas del lector](../../developer/host/test_stream_timing.py) desde `developer/`. Usan `Ring.frames` del cliente Python de NOVA con tres búferes simulados y un reloj controlado.
+
+```sh
+python3 host/test_stream_timing.py -v
+```
+
+A 30 Hz, una demora de 100 ms en la aplicación, la consulta de RAM, la lectura de cabecera o el mantenimiento del enlace puede producir el mismo salto del 815 al 818 en 127 ms. En los cuatro modelos llegan después 819, 820 y 821. Una lectura lenta del bloque de vídeo permite que se sobrescriba el búfer y el lector rechaza ese fotograma. Al repetir cada caso sin medir los tiempos se obtienen las mismas secuencias y contadores. Las dos marcas de tiempo observadas en la cámara son insuficientes para atribuir la causa.
+
+[StreamTiming](../../developer/host/stream_timing.py) es opcional. Para un solo lector de diagnóstico en un único hilo, abre `watch(camera)` antes de crear el iterador, usa `next_frame(iterator)` en cada lectura y consulta `report()` tras parar. La sonda no envía peticiones. Cada entrada contiene la operación, la secuencia, el instante de inicio y la duración en microsegundos. Se conservan los últimos 96 eventos, hasta 96 al detectar el primer salto y las últimas 32 operaciones de al menos 40 ms. Se descarta el contenido de los fotogramas. Los intervalos de aplicación y lector incluyen operaciones internas como las consultas de RAM y las cabeceras. Evita sumarlos entre sí.
+
+`GapWindow` permite observar hasta tres fotogramas posteriores o 500 ms tras un único salto hacia delante. El límite se revisa entre llamadas síncronas y no interrumpe una operación USB pendiente. El salto sigue siendo un fallo de continuidad. Detén la prueba ante otro salto, un búfer sobrescrito, errores de transporte o cámara, batería baja o contadores desactualizados. Mantén el límite de tiempo total. El cliente normal de webcam sigue igual.
+
 ## Qué queda por probar en una GX80
 
 1. Con la batería cargada, empieza sin USB ni HDMI. Comprueba apertura y cierre de NOVA, media pulsación, reproducción, vuelta al directo y una fotografía RAW+JPEG. Hazlo antes de usar la webcam.

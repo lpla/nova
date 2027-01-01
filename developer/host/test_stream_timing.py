@@ -1,0 +1,143 @@
+"""Run NOVA's unmodified Ring.frames with a clock and a three-slot producer."""
+from contextlib import nullcontext
+import json
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from ram_monitor import camera_module
+from stream_timing import GapWindow, StreamTiming
+
+cam = camera_module()
+
+
+class Producer:
+    """30 Hz. Four delays in different places can produce the same two frame numbers."""
+    def __init__(self, mode):
+        self.mode = mode
+        self.elapsed = 0
+        self.loads = 0
+        self.delayed = False
+
+    def time(self):
+        return 100 + self.elapsed / 1000
+
+    def sleep(self, seconds):
+        self.elapsed += round(1000 * seconds)
+
+    def delay(self, operation):
+        if self.mode == operation and self.loads == 1 and not self.delayed:
+            self.delayed = True
+            self.elapsed += 100
+
+    def header(self):
+        if self.elapsed > 17:
+            self.delay("header")
+        seq = 815 + self.elapsed * 30 // 1000
+        slots = [None] * 3
+        for q in range(seq - 2, seq + 1):
+            slots[q % 3] = (q, 32, q, 0)
+        return SimpleNamespace(ok=lambda: True, now=0, state=1, nslots=3, seq=seq, latest=seq % 3,
+                               slot_size=32, slots=slots, format=cam.FMT_MJPEG, width=1920, height=1080)
+
+    def read(self, addr, n):
+        if addr == 0:
+            return bytes(n)
+        self.loads += 1
+        delay = 17
+        if self.loads == 2 and self.mode != "normal":
+            delay = 127 if self.mode == "torn" else 26
+        self.elapsed += delay
+        return bytes(n)
+
+
+def receive(mode, instrument):
+    clock = Producer(mode)
+    ring = cam.Ring(clock, 0)
+    ring.hdr = clock.header
+    device = SimpleNamespace(source=SimpleNamespace(ring=ring), sample=lambda: clock.delay("ram"),
+                             heartbeat=lambda: clock.delay("heartbeat"))
+    trace = StreamTiming(lambda: clock.elapsed * 1_000_000)
+    stats, frames = {}, []
+    with patch.object(cam, "time", clock), (trace.watch(device) if instrument else nullcontext()):
+        it = ring.frames(stats=stats, timeout=2, tick=device.heartbeat)
+        for _ in range(5):
+            item = trace.next_frame(it) if instrument else next(it)
+            frames.append((item.seq, clock.elapsed))
+            device.sample()
+            clock.delay("pause")
+        it.close()
+    return frames, stats, trace.report()
+
+
+class Timing(unittest.TestCase):
+    def test_normal_or_overwritten_slot(self):
+        for mode in ("normal", "torn"):
+            with self.subTest(mode=mode):
+                frames, stats, report = receive(mode, True)
+                self.assertEqual((frames, stats), receive(mode, False)[:2])
+                if mode == "normal":
+                    self.assertEqual([seq for seq, _ in frames], list(range(815, 820)))
+                    self.assertEqual(stats, {})
+                    self.assertFalse(report["before_gap"])
+                else:
+                    self.assertGreaterEqual(stats["torn"], 1)
+                    self.assertNotIn(816, [seq for seq, _ in frames])
+                    self.assertEqual(report["max_us"]["payload"], 127_000)
+
+    def test_same_gap_different_origins(self):
+        for mode in ("pause", "ram", "heartbeat", "header"):
+            with self.subTest(mode=mode):
+                frames, stats, report = receive(mode, True)
+                self.assertEqual((frames, stats), receive(mode, False)[:2])
+                self.assertEqual(frames[:2], [(815, 17), (818, 144)])
+                self.assertEqual([seq for seq, _ in frames[2:]], [819, 820, 821])
+                self.assertEqual(stats, {"skipped": 2})
+                self.assertTrue(report["before_gap"])
+                self.assertEqual(report["max_us"]["consumer" if mode == "pause" else mode], 100_000)
+                operations = {e[0] for e in report["slow"]} - {"reader", "consumer"}
+                self.assertEqual(operations, set() if mode == "pause" else {mode})
+
+    def test_failure_is_timed_and_methods_are_restored(self):
+        clock = Producer("normal")
+        ring = cam.Ring(clock, 0)
+        def fail():
+            clock.sleep(.2)
+            raise OSError("private failure")
+        device = SimpleNamespace(source=SimpleNamespace(ring=ring), sample=fail, heartbeat=lambda: None)
+        trace = StreamTiming(lambda: clock.elapsed * 1_000_000)
+        with self.assertRaises(OSError), trace.watch(device):
+            for _ in range(110):
+                ring.tr.read(ring.addr, 512)
+                ring.tr.read(1, 64)
+            device.sample()
+        self.assertIs(device.sample, fail)
+        self.assertEqual(ring.tr.read, clock.read)
+        report = trace.report()
+        self.assertEqual(report["count"], {"payload": 110, "ram": 1})
+        self.assertEqual(len(report["tail"]), 96)
+        self.assertEqual(report["max_us"]["ram"], 200_000)
+        self.assertNotIn("private failure", json.dumps(report))
+
+    def test_bounded_followup(self):
+        window = GapWindow()
+        for seq, ms in [(815, 17), (818, 144), (819, 177), (820, 210)]:
+            self.assertFalse(window.observe(seq, ms))
+        self.assertTrue(window.observe(821, 244))
+        self.assertEqual(window.gap, (815, 818, 144))
+        self.assertEqual(window.following, 3)
+
+    def test_deadline_and_failure_paths(self):
+        for bad in (818, 817, 820):
+            with self.subTest(bad=bad):
+                window = GapWindow()
+                self.assertFalse(window.observe(815, 17))
+                self.assertFalse(window.observe(818, 144))
+                self.assertFalse(window.expired(643))
+                self.assertTrue(window.expired(644))
+                with self.assertRaises(ValueError):
+                    window.observe(bad, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

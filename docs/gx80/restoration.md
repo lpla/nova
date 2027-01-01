@@ -44,6 +44,20 @@ The same 14 cases ran against each linked build on the Mac. The first row uses t
 
 The [standalone fix](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) includes four ARM checks that can be run with LLVM, LLD and Unicorn directly on the upstream code with the fix. See [standalone branches](../../GX80-LAB.md#standalone-fixes).
 
+## Distinguishing a sequence gap from a disconnect
+
+Run the [five reader checks](../../developer/host/test_stream_timing.py) from `developer/`. They use NOVA's Python `Ring.frames` with a synthetic three-slot producer and a controlled clock.
+
+```sh
+python3 host/test_stream_timing.py -v
+```
+
+At 30 Hz, a 100 ms delay in the consumer, a RAM query, header polling or keep-alive can all produce the same jump from 815 to 818 in 127 ms. In all four models frames 819–821 then arrive. A slow payload read instead lets a slot be overwritten and the reader rejects that frame. Each scenario produces identical sequence numbers and counters with and without timing enabled. These examples show why the two observed timestamps cannot identify the cause.
+
+[StreamTiming](../../developer/host/stream_timing.py) is opt-in. Wrap one single-threaded diagnostic client in `watch(camera)` before creating its iterator, call `next_frame(iterator)` for each delivery and use `report()` after stop. It sends no requests on its own. Each entry contains an operation, sequence number, start offset and duration in microseconds. The trace keeps the last 96 events, up to 96 around the first gap and the last 32 operations of at least 40 ms. It retains no frame contents. Consumer and reader intervals include sub-operations such as RAM queries and header reads. Do not add them together.
+
+`GapWindow` lets a test client observe at most three subsequent frames or 500 ms after one forward jump, checked between synchronous calls. It cannot interrupt a pending USB call. A gap still fails continuity. Stop on any second gap, overwritten slot, transport or camera error, low battery or stale telemetry. Check the original session deadline throughout. The ordinary webcam client is unchanged.
+
 ## What still needs a GX80
 
 1. Start with a charged battery and no USB or HDMI. Open and dismiss NOVA, half-press the shutter, check playback, return to live view and take a RAW+JPEG pair before testing video.

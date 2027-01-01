@@ -35,6 +35,7 @@ test: all check test-reader out/test-cube out/test-utf8 out/test-lease
 	$(PYTHON) host/test_recipes.py
 	$(PYTHON) host/test_library.py
 	$(PYTHON) host/test_shooting.py
+	$(PYTHON) host/test_stream_timing.py
 arm-check:
 	$(PYTHON) host/arm_check.py
 arm-build:
