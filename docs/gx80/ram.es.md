@@ -6,6 +6,8 @@
 
 El mismo perfil incluye **Herramientas → [Tiempos de grano](grain-timing.es.md)**. Se puede consultar al terminar la ráfaga, sin armar el Monitor de RAM ni conectar la webcam.
 
+**Herramientas → [Objetivo D13](lens.es.md)** comprueba modelo, rango y códigos de modo mientras su pantalla está abierta. Funciona sin USB.
+
 ## Qué mide la pantalla
 
 Mantén pulsado **MENU/SET** para abrir NOVA y entra en **Herramientas → Monitor de RAM**. Con NOVA en inglés, busca **Tools → RAM monitor**. Abrir la pantalla permite consultar la memoria sin iniciar la webcam.

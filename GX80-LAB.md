@@ -9,6 +9,7 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 | Try the menu | [Desktop](#run-locally) | State changes, controls and saved choices on a virtual card |
 | Rehearse a shoot | [Shooting checks](docs/gx80/shooting.md) | Shutter and save interlocks, grain caveats and a RAW+JPEG test plan |
 | Review a burst | [Grain timing](docs/gx80/grain-timing.md) | Processing time by pass, calibrated burst reports and Lumix to Rough changes in the optional diagnostic profile |
+| Identify a zoom and a prime | [Lens D13](docs/gx80/lens.md) | Read-only model, range and mode checks in the 1.3 diagnostic build |
 | Check the same behavior on ARM | [Unicorn](#arm-simulator) | The simulator code also runs as ARM instructions with simulated peripherals |
 | Compile the camera component | [Firmware 1.3 build](docs/gx80/build-13.md) | The public inputs reproduce a checked mapping and a repeatable link for a given toolchain |
 | Check display and webcam recovery | [Linked ARM tests](docs/gx80/restoration.md) | Display handoff, encoder restart timing and video state after stop in both 1.3 builds |
@@ -198,7 +199,7 @@ The target is practical GX80 still photography. Keep `main` aligned with [NOVA](
 | Card paths and validation | [Card groups](https://github.com/frxncyyy/nova/issues/56), [LUT import](https://github.com/frxncyyy/nova/issues/31) and [card behavior](https://github.com/frxncyyy/nova/issues/70). Check enumeration and timing on real FAT and exFAT media. |
 | Text and translations | [Menu changes](https://github.com/frxncyyy/nova/pull/29), [font paths](https://github.com/frxncyyy/nova/issues/53) and [Chinese port](https://github.com/seiry/nova-zh-cn). Verify physical readability and the language block budget before shipping new fonts. |
 | Recovery | [Alternative save implementation](https://github.com/YukinoWD/nova-addFavorite/releases) and [upstream settings work](https://github.com/frxncyyy/nova/pull/49). Test interrupted saves on disposable virtual cards first. |
-| Lens recognition | Check repeated cold starts and the zoom and prime at the same focal length on GX80 1.3. Keep the reader disabled until the identity and shooting-state readings are reliable. |
+| Lens recognition | Use the [D13 field procedure](docs/gx80/lens.md) to compare a zoom and a prime across cold starts. Automatic application remains disabled on GX80 1.3. |
 | Card and startup behavior | Compare settings recovery and card organization with [MajorTon23's integration](https://github.com/frxncyyy/nova/issues/74). Check [warm restart](https://github.com/frxncyyy/nova/pull/46) separately from the reported [power-off problem](https://github.com/frxncyyy/nova/issues/13). |
 | Photo quality and responsiveness | Measure time to the next shot and burst recovery for the [GX80 grain report](https://github.com/frxncyyy/nova/issues/77). Compare [JPEG playback](https://github.com/frxncyyy/nova/pull/51) on matched images before adopting a default. |
 

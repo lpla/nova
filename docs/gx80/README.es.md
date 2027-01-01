@@ -11,6 +11,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | [Probar los menús](#simulador-de-escritorio) | Git, Python 3.12, Make y Clang | Favoritos, Recientes, navegación y recuperación de ajustes |
 | [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
 | [Analizar una ráfaga](grain-timing.es.md) | Perfil de diagnóstico de 1.3 | Tiempo por pase, informe de ráfaga con referencia y cambios automáticos de Lumix a Rough |
+| [Identificar dos objetivos](lens.es.md) | Perfil de diagnóstico de 1.3 | Lectura del modelo, extremos, dial y modo sin aplicar ajustes |
 | [Probar la ejecución ARM](#simulador-arm) | LLVM, LLD y las dependencias de Unicorn | El mismo simulador ejecutado como código ARM, con objetivos y periféricos simulados |
 | [Compilar para 1.3](#compilar-para-firmware-13) | LLVM, LLD, NumPy y seis archivos públicos verificados | Conversión, enlace y comparación de dos compilaciones |
 | [Probar pantalla y webcam](restoration.es.md) | Ambos componentes de 1.3 y Unicorn | Devolución de pantalla, reinicio del codificador y estado del vídeo al parar |
@@ -183,7 +184,7 @@ Unicorn ejecuta el simulador `out/arm-lab.bin`, con menús y periféricos simula
 5. Prueba **Otro fijo de 25 mm**. Si no tiene asociación se mantiene el color. Una Live LUT activa bloquea el cambio automático de película. Desactívala y recupera la receta para volver a probar.
 6. Selecciona una película a mano. Tu elección tiene prioridad y no sobrescribe la receta. Al cambiar de objetivo o reiniciar se puede recuperar de nuevo la asociación guardada.
 
-La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El lector real de 1.3 permanece desactivado.** Para habilitarlo hay que comparar varios arranques con cada objetivo, el zoom a distintas focales y ambos a 25 mm, además del estado de disparo. Las pruebas actuales no requieren tocar la cámara.
+La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El perfil de diagnóstico incluye [Objetivo D13](lens.es.md) para contrastar la identidad de ambas ópticas y los códigos del dial en la cámara.
 
 ### Favoritos, Recientes y Live LUT
 

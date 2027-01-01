@@ -6,6 +6,8 @@ The diagnostic profile is opt-in. The normal image has no monitor page, polling 
 
 The same build exposes [Grain timing](grain-timing.md) as a separate review page under Tools. Reading that history never arms the colour test.
 
+[Tools → Lens D13](lens.md) checks model, focal range and mode codes while its page is open. It needs no USB connection.
+
 ## Linked camera component
 
 Work from `developer/` with the [1.3 toolchain](build-13.md#both-platforms) active. Fetch the pinned inputs once if needed. Both builds use committed sources and require fresh directory names.
