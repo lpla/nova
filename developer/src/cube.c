@@ -34,8 +34,13 @@ static int kw_is(const char *s, const char *kw)  /* keyword match, case-insensit
     return *s == 0 || is_sp((u8)*s);
 }
 
-/* parse a decimal number (sign, digits, '.', digits, e/E exponent) -> value * 2^q, saturated to +-2^31.
- * *ok = 0 if no digits. Advances *pp. */
+static int line_end(const char *p)
+{
+    while (is_sp((u8)*p)) ++p;
+    return !*p || *p == '#';
+}
+
+/* Parse a complete decimal token, not just its numeric prefix. */
 static int parse_num(const char **pp, int q, int *ok)
 {
     static const u32 p10[10] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000 };
@@ -51,7 +56,7 @@ static int parse_num(const char **pp, int q, int *ok)
         while (*s >= '0' && *s <= '9') { if (e < 1000) e = e * 10 + (*s - '0'); ed++; s++; }
         if (ed) { exp10 += en ? -e : e; p = s; }
     }
-    while (*p && !is_sp((u8)*p)) p++;              /* rest of a malformed token */
+    if (*p && !is_sp((u8)*p) && *p != '#') *ok = 0;
     *pp = p;
     u32 lim = 0x7fffffffu >> q, ip, v;             /* integer-part limit before the shift */
     if (!mant) return 0;
@@ -88,7 +93,7 @@ static void node_rgb(int i, int rgb[3])
 {
     int icr = i % 9, icb = (i / 9) % 9, iy = i / 81;
     int y = iy * 32 > 255 ? 255 : iy * 32, cb = (icb * 32 > 255 ? 255 : icb * 32) - 128, cr = (icr * 32 > 255 ? 255 : icr * 32) - 128;
-    int yq = y << 16, cbq = cb << 16, crq = cr << 16;          /* Q16 8-bit units */
+    int yq = y << 16, cbq = cb * 65536, crq = cr * 65536; /* chroma can be negative */
     if (g_lift) { yq = (32 << 16) + y * 57344; cbq = cb * 57344; crq = cr * 57344; }   /* v = 32/255 + 0.875 y, chroma x 0.875 */
     rgb[0] = yq + (int)(((s64)crq * 91881) >> 16);                                       /* 1.402    */
     rgb[1] = yq - (int)(((s64)cbq * 22553) >> 16) - (int)(((s64)crq * 46802) >> 16);    /* 0.344136, 0.714136 */
@@ -163,18 +168,28 @@ int cube_convert(const char *path, u8 *table, int clip, void *work, u32 work_len
         if (got == 0) { eof = 1; chunk[0] = '\n'; got = 1; }            /* flush a last line without newline */
         for (int k = 0; k < got && rc == CUBE_OK; k++) {
             int ch = chunk[k];
-            if (ch != '\n' && ch != '\r') { if (ll < LINE_MAX - 1) line[ll++] = (char)ch; continue; }
+            if (ch != '\n' && ch != '\r') {
+                if (!ch) rc = CUBE_E_READ;
+                else if (ll < LINE_MAX - 1) line[ll++] = (char)ch;
+                else if (line[0] != '#') rc = CUBE_E_READ;
+                continue;
+            }
             line[ll] = 0; ll = 0;
             const char *s = line; while (is_sp((u8)*s)) s++;
             if (!*s || *s == '#') continue;
             if ((*s >= '0' && *s <= '9') || *s == '-' || *s == '+' || *s == '.') {          /* data line */
                 int v[3];
                 for (int c = 0; c < 3; c++) { v[c] = parse_num(&s, 14, &ok); if (!ok) break; }
-                if (!ok) continue;                                     /* cube2gx3.py skips unparsable lines */
+                if (!ok || !line_end(s)) { rc = CUBE_E_COUNT; break; }
                 if (!started) {
                     if (!g.n) { rc = CUBE_E_NOSIZE; break; }
                     if (work_len < CUBE_WORK_NEED(g.n)) { rc = CUBE_E_WORK; break; }
-                    for (int c = 0; c < 3; c++) { if (g.dmax[c] <= g.dmin[c]) rc = CUBE_E_DOMAIN; g.den[c] = (u32)(g.dmax[c] - g.dmin[c]) * 255u; }
+                    for (int c = 0; c < 3; c++) {
+                        /* The denominator is 255 times the Q16 span. */
+                        s64 span = (s64)g.dmax[c] - g.dmin[c];
+                        if (span <= 0 || span > 0xffffffffu / 255u) { rc = CUBE_E_DOMAIN; break; }
+                        g.den[c] = (u32)span * 255u;
+                    }
                     if (rc) break;
                     for (int i = 0; i < NODES; i++) {                  /* lower B index of every output node */
                         int rgb[3], rgbc[3], i0[3]; u32 f[3]; node_rgb(i, rgb);
@@ -195,17 +210,26 @@ int cube_convert(const char *path, u8 *table, int clip, void *work, u32 work_len
                     bi++; } }
                 continue;
             }
-            if (started) continue;                                     /* keywords after the data: ignore */
-            if (kw_is(s, "LUT_3D_SIZE")) { s += 11; int n = parse_num(&s, 0, &ok); if (!ok || n < 2 || n > 65) rc = CUBE_E_SIZE; else g.n = n; }
+            if (started) { rc = CUBE_E_COUNT; break; }
+            if (kw_is(s, "LUT_3D_SIZE")) {
+                s += 11;
+                while (is_sp((u8)*s)) ++s;
+                int n = 0;
+                while (*s >= '0' && *s <= '9' && n <= 65) n = 10 * n + *s++ - '0';
+                if (g.n || n < 2 || n > 65 || !line_end(s)) rc = CUBE_E_SIZE;
+                else g.n = n;
+            }
             else if (kw_is(s, "LUT_1D_SIZE")) rc = CUBE_E_1D;
             else if (kw_is(s, "DOMAIN_MIN") || kw_is(s, "DOMAIN_MAX")) {
                 int *d = s[8] == 'I' || s[8] == 'i' ? g.dmin : g.dmax; s += 10; int t[3];
                 for (int c = 0; c < 3; c++) { t[c] = parse_num(&s, 16, &ok); if (!ok) break; }
-                if (ok) for (int c = 0; c < 3; c++) d[c] = t[c];
+                if (!ok || !line_end(s)) rc = CUBE_E_DOMAIN;
+                else for (int c = 0; c < 3; c++) d[c] = t[c];
             }
             else if (kw_is(s, "LUT_3D_INPUT_RANGE")) {
                 s += 18; int lo = parse_num(&s, 16, &ok), hi = ok ? parse_num(&s, 16, &ok) : 0;
-                if (ok) for (int c = 0; c < 3; c++) { g.dmin[c] = lo; g.dmax[c] = hi; }
+                if (!ok || !line_end(s)) rc = CUBE_E_DOMAIN;
+                else for (int c = 0; c < 3; c++) { g.dmin[c] = lo; g.dmax[c] = hi; }
             }
             else if (kw_is(s, "TITLE") && title) {
                 s += 5; while (is_sp((u8)*s)) s++; if (*s == '"') s++;
