@@ -201,10 +201,8 @@ def build(name, *, ram=False):
                       rewrite_sha256=REWRITES, object_order=order, hardware_tested=False)
         dest.mkdir()
         (dest / "payload.arm").write_bytes(payload)
-        if ram:
-            # Local use only, so the exact linked image can also be exercised
-            # in an isolated emulator without exposing symbols on the card.
-            shutil.copyfile(tree / "out/nova_payload.sym", dest / "payload.sym")
+        # Local test data only. Both profiles run the same restoration checks.
+        shutil.copyfile(tree / "out/nova_payload.sym", dest / "payload.sym")
         shutil.copyfile(tree / "V13_REWRITE.tsv", dest / "V13_REWRITE.tsv")
         (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(f"{len(payload)} bytes  SHA-256 {digest(payload)}")
