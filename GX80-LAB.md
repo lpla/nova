@@ -16,12 +16,30 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 ## What to try
 
 - In Film Simulation or Live LUT, press **F** in the browser or use the star to mark the highlighted item. Films and LUTs each have 48 slots, in the order you marked them.
-- In the full Live LUT list, use **Left** and **Right** on a LUT, or swipe horizontally across its row, to jump between nonempty groups. Card LUTs come first. The cursor moves without applying a LUT. In a DISP preview the arrows still compare adjacent entries.
+- Open **Live LUT → Groups** or press **G** in the browser to jump directly to a group. In the full list, **Left** and **Right** on a LUT or a horizontal swipe across its row move between nonempty groups.
 - Click a saved item to position the cursor. **DISP** previews the selection. **Back** restores the previous color, even with the virtual card unavailable. **SET** confirms the choice. Confirming an already active row in the normal list turns it off.
 - Check the two eight-entry histories, then restart. Changing the catalog can hide a missing or ambiguous item. Its position remains reserved. File identity depends on the source and name. Replacing the content under the same name can change the resulting color.
 - Switch between the simulated zoom and prime at 25 mm, edit one recipe, save it and switch back. A film selected manually after the swap wins, even if the lens changed while the menu was open. The next lens change or restart can load a saved recipe again. These are synthetic lens identities. The automatic reader for real firmware 1.3 remains disabled pending on-camera identification.
 
 Try a reversible check in **Live LUT**. Mark a LUT without applying it. Preview it with **DISP**, then cancel. It should appear only in favorites. Confirm it with **SET** to add it to recent LUTs. Choose another one, then the first again. The first entry moves to the front without a duplicate. Turning the effect off keeps the history. A full favorites list requires removing a star before adding another. See the [library tests](developer/host/test_library.py) for card rescans, duplicate display names and failed reads.
+
+## Compare films and LUTs
+
+| Live LUT group index | Film preview in DISP |
+| --- | --- |
+| ![Ten nonempty groups with counts in the generated catalog](docs/gx80/lut-groups.png) | ![Category, manufacturer and selected film in the lower strip](docs/gx80/preview-film.png) |
+
+These are simulator frames from a clean checkout. The generated pack has different group sizes from NOVA 1.0.0. The background in DISP is synthetic.
+
+1. Open **Live LUT**. **Groups** sits below the chart. The browser also offers **Grupos** and **G**. The simulator sends the AF/AE key event on this screen. The physical button still needs testing on a GX80.
+2. The index lists the entire catalog, including when you start in Favorites or Recent. Card files come first when present. Empty groups disappear. Amber marks the group under the cursor. **Back** preserves the current filter and position.
+3. Tap **Negative colour** or use the arrows and **SET**. The full list opens at **Agfa Ultra 100** in the demo. Check that the applied LUT and the history are unchanged. Press **DISP** to try it, or **SET** to toggle that row.
+4. In **DISP**, use **Left/Right** for neighbors and **Up/Down** for the previous or next group. Swipe up to advance and down to go back. Films remember your place in each category during the session. A full LUT list jumps to the first LUT in each group. Filtered LUT lists stay inside the filter. Exit DISP to reopen the index.
+5. Press **Back** or **DISP** to recover the original film, variant, strength and overlaid LUT. **SET** keeps the final choice and updates Recent. Dragging vertically from the confirmation strip used to act as a tap. It now leaves the preview open.
+
+**Try a failed read.** Choose the simulated 25 mm prime and open **Fine-tune → Film variant**. Block the virtual card under **Pruebas de tarjeta y apagado**, then press **Right** in the simulated menu. The previous scan, table and automatic recipe should remain active. Unblock the card and retry. A successful edit becomes manual. The [library tests](developer/host/test_library.py) also use a synthetic `.GX3` to check **Input base** in both directions. If the read fails, the previous base, film, LUT and saved settings survive. V-Log temporarily replaces the film on a successful change. Returning to camera style restores it.
+
+This work follows [esmuz's navigation request](https://github.com/frxncyyy/nova/issues/56), the categories in [Elaina0510's proposal](https://github.com/frxncyyy/nova/pull/29) and [MajorTon23's DISP navigation](https://github.com/MajorTon23/nova/commit/bf8e902db8f3ab6432a27b9dc136265e890b4e74) from the [GX85 integration](https://github.com/frxncyyy/nova/issues/74). The grid, preview recovery and read checks use this branch's existing picker, history and color buffers.
 
 ## Film by lens
 
@@ -91,10 +109,12 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 ## Reviewing a change
 
 1. Link the original report or design and describe the smallest failing case. Start from the intended target branch. Keep unrelated menu changes out of a focused fix.
-2. Add a regression test next to [menu behavior](developer/host/test_regressions.py), [the browser](developer/host/test_desk.py), [the library](developer/host/test_library.py), [recipes](developer/host/test_recipes.py) or [the isolated reader](developer/host/test_reader.py). For storage changes cover a restart, a missing card and an interrupted write.
+2. Add a regression test next to [menu behavior](developer/host/test_regressions.py), [the HTTP bridge](developer/host/test_desk.py), [the browser](developer/host/test_ui.py), [the library](developer/host/test_library.py), [recipes](developer/host/test_recipes.py) or [the isolated reader](developer/host/test_reader.py). For storage changes cover a restart, a missing card and an interrupted write.
 3. Run `make test` and `make unicorn`. For memory-sensitive changes also run `make CC=clang sanitize` locally. That target covers a subset on the host. Record optional data and skipped tests.
 4. Commit locally and run the [two 1.3 builds](docs/gx80/build-13.md#build-twice-then-compare) for changes to camera sources. Review the output and both memory margins. The [workflow](.github/workflows/gx80-simulator.yml) checks pushes and pull requests targeting `lab/gx80`.
 5. Include the commit, tool versions, steps, expected and actual behavior, results and remaining hardware questions. Use synthetic settings for reproductions. Keep dumps, binaries and personal card contents out of Git.
+
+For the optional browser check, install `playwright` in the simulator virtual environment and run `python3 host/test_ui.py --chromium "/path/to/chrome"` with your existing Chromium or Chrome executable. Repeat with `--arm`. It uses a temporary card and checks the keyboard shortcut, a drag starting on SET, preview cancellation and a 390 px viewport. CI covers the HTTP bridge separately.
 
 When updating these instructions, run `python3 tools/check_gx80_docs.py` in `developer/`. CI checks the local links, shell syntax and agreement between the English and Spanish commands. Try the steps in a new clone before changing the reference results.
 

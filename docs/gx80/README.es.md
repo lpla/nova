@@ -104,6 +104,8 @@ En el [commit 226059a](https://github.com/lpla/nova/commit/226059a605593727ed71e
 
 [Huellas SHA-256 completas](build-13.md#reference-result). Los márgenes corresponden a regiones distintas y no se suman. En el Mac quedaron avisos sobre cuatro variables sin usar, `lease_n`, `was_open`, `as_any_t` y `fn_saved_u`.
 
+Con el índice y la navegación en DISP, las dos compilaciones de [b880988](https://github.com/lpla/nova/commit/b8809880bc64894719aa03023ecbc55f61de045e) en el mismo Mac dieron **629 660 bytes**. Quedaron **60 928 bytes** de margen principal y **1 904** en FAR. La tabla de conversiones conserva los 703 cambios previstos. Las dos ejecuciones produjeron archivos idénticos al comparar `payload.arm`, `V13_REWRITE.tsv` y `report.json` por separado.
+
 **Qué queda pendiente.** El conversor utiliza respuestas ya registradas y comprueba que la tabla de restauración sigue intacta. No vuelve a obtenerla a partir de las imágenes de Panasonic. Hace falta revisar por separado cualquier cambio que afecte a esas direcciones o añada nuevos puntos de modificación. La prueba de enlace tampoco confirma el arranque, el apagado ni la lectura de un objetivo real.
 
 ### Si algo falla
@@ -159,14 +161,32 @@ La detección simulada espera lecturas estables, modo P o A y menú cerrado. **E
 - Pulsa **F** o la estrella para marcar y desmarcar la selección. Hay 48 favoritos para películas y otros 48 para LUT. Al llenar la lista tendrás que quitar una marca para añadir otra.
 - Pulsa un nombre guardado para situar el cursor. **DISP** previsualiza, **Atrás** cancela y **SET** confirma. En la lista normal, confirmar la entrada ya activa la desactiva.
 - Marca una LUT y cancela la vista previa. Debe estar en Favoritos y seguir fuera de Recientes. Aplícala, elige otra y vuelve a la primera. Aparecerá delante sin duplicarse. Cada historial conserva ocho entradas.
-- En la lista completa, **←** y **→** o un deslizamiento horizontal sobre una LUT cambian de grupo sin aplicarla. Durante la vista previa, las flechas comparan entradas contiguas.
+- En la lista completa, **←** y **→** o un deslizamiento horizontal sobre una LUT cambian de grupo sin aplicarla.
 - Si cambias de catálogo, un elemento ausente o ambiguo puede quedar oculto y seguir ocupando su plaza. El nombre y el origen identifican el archivo. Sustituir su contenido bajo el mismo nombre puede alterar el color.
+
+### Saltar a un grupo y comparar colores
+
+| Índice de Live LUT | Vista previa de película en DISP |
+| --- | --- |
+| ![Índice con las diez categorías disponibles en el catálogo sintético](lut-groups.png) | ![Franja de DISP con categoría, marca y nombre de la película](preview-film.png) |
+
+Las capturas muestran el menú de un clon limpio. El catálogo sintético tiene diez grupos y el paquete de NOVA 1.0.0 tiene once. El fondo de DISP es una imagen de prueba.
+
+1. En **Live LUT**, toca **Grupos** debajo de la carta de color o pulsa **G** en el navegador. Si el menú está en inglés verás **Groups**. El simulador envía la pulsación AF/AE en esta pantalla. Falta comprobar el botón físico de la GX80.
+2. El índice muestra cuántas LUT hay en cada grupo. Omite los grupos vacíos y coloca primero los archivos de la tarjeta si los hay. El color ámbar señala el grupo del cursor. Prueba a abrirlo desde **Favoritos** o **Recientes**. **Atrás** mantiene el filtro y recupera la posición.
+3. Toca **Negativo color** (*Negative colour*) o llega con las flechas y pulsa **SET**. En la demostración volverás a la lista completa con **Agfa Ultra 100** seleccionada. La LUT aplicada y el historial siguen iguales. Para probarla pulsa **DISP**. Para activarla desde la lista pulsa **SET**.
+4. En **DISP**, usa **← →** para comparar entradas contiguas. **↓** o deslizar hacia arriba avanza al siguiente grupo. **↑** o deslizar hacia abajo vuelve al anterior. En Películas se recuerda el carrete de cada categoría durante la sesión. En la lista completa de LUT se salta a la primera de cada grupo. Si filtras las LUT, la comparación queda dentro de esa lista.
+5. **Atrás** o **DISP** recuperan la película, la variante, la intensidad y la LUT superpuesta que tenías al empezar. **SET** guarda la elección final en Recientes. Prueba a deslizar hacia arriba desde el centro de la franja de confirmación. Antes se podía aplicar el color por accidente. Ahora la vista previa sigue abierta.
+
+La navegación parte de la [petición de esmuz sobre Live LUT](https://github.com/frxncyyy/nova/issues/56), las [categorías propuestas por Elaina0510](https://github.com/frxncyyy/nova/pull/29) y la [comparación de películas en DISP de MajorTon23](https://github.com/MajorTon23/nova/commit/bf8e902db8f3ab6432a27b9dc136265e890b4e74) recogida en [la integración de la GX85](https://github.com/frxncyyy/nova/issues/74). En este fork se reutilizan el selector, el historial y las tablas de color del laboratorio.
 
 ### Guardado y recuperación
 
 Para conservar los ajustes entre sesiones usa `make run` o `make run-arm`. Las tarjetas virtuales se guardan por separado en `out/card-mac/` y `out/card-arm/`. Cada una admite una sesión a la vez. El tiempo virtual avanza con las acciones. Cierra el menú y, si queda un cambio pendiente, usa **Estado del simulador → Avanzar 1,5 s**.
 
 En una sesión temporal, abre **Pruebas de tarjeta y apagado**, activa **Tarjeta virtual no disponible** e intenta cargar otra película. El color anterior debe mantenerse. Desbloquea la tarjeta y repite. **Reiniciar** espera al guardado. **Apagar sin guardar y arrancar** permite comprobar que se recupera lo último que se escribió.
+
+Para comprobar la **variante**, selecciona el fijo de 25 mm y abre **Ajuste fino → Variante de película** (*Fine-tune → Film variant*) en el menú simulado. Bloquea la tarjeta y pulsa **→** en esa fila. Portra 400 debe conservar su variante y la receta automática. Desbloquea la tarjeta y repite. Solo al cargar la nueva tabla pasará a selección manual. Para **Base de entrada** (*Input base*), las [pruebas automáticas](../../developer/host/test_library.py) usan un archivo `.GX3` simulado. Si se interrumpe la lectura al pasar a V-Log o al volver, se conservan la base, la película, la LUT y la configuración guardada. Si el cambio tiene éxito, V-Log sustituye temporalmente la película y la base de cámara la recupera.
 
 Al guardar se verifica `NOVA.NEW` antes de actualizar `NOVA.CFG`. Al arrancar se comprueba primero `NOVA.CFG` y después la copia de recuperación. Si fallan las dos, cierra el servidor y conserva el directorio completo para revisarlo. Puedes seguir probando con `--temporary`. Evita mezclar tarjetas o ajustes reales con el laboratorio.
 
@@ -181,5 +201,7 @@ Para los menús internos en español instala las dependencias del simulador ARM 
 ## Correcciones y contribuciones
 
 Cada [corrección independiente](../../GX80-LAB.md#standalone-fixes) parte de la base original. Se pueden revisar por separado el fallo de lectura de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. El [registro de propuestas](../../GX80-LAB.md#what-goes-into-this-fork) enlaza las incidencias, aportaciones de otros forks y pruebas pendientes.
+
+La [prueba opcional del navegador](../../developer/host/test_ui.py) usa una tarjeta temporal. Instala `playwright` en el entorno virtual del simulador y ejecuta `python3 host/test_ui.py --chromium "/ruta/al/ejecutable/de/Chrome"`. Repite con `--arm`. Comprueba el atajo G, el gesto que comienza en SET, la cancelación y la vista de 390 píxeles de ancho. La integración continua prueba el servidor HTTP por separado.
 
 Antes de proponer un cambio, anota el caso mínimo, el resultado esperado y el observado. Incluye sistema, arquitectura, commit, versiones y pruebas ejecutadas. Para cambios de cámara, añade los márgenes de memoria y los dos informes de compilación. Separa los resultados de escritorio, ARM, enlace 1.3 y cámara. Quita rutas personales, números de serie y datos de usuario. Conserva en local los volcados, los archivos de la SD y los binarios.

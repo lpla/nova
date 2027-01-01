@@ -2,7 +2,7 @@
 
 **[Guía en español](docs/gx80/README.es.md) · [Simulator guide](GX80-LAB.md) · [Build for firmware 1.3](docs/gx80/build-13.md) · [Checks](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)**
 
-Try film and LUT favorites, recent selections, LUT group navigation and film recipes for simulated lenses on `lab/gx80`. The [three standalone fixes](GX80-LAB.md#standalone-fixes) can be reviewed separately. The default branch, `main`, tracks the original project.
+On `lab/gx80`, try the [Live LUT group index and DISP comparisons](GX80-LAB.md#compare-films-and-luts), film and LUT favorites, recent selections and film recipes for simulated lenses. The [three standalone fixes](GX80-LAB.md#standalone-fixes) can be reviewed separately. The default branch, `main`, tracks the original project.
 
 | What you want to check | Start here |
 | --- | --- |

@@ -123,6 +123,10 @@ Ubuntu  60be14531992decd558afdb04da960187d4d2a849b932425411c480fc85a1def
 
 The two memory regions are independent. Watch FAR separately. Four existing unused variables produced compiler warnings (`lease_n`, `was_open`, `as_any_t` and `fn_saved_u`). A different LLVM version or source revision can produce different bytes. Compare two runs of the **same configuration** first. The upstream NOVA 1.0.0 download has different source and is unsuitable as a reference hash for this fork.
 
+### Group index and DISP comparison
+
+On the same Intel Mac with LLVM 23.1.8, [b880988](https://github.com/lpla/nova/commit/b8809880bc64894719aa03023ecbc55f61de045e) produced a 629,660-byte `payload.arm` with SHA-256 `28cd3d95e7880730f70a5ce5cfb255acae85de3b1f3cc0cc7f853b0228df14d1`. Two builds matched for all three files. The 703 rewrites still passed. The main margin fell by 2,048 bytes to 60,928 bytes. FAR still had 1,904 bytes free. Use the [workflow history](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80) for later revisions and the Ubuntu toolchain.
+
 ## Troubleshooting
 
 | Symptom | Next step |
