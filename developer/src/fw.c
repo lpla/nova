@@ -161,7 +161,13 @@ void *p_lease(u32 size)
     if (p_call(0x2ea1cu | 1, 3, size, (u32)&p, 0) != 0 || !p) { nova_lease_stats[1]++; return 0; }
     lease_p = p; lease_n = size; nova_lease_stats[0]++; return p;
 }
-void p_unlease(void *p) { if (p && p == lease_p) { p_call(0x2f244u | 1, 3, (u32)p, 0, 0); lease_p = 0; lease_n = 0; nova_lease_stats[2]++; } }
+void p_unlease(void *p)
+{
+    if (!p || p != lease_p) return;
+    /* A failed rel_mpl leaves the block outstanding. Keep the guard against a second lease. */
+    if (p_call(0x2f244u | 1, 3, (u32)p, 0, 0) != 0) return;
+    lease_p = 0; lease_n = 0; nova_lease_stats[2]++;
+}
 static void lease_forget(void) { lease_p = 0; lease_n = 0; }     /* warm restart: the kernel re-created the pools */
 #ifdef NOVA_TEST
 int p_screenshot(void)                       /* slim: developer tool, TEST build only */
