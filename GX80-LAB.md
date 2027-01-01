@@ -13,6 +13,10 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 
 Both simulators work with generated LUTs, without a camera or firmware images. The browser controls are in Spanish. The simulated camera menu defaults to English. Follow [optional data setup](#optional-local-data) for the Spanish pack.
 
+## Optional GX80 RAM monitor
+
+The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records menu lease outcomes. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. Hardware verification is pending.
+
 ## What to try
 
 - In Film Simulation or Live LUT, press **F** in the browser or use the star to mark the highlighted item. Films and LUTs each have 48 slots, in the order you marked them.

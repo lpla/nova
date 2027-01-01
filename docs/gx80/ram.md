@@ -1,0 +1,82 @@
+# GX80 pool 3 monitor and paired colour test
+
+[Guía de uso en español](ram.es.md) · [Firmware 1.3 build](build-13.md) · [Reader](../../developer/host/ram_monitor.py) · [Sample format](../../developer/src/ramdiag.h) · [Test cases](../../developer/host/test_ram.py)
+
+The diagnostic profile is opt-in. The normal image has no monitor page, polling or RAM extension. The profile keeps the webcam and colour compiler settings and optimises two G9 modules for size. Treat it as a different image when comparing timings. No USB device is needed for any build or simulator command below.
+
+## Linked camera component
+
+Work from `developer/` with the [1.3 toolchain](build-13.md#both-platforms) active. Fetch the pinned inputs once if needed. Both builds use committed sources and require fresh directory names.
+
+```sh
+python3 -m pip install -r requirements-arm.txt -r requirements-fw13.txt
+python3 -I tools/port13/gx80_lab.py fetch
+python3 -I tools/port13/gx80_lab.py build ram-a --ram
+python3 -I tools/port13/gx80_lab.py build ram-b --ram
+for file in payload.arm payload.sym V13_REWRITE.tsv report.json; do
+  cmp "out/gx80-fw13/ram-a/$file" "out/gx80-fw13/ram-b/$file" || exit 1
+done
+python3 host/test_ram_payload.py out/gx80-fw13/ram-a
+```
+
+The build verifies both link layouts, checks that the diagnostic symbol is present only in this profile, and reserves at least 26,100 bytes for the local Spanish block in both layouts. The symbol map stays on the computer. These outputs are for validation. No installer, card image, firmware dump, user's settings or test recordings are included.
+
+[The linked test](../../developer/host/test_ram_payload.py) verifies the payload hash and executes its monitor, menu and preview functions in Unicorn. The host supplies the clock, pool results, battery and camera state, a synthetic webcam header and a stub for applying colour to hardware. The test deliberately omits camera boot, storage, firmware and physical encoder operations. It injects a temporary fall in the largest block and checks that the minimum survives recovery. It also checks return and stack balance.
+
+## Simulator checks
+
+```sh
+make -j2 CC=clang ram-test ram-unicorn
+make CC=clang ram-sanitize
+```
+
+These builds use the real monitor, preview logic, GXCM layout, menu textures and [pool policy](../../developer/src/lease.inc). [The lab backend](../../developer/host/ram_lab.inc) supplies deterministic pool sizes, failure paths and webcam counters. The same Python reader collects both simulated and hardware observations. A test with 280,000 free bytes and a largest block of 227,071 bytes forces compact labels. Raising the latter by one byte allows the 96,000-byte lease with a 128 KiB reserve. Only the diagnostic backend accepts arbitrary test request sizes. The normal camera caller uses one constant size checked at compile time.
+
+## Host operation
+
+For a prepared development camera only. Confirm DMC-GX80 firmware 1.3 and the instrumented build before proceeding. Use a separate test card, live view, a charged battery, no HDMI, no recording and a USB data cable. Close other USB clients. The engine requires libusb and the [existing NOVA Webcam interface](../webcam.md). The reader is idle with no options. No network service or driver is started.
+
+To inspect the options without touching USB, run the following.
+
+```sh
+python3 host/ram_monitor.py
+```
+
+For a **real, passive 15-second observation**, run `python3 host/ram_monitor.py --observe`. It never requests stream start or stop. To observe menu allocation, start in live view, open NOVA once and close it during the observation.
+
+For **one real paired run**, leave both film and Live LUT off, both strengths positive, and the webcam idle. Hold MENU/SET to enter NOVA. Select **Tools → RAM monitor**. Press SET on the page to arm for five minutes. While the waiting prompt is visible run `python3 host/ram_monitor.py --cycle` once. The test requests a temporary 1080p MJPEG session. This switches video output. Avoid unattended startup on untested equipment.
+
+The host first requires four fresh armed samples, then uses the existing webcam engine to start MJPEG with the HUD, background frame reader and fallback disabled. It sends the existing webcam keep-alive while streaming. The camera requires encoder progress and a fresh keep-alive before starting the locally armed colour test. The arm is local and is not a USB authentication mechanism. Use a trusted Mac and only this client. There is no new camera command or general-purpose input injection.
+
+| Samples | Expected behaviour |
+| --- | --- |
+| `armed` | Monitor open with neither film nor LUT. Record the current lease. |
+| `usb_base`, `usb_film`, `usb_film_lut`, `usb_original` | About 1.5 seconds per colour state, using the Vivid tone-record style and first built-in LUT. A uses the original side of the DISP comparison. |
+| `stop` | Restore colour, request webcam stop, check a fresh header reports state 0. |
+| `base`, `film`, `film_lut`, `original` | Same local sequence after the stream stops. It can finish locally after a clean stop even if the host exits. |
+| `done` | Close the menu, let normal cleanup return the lease and check five subsequent observations. |
+
+Fn2 or a shutter half-press cancels on the camera. The device also cancels on recording, losing shooting mode, low or unknown battery, a failed pool query, a webcam error or a missed watchdog deadline. The active sequence has a 30-second camera limit after the first valid streaming handshake. The host checks a 45-second collection deadline between operations. Opening USB, synchronous driver operations and cleanup can add time. Stop is best-effort on errors. If confirmation is absent or the camera stops responding, inspect the camera before repeating. The existing webcam watchdog is independent of the collector. No automatic repeat is scheduled.
+
+## What the JSON means
+
+Standard output contains only counters, states, timings and test status. The original engine may write diagnostic messages to standard error. The reader never iterates over frame payloads. Normal NOVA startup and settings files may still be written by NOVA itself on the test card. The diagnostic build suppresses the webcam stall file.
+
+- `error` must be null. A cycle also needs `stop_confirmed` true and successful process exit. Passive observation leaves that field null. Missing phases, fewer than two valid observations per phase, a stopped producer, an unexpected restart, stale counters or a failed lease return invalidate the comparison.
+- `phases` groups contiguous visits by phase, webcam state, film, LUT and flags. Compare the four matching pairs. The minimum per group comes from the observations that reached the Mac. `phase_min` in each sample includes intervening valid device polls in the same phase.
+- `free_bytes` and `largest` report the firmware pool's free total and largest contiguous block. An unavailable reading is null. A valid zero counts towards the minima. The sum and the largest block can diverge. Neither includes all camera memory. The sampler uses no dynamic allocation.
+- `requested`, `leased`, `granted`, `refused`, `released`, `release_errors` and `lease_reason` distinguish memory pressure from a second request, recording, query failure or allocation failure. On a failed return the diagnostic retains the outstanding byte count. A compact menu indicates reduced label storage while open.
+- `produced`, `dropped`, `too_big`, `last_err` and `stalls` come from the camera. They cannot establish host frame rate, end-to-end video stability or R1 and encoder allocator headroom. Sampled counters can change asynchronously. Repeating the same workload with full image transfer would be a separate experiment.
+
+## Wire format
+
+The [optional extension](../../developer/src/usbcam.h) fits in the existing 512-byte GXCM v1 header. Capability bit 6 advertises 32 little-endian 32-bit words at offset `0x164`. Legacy fields retain their offsets. The NOVA task invalidates the last sequence word, publishes the first word and payload, then publishes the matching last word with memory barriers. A zero or unequal sequence, missing capability, unknown version or stale sample cannot start a cycle. The first and last markers protect the RAM snapshot, not the surrounding asynchronous encoder fields.
+
+| Words | Fields in order |
+| --- | --- |
+| 0–7 | sequence, version (1), warm-start epoch, milliseconds, flags, phase, cancellation reason, valid poll count |
+| 8–15 | free bytes, largest block, minimum free, minimum largest, query errors, last request, outstanding lease bytes, grants |
+| 16–23 | refusals, successful returns, last request result, failed returns, film index, LUT index, webcam state, produced |
+| 24–31 | dropped, oversized, signed last error, stalls, phase minimum largest, phase valid polls, signed battery bars, matching sequence |
+
+Flag bits 0 through 7 mean valid pool sample, NOVA menu open, compact labels, recording, preview active, original side, plain shooting and monitor page. The pool is polled no faster than every 250 ms, outside the JPEG callback. Shorter peaks may be missed. The [reader](../../developer/host/ram_monitor.py) lists the ordered phase and reason values. Hardware results remain pending.

@@ -153,6 +153,10 @@ Ubuntu  e6e1aa4b71c0ec7aa8b441e1bef2f56b8095d5fe880069bcc6d7f956234ed5d1
 
 FAR has 1,904 bytes left. Treat these numbers as link and language budgets. The camera's dynamic pool, the largest available contiguous allocation and free stack depend on live usage. The simulator stubs the webcam and cannot measure those values. Compare [camera-side leases](../../developer/src/fw.c) with the [webcam source](../../developer/src/usbcam.c) before combining features. A webcam transport test should track new frames, gaps, startup and confirmed shutdown separately. The [webcam guide](../webcam.md#pauses-menus-and-battery) explains expected pauses during camera operations.
 
+## Optional pool monitor
+
+The [RAM profile](ram.md) adds an opt-in `--ram` build, a symbol table for the linked Unicorn check, and a separate test workflow. Ordinary builds omit the monitor. `ram_diagnostics` in each report identifies the profile. Both profiles target the same firmware map and keep the same linker assertions. See the [Spanish operator guide](ram.es.md) for what the counters mean.
+
 ## Troubleshooting
 
 | Symptom | Next step |

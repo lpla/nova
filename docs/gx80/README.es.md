@@ -13,6 +13,10 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | [Compilar para 1.3](#compilar-para-firmware-13) | LLVM, LLD, NumPy y seis archivos públicos verificados | Conversión, enlace y comparación de dos compilaciones |
 | [Revisar una corrección](#correcciones-y-contribuciones) | La rama de la corrección y su prueba | El caso mínimo y cómo proponer el cambio por separado |
 
+## Monitor de RAM opcional
+
+La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. El simulador incluye casos de presión de memoria y cortes del USB. La medición física queda pendiente.
+
 ## Clonar la rama correcta
 
 En el Mac necesitas las herramientas de línea de comandos de Xcode y, para los ejemplos de instalación, Homebrew. En Ubuntu 24.04 instala Git antes de clonar. Elige un directorio nuevo. Los pasos siguientes parten de `developer/`, dentro de este clon.
