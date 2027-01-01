@@ -731,14 +731,18 @@ const char *feat_film_var_name(int lk, int var) { int i = feat_film_lut_index(lk
 int feat_film_table(int lk, int var, u8 *dst) { int i = feat_film_lut_index(lk, var); return i >= 0 && feat_lut_table(i, dst); }
 /* Stage a manual LUT selection before committing the new film, variant or MRU.
  * Called from the menu task only. A short read must not overwrite film_tab. */
-int feat_prepare_film(int id)
+int feat_prepare_film(int id, int var)
 {
-    if (!feat_film_is_lut(id)) return 1;
-    if (film_ok && film_key == id * 8) return 1;
-    if (!feat_film_table(id, 0, (u8 *)nova_scratch)) return 0;
+    if (!feat_film_is_lut(id)) return var == 0;
+    /* A moved or incomplete pack can fall back to the canonical table. Never
+     * report that fallback as a successful change to another scan. */
+    if (var && feat_film_lut_index(id, var) == feat_film_lut_index(id, 0)) return 0;
+    int key = id * 8 + var;
+    if (film_ok && film_key == key) return 1;
+    if (!feat_film_table(id, var, (u8 *)nova_scratch)) return 0;
     for (unsigned i = 0; i < sizeof film_tab; i++) if ((u8)nova_scratch[i] > 63) return 0;
     p_memcpy(film_tab, nova_scratch, sizeof film_tab);
-    film_key = id * 8; film_ok = 1;
+    film_key = key; film_ok = 1;
     return 1;
 }
 static int film_load(int lk, int var)
@@ -1088,7 +1092,7 @@ int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
         if (!first) { restore_preview(); feat_apply_look(); }
         return 1;
     }
-    if (!feat_prepare_film(id)) return 0;
+    if (!feat_prepare_film(id, 0)) return 0;
     film_preview = TRY_FILM;
     if (lut_vbase()) { cfg.lut = 0; stash_on = 0; }
     cfg.look = id; cfg.film_var = 0;

@@ -57,7 +57,7 @@ int feat_preview_lut(int lut, u8 backup[2187], u8 live_backup[2187]);
 int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187]);
 void feat_end_preview(int keep);
 int feat_preview_active(void);
-int feat_prepare_film(int id);
+int feat_prepare_film(int id, int var);
 void feat_film_loading(void);
 const u8 *feat_vlog_preview(void);           /* 256 entries: chart code -> V-Log record output (preview only) */                 /* the shelf is about to load a film */
 void feat_screenshot(void);          /* NOVA_TEST build only */

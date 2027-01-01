@@ -19,6 +19,7 @@
 theme T = { RGBA(16,16,19,246), RGB(24,24,28), RGB(30,30,35), RGB(48,48,56), RGB(242,242,245), RGB(150,150,160),
             RGB(255,196,0), RGB(20,16,0), RGB(255,122,69), RGB(95,211,141), RGB(58,58,66) };
 int menu_smooth = 1, ui_lut_strength = 100;
+enum { LANG_ES = 5 }; /* 1-based LANGS index in i18n.c */
 int fmt_int(char *d, int v) { char t[12]; int n = 0, neg = v < 0; u32 u = neg ? (u32)-v : (u32)v; do { t[n++] = '0' + u % 10; u /= 10; } while (u); int k = 0; if (neg) d[k++] = '-'; while (n) d[k++] = t[--n]; d[k] = 0; return k; }
 int fmt_hex(char *d, u32 v, int digits) { for (int i = 0; i < digits; i++) { u32 x = (v >> (4 * (digits - 1 - i))) & 15; d[i] = x < 10 ? '0' + x : 'a' + x - 10; } d[digits] = 0; return digits; }
 char *s_cat(char *d, const char *s) { while (*d) d++; while ((*d = *s++)) d++; return d; }
@@ -132,12 +133,27 @@ static void value_text(const item *it, char *b)
     else if (it->type == IT_CHOICE && it->val && it->choices) s_cat(b, it->choices[clampi(*it->val, 0, it->nch - 1)]);
     else if (it->type == IT_INT && it->val) { if (*it->val > 0 && it->min < 0) s_cat(b, "+"); fmt_int(b + (b[0] ? 1 : 0), *it->val); if (it->unit) s_cat(b, it->unit); }
 }
+/* Key steps, SET wrap and touch adjustment all commit here. Keep the current
+ * variant and lens decision until the replacement table has been validated. */
+static void commit_int(item *it, int v)
+{
+    if (!it->val) return;
+    int variant = it->val == &cfg.film_var;
+    v = clampi(v, it->min, variant ? feat_film_nvar(cfg.look) : it->max);
+    if (*it->val == v) return;
+    if (variant && !feat_prepare_film(cfg.look, v)) {
+        menu_toast(i18n_lang() == LANG_ES ? "Variante no disponible" : "Film variant unavailable", 1600);
+        return;
+    }
+    *it->val = v;
+    if (it->changed) it->changed(it);
+}
 static void change(item *it, int d)
 {
     if (!it || !it->val) return;
     if (it->type == IT_TOGGLE) *it->val = !*it->val;
     else if (it->type == IT_CHOICE) *it->val = (*it->val + d + it->nch) % it->nch;
-    else if (it->type == IT_INT) { int v = *it->val + d * (it->step ? it->step : 1); if (v < it->min) v = it->min; if (v > it->max) v = it->max; if (v == *it->val) return; *it->val = v; }
+    else if (it->type == IT_INT) { commit_int(it, *it->val + d * (it->step ? it->step : 1)); return; }
     else return;
     if (it->changed) it->changed(it);
 }
@@ -264,7 +280,6 @@ static void build_view(frame *f)
         if (it->type == IT_INT && it->val && !is_wide_int(it)) knob[i].x = knob_of(it); }
     list_layout(nvr, P_X, P_W, LIST_Y, LIST_H);
 }
-enum { LANG_ES = 5 }; /* 1-based LANGS index in i18n.c */
 static const char *favorites_label(void)
 {
     return i18n_lang() == LANG_ES ? "FAVORITOS" : "FAVORITES";
@@ -409,7 +424,7 @@ static void shelf_switch(int dir)
 }
 static int load_film(int f)
 {
-    if (!feat_prepare_film(f)) { menu_toast("Could not load LUT", 1600); return 0; }
+    if (!feat_prepare_film(f, 0)) { menu_toast("Could not load LUT", 1600); return 0; }
     feat_film_loading(); cfg.look = f; feat_apply_look();
     roll_manual(f);
     return 1;
@@ -549,8 +564,9 @@ static item lut_op_item = { "Opacity", IT_INT, 0, IC_LAYERS, &ui_lut_strength, 0
 static int rep_mult = 1;
 static void set_int(item *it, int v)
 {
-    int st = it->step ? it->step : 1; v = clampi(v, it->min, it->max); v = it->min + (v - it->min + (v >= it->min ? st / 2 : 0)) / st * st; v = clampi(v, it->min, it->max);
-    if (it->val && *it->val != v) { *it->val = v; if (it->changed) it->changed(it); }
+    int st = it->step ? it->step : 1;
+    v = clampi(v, it->min, it->max);
+    commit_int(it, it->min + (v - it->min + st / 2) / st * st);
 }
 static void open_adjust(item *it) { adj = it; }
 #define ADJ_TRACK_X 160
@@ -570,7 +586,11 @@ static void activate(item *it, int from_touch_x)
     case IT_ACTION: if ((it->flags & FL_DANGER) || s_has(it->label, "restore default")) { confirm = it; conf_focus = 1; } else if (it->changed) it->changed(it); break;
     case IT_SUB: if (it->sub) push(SC_PAGE, -1, it->sub); break;
     case IT_INT: if (from_touch_x >= 0 && it->val) { open_adjust(it); break; }
-        if (from_touch_x < 0 && it->val) { int st = it->step ? it->step : 1; if (*it->val + st > it->max) { *it->val = it->min; if (it->changed) it->changed(it); } else change(it, 1); } break;
+        if (from_touch_x < 0 && it->val) {
+            int next = *it->val + (it->step ? it->step : 1);
+            commit_int(it, next > it->max ? it->min : next);
+        }
+        break;
     default: break;
     }
 }

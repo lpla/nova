@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-from test_recipes import boot, CHROME, PACK, PORTRA, ROOT
+from test_recipes import ARM, boot, CHROME, P, PACK, PORTRA, ROOT, TUNE
 
 SHELF = ":close :lens2 b45 :lens1 b145 :home b18 S b26"
 LUT = ":home b18 =Live_LUT S b26"
@@ -244,6 +244,46 @@ class Library(unittest.TestCase):
         self.assertFalse(saved["pending"])
         self.assertNotIn(b"lutbase.", self.cfg.read_bytes())
         self.assertEqual((saved["film"], saved["table_sum"]), (CHROME, start["table_sum"]))
+
+    def test_variant_failure_preserves_auto_recipe_and_manual_selection(self):
+        auto, fail, first, blocked, second, saved = boot(
+            self.card, P + " " + TUNE + " =Film_variant", ":busy R b20",
+            ":free R b22", ":busy S b20", ":free S b22", SAVE)
+        self.assertEqual((auto["film"], auto["manual"], auto["pending"]), (PORTRA, 0, 0))
+        for before, after in ((auto, fail), (first, blocked)):
+            for key in ("film", "variant", "strength", "table", "table_sum", "manual",
+                        "status", "recent", "writes", "pending"):
+                self.assertEqual(after[key], before[key], key)
+        self.assertEqual((first["variant"], second["variant"], second["status"]), (1, 2, "Manual"))
+        self.assertTrue(all(s["table"] for s in (auto, first, second)))
+        self.assertEqual(len({s["table_sum"] for s in (auto, first, second)}), 3)
+        self.assertFalse(saved["pending"])
+        self.assertIn(b"film_var=2\n", self.cfg.read_bytes())
+
+    def test_variant_rejects_moved_canonical_or_bad_samples(self):
+        for fault in ("moved", "bad_sample"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as td:
+                data = bytearray(PACK.read_bytes())
+                # Portra 400 occupies slot 48. Its first alternate is in slot 49.
+                size = int.from_bytes(data[6:8], "little")
+                a, b = 8 + 48 * size, 8 + 49 * size
+                if fault == "moved":
+                    data[a:a+size], data[b:b+size] = data[b:b+size], data[a:a+size]
+                else:
+                    data[b + 24 + 2186] = 64
+                pack = self.card / fault
+                pack.write_bytes(data)
+                if ARM and fault == "bad_sample":
+                    # Unicorn validates the file before mapping it into simulated RAM.
+                    with self.assertRaisesRegex(RuntimeError, "La tabla 49 no es de 6 bits"):
+                        boot(Path(td), P, pack=pack)
+                    continue
+                start, failed, saved = boot(
+                    Path(td), P + " " + TUNE + " =Film_variant", "R b22", SAVE, pack=pack)
+                self.assertEqual((start["film"], start["variant"], start["table"]), (PORTRA, 0, 1))
+                for s in (failed, saved):
+                    self.assertEqual((s["variant"], s["table_sum"], s["manual"]), (0, start["table_sum"], 0))
+                self.assertIn(b"film_var=0\n", (Path(td) / "NOVA.CFG").read_bytes())
 
     def test_full_lists_no_eviction_then_reuse(self):
         names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
