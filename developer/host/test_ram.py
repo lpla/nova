@@ -192,6 +192,31 @@ class TestRAM(unittest.TestCase):
         self.assertEqual(b.step()["largest"], 294224)
         self.assertEqual(b.reopen()["leased"], 96000)
 
+    def test_gx80_repeated_home_shelf_and_colour_cycles(self):
+        # One simulated boot throughout. This exercises the allocator and
+        # preview state machines, without transferring video or timing a USB link.
+        b = self.b
+        b.raw(8)
+        b.gx80_pool()
+        for _ in range(100):
+            r = b.reopen()
+            self.assertEqual((r["requested"], r["largest"]), (0, 294224))
+            self.assertEqual(b.key(1)["released"], 0)
+        for i in range(100):
+            with self.subTest(cycle=i + 1):
+                b.reopen()
+                shelf = b.key(4096)
+                self.assertEqual(shelf["leased"], 0 if i else 96000)
+                self.assertEqual(bool(shelf["flags"] & monitor.COMPACT), bool(i))
+                b.key(128)  # back to the home page within the same opening
+                b.arm()
+                r = b.run()[-1]  # validates all eight phases and restoration
+                self.assertEqual((r["phase"], r["granted"], r["released"], r["refused"]), (11, 1, 1, i))
+                self.assertEqual((r["free_bytes"], r["largest"], r["leased"]), (294232, 198216, 0))
+                self.assertFalse(any(r[k] for k in ("release_errors", "last_err", "query_errors",
+                                                     "reason", "film", "lut", "camera")))
+                self.assertEqual((b.starts, b.stops), (i + 1, i + 1))
+
     def test_gx80_trace_release_failure_and_manual_profile(self):
         b = self.b
         b.gx80_pool()
