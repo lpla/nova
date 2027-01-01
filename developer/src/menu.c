@@ -89,7 +89,7 @@ typedef struct { int n, x, w, top, vis; short h[MAXR]; int y[MAXR + 1]; int sel;
 static list_t L;                                  /* the list of the current screen (home, page, LUT) */
 /* the settings view */
 typedef struct { item *it; const page *pg; } vrow;
-static vrow vr[MAXR]; static int nvr; static const char *v_title, *v_sub; static spring knob[MAXR]; static u32 help_t0;
+static vrow vr[SETTINGS_ROWS]; static int nvr; static const char *v_title, *v_sub; static spring knob[SETTINGS_ROWS]; static u32 help_t0;
 static item hdr_items[4];
 /* LUT browser rows */
 enum { LR_OFF, LR_STRENGTH, LR_MODE, LR_HEADER, LR_LUT, LR_BASE };
@@ -258,7 +258,7 @@ void menu_run_app(void (*draw)(int, int, int, int, u32), int (*key)(u32))
     if (draw && sp + 1 < 10) { stk[sp].sel = L.sel; stk[sp].scroll = L.scroll_to; sp++; stk[sp].scr = SC_APP; go_transition(); }
 }
 /* ---------------------------------------------------------------- building screens */
-static void view_add(item *it, const page *pg, int idx) { if (nvr < MAXR) { vr[nvr].it = it; vr[nvr].pg = idx >= 0 ? pg : 0; nvr++; } }
+static void view_add(item *it, const page *pg, int idx) { if (nvr < SETTINGS_ROWS) { vr[nvr].it = it; vr[nvr].pg = idx >= 0 ? pg : 0; nvr++; } }
 static int skip_in_finetune(const item *it)
 {
     if (it->type == IT_SUB && it->sub && s_has(it->sub->title, "librar")) return 1;   /* the look and LUT browsers: the shelf and Live LUT replace them */

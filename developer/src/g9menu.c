@@ -269,6 +269,10 @@ static item it_cs[] = {
 };
 const page g9p_pg_camset = {"Camera settings", IC_SAVE, it_cs, N(it_cs), 0, "Shooting settings + Photo Style rows; never calibration, region or counters"};
 
+_Static_assert(N(it_eo) <= SETTINGS_ROWS && N(it_night) <= SETTINGS_ROWS &&
+               N(it_af) <= SETTINGS_ROWS && N(it_fn) <= SETTINGS_ROWS &&
+               N(it_cs) <= SETTINGS_ROWS, "G9 settings page overflow");
+
 /* ------------------------------------------------------------------ lifecycle */
 void g9p_remove_all(void)
 {

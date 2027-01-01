@@ -253,6 +253,13 @@ static const page pg_over = {"Overlays", IC_GRID_ON, it_over, N(it_over), 0};
 static const page pg_disp = {"Interface", IC_MONITOR, it_disp, N(it_disp), 0};
 static const page pg_tools = {"Tools", IC_BUILD, it_tools, N(it_tools), 0};
 static const page pg_about = {"About", IC_INFO, it_about, N(it_about), 0};
+/* Exposure and Focus share a settings list with one intervening header. */
+_Static_assert(N(it_expo) + 1 + N(it_focus) <= SETTINGS_ROWS, "Exposure & Focus overflow");
+_Static_assert(N(it_looks) <= SETTINGS_ROWS && N(it_video) <= SETTINGS_ROWS &&
+               N(it_over) <= SETTINGS_ROWS && N(it_disp) <= SETTINGS_ROWS &&
+               N(it_tools) <= SETTINGS_ROWS && N(it_about) <= SETTINGS_ROWS &&
+               N(it_tone) <= SETTINGS_ROWS && N(it_mixh) <= SETTINGS_ROWS &&
+               N(it_mix) <= SETTINGS_ROWS, "Settings page overflow");
 static const page *const TABS[] = {&pg_looks, &pg_video, &pg_expo, &pg_focus, &pg_over, &pg_disp, &pg_tools, &pg_about};
 static void theme_changed(item *it)
 {

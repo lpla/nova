@@ -2,6 +2,9 @@
 #include "gfx.h"
 enum { IT_TOGGLE, IT_CHOICE, IT_INT, IT_ACTION, IT_SUB, IT_INFO, IT_HEADER };
 enum { FL_EXP = 1, FL_RESEARCH = 2, FL_DANGER = 4, FL_LIVE = 8, FL_NEW = 16 };   /* experimental / not implemented yet / risky (asks first) / applies immediately */
+/* Only settings rows need a page pointer and an animated switch/slider.
+ * LUT rows have their own larger index. Check the actual pages at build time. */
+enum { SETTINGS_ROWS = 64 };
 struct page;
 typedef struct item {
     const char *label; u8 type, flags; i16 icon;

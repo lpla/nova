@@ -3,7 +3,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from test_library import LUT, SAVE, STAR, boot
+from pack import ROW
+from test_library import LUT, PACK, SAVE, STAR, boot
+
+
+def groups_with_sample_card():
+    # The generated and original NLUT packs have different nonempty groups.
+    # The V-Log pair belongs to group 0. The virtual card adds root, ALPHA, ZULU.
+    pack_groups = set(PACK.read_bytes()[8 + 20::ROW])
+    return len(pack_groups | {0}) + 3
 
 
 class CardTests(unittest.TestCase):
@@ -30,7 +38,7 @@ class CardTests(unittest.TestCase):
         opened, groups, picked = boot(self.card, ":s9lut b12 S b25 =AB b12",
                                        "K400 b22", "D S b22 S b24", gx3=32)
         self.assertEqual((opened["lut_screen"], opened["focus"]), (1, "AB"))
-        self.assertEqual((groups["groups"], groups["group_pos"]), (14, 0))
+        self.assertEqual((groups["groups"], groups["group_pos"]), (groups_with_sample_card(), 0))
         self.assertEqual(picked["live_name"], "Blue")
 
     def test_group_order_callback_and_array(self):
@@ -40,7 +48,7 @@ class CardTests(unittest.TestCase):
                               *["D b12"] * 5, "K400 b22", "U S b22", gx3=card)
                 self.assertEqual([s["focus"] for s in states[:6]],
                                  ["AB", "Twin", "ZOO", "Blue", "GREEN", "Blue"])
-                self.assertEqual((states[6]["groups"], states[6]["group_pos"]), (14, 2))
+                self.assertEqual((states[6]["groups"], states[6]["group_pos"]), (groups_with_sample_card(), 2))
                 self.assertEqual((states[7]["focus"], states[7]["sel"]), ("Blue", states[3]["sel"]))
                 self.assertFalse(any(s["live"] for s in states))
 
