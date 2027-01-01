@@ -129,7 +129,7 @@ static void fam_mixer(u32 base, void *ctx)
             for (int t = 0; t < 2; t++) { u32 a2 = base + (t ? 0xa0 : 0x80) + 2 * i + k; int v = (signed char)p_peek8(a2) + mh[b]; if (v > 127) v = 127; if (v < -128) v = -128; p_poke8(a2, (u8)v); }
         } }
 }
-static void grain_apply(void); static int film_load(int lk, int var);
+static int grain_apply(void); static int film_load(int lk, int var);
 void feat_apply_look(void)
 {
     pstyle_restore_all_rows(); pstyle_restore_all_families();           /* always start from the factory data */
@@ -176,18 +176,26 @@ int feat_grain_level(void)
     if (cfg.grain > 0) return cfg.grain - 1;
     return cfg.look > 0 && cfg.look <= n_looks ? looks[cfg.look - 1].grain : 0;
 }
-static void grain_apply(void)
+static int grain_apply(void)
 {
     int lv = feat_grain_level();
-    if (!grain_session && lv) return;
-    if (lv <= 0) { g9g_hook_off(); if (grain_state() & 0x100) grain_off(); return; }   /* G9G: Lumix hook out first */
+    if (!grain_session && lv) return 0;
+    if (lv <= 0) { g9g_hook_off(); if (grain_state() & 0x100) grain_off(); return 0; }   /* G9G: Lumix hook out first */
     int lumix = cfg.grain_type == 0;                                    /* G9G: Lumix grain rides on the forced Rough path */
     int sz = GRAIN_SIZE_NATIVE;                                         /* slim: the "Grain size (test)" experiment is gone */
-    if (grain_set(lv, sz) < 0) { cfg.grain = 1; g9g_hook_off(); grain_off(); set_status("Grain: firmware bytes differ, left off"); return; }
+    if (grain_set(lv, sz) < 0) {
+        cfg.grain = 1; g9g_hook_off(); grain_off();
+        set_status("Grain: firmware bytes differ, left off");
+        return -1;
+    }
     if (!lumix) g9g_hook_off();                                         /* G9G */
-    else if (g9g_hook_set(lv) < 0) set_status("Lumix grain: firmware bytes differ, Rough grain used");   /* G9G */
+    else if (g9g_hook_set(lv) < 0) {
+        set_status("Lumix grain: firmware bytes differ, Rough grain used");
+        return -1;
+    }
+    return 0;
 }
-void feat_grain_changed(void) { grain_session = 1; grain_apply(); }
+int feat_grain_changed(void) { grain_session = 1; return grain_apply(); }
 /* ---------- video ---------- */
 /* 29:59: the predicate 0xbe23e is `push {r4,lr}; bl 0xbe22e; ...`. The patch replaces the bl at 0xbe240 with
  * `movs r0,#0; pop {r4,pc}` — four bytes inside one cache line (0xbe23e itself straddles two lines, so the function

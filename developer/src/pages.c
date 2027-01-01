@@ -145,7 +145,10 @@ static const char *inf_variant(item *it)
     if (!feat_film_nvar(cfg.look)) return "Only one scan";
     b[0] = 0; s_cat(b, cfg.film_var ? feat_film_var_name(cfg.look, cfg.film_var) : "Canonical"); return b;
 }
-static void grain_changed(item *it) { (void)it; feat_grain_changed(); menu_toast(feat_status(), 1400); }
+static void grain_changed(item *it) {
+    (void)it;
+    if (feat_grain_changed() < 0) menu_toast(feat_status(), 1400);
+}
 static const char *const GRAINS[] = {"Film default", "Off", "Low", "Standard", "High"};
 static const char *const GTYPE[] = {"Lumix", "Rough"};      /* G9G */
 static const char *const TEXT4[] = {"Off", "Low", "Standard", "High"};
