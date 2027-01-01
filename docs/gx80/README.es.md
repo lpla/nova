@@ -291,9 +291,17 @@ Si ya tienes el ZIP de [NOVA 1.0.0](https://github.com/frxncyyy/nova/releases/ta
 
 Para los menús internos en español instala las dependencias del simulador ARM y usa `python3 host/spanish.py /ruta/NotoSans-Regular.ttf /ruta/NotoSansSymbols2-Regular.ttf` con las [fuentes Noto](https://github.com/notofonts/noto-fonts/tree/ffebf8c1ee449e544955a7e813c54f9b73848eac). El resultado queda en `host/data/NOVALANG.BIN`. Parte del menú sigue en inglés. Reinicia el servidor tras cambiar los archivos.
 
+### Comprobación del archivo de idiomas
+
+El [lector de idiomas](../../developer/src/i18n.c) lee todo el directorio de la versión 1 y comprueba el bloque del idioma elegido antes de mostrarlo. Verifica el orden de los identificadores, las posiciones, el texto UTF-8, los terminadores y los ocho paquetes de fuentes. Cada glifo debe producir exactamente el número de píxeles declarado. Se reutiliza el espacio de memoria actual y se compila `i18n.c` optimizando el tamaño en ambos perfiles. No necesitas convertir archivos.
+
+Si la apertura o la validación falla, NOVA usa el inglés incorporado y descarta todos los glifos adicionales. Mantiene tu preferencia de idioma. Sustituye el archivo dañado desde una copia verificada con la cámara apagada. Al volver a arrancar, o al cambiar de idioma y volver al anterior, se intenta cargar de nuevo. Así se evitan reintentos en cada fotograma. Una traducción incorrecta pero bien formada puede pasar la comprobación.
+
+Desde `developer/` ejecuta `make CC=clang out/test-language` y `./out/test-language`. Puedes añadir la ruta de un `NOVALANG.BIN` local como argumento para revisar todos sus bloques. La [prueba sintética](../../developer/host/test_language.c) cubre los 176 puntos de corte de un archivo de prueba y errores del directorio, texto y glifos. La [prueba ARM](../../developer/host/test_language_payload.py) carga un bloque sintético de 26.100 bytes, comprueba la vuelta al inglés y la recuperación tras reponerlo. Ejecuta `python3 host/test_language_payload.py out/gx80-fw13/ram-a` y repite con `first`. Para provocar fallos usa archivos temporales en el ordenador. Estas pruebas no miden el tiempo de arranque físico ni validan otros formatos de la tarjeta.
+
 ## Correcciones y contribuciones
 
-Las [trece correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
+Las [correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
 
 | Rama | Qué comprobar | Prueba |
 | --- | --- | --- |
@@ -307,6 +315,8 @@ Las [trece correcciones independientes](../../GX80-LAB.md#standalone-fixes) part
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Mantiene pendiente la reserva cuando falla la devolución. La prueba simula el fallo en la política normal. | `python3 host/test_pool_release.py` |
 | [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Respeta la pausa de recuperación y ordena un solo reinicio. Prueba respuesta tardía y paradas imprevistas con LLVM, LLD y Unicorn. | `python3 test/video/test_encoder_restart.py` |
 | [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Cambiar el nivel o tipo de grano no repite mensajes anteriores. Se prueban los dos estados del límite de vídeo, los avisos de error y un reintento. | `python3 test/grain/test_grain_status.py` |
+| [fix/about-firmware](https://github.com/lpla/nova/tree/fix/about-firmware) | Acerca de indica el destino de compilación o el simulador. | `python3 host/test_about.py` |
+| [fix/lang-block](https://github.com/lpla/nova/tree/fix/lang-block) | Volver al inglés sin conservar glifos de una carga fallida. | `cc -std=c11 -fsanitize=address,undefined host/test_language.c -o /tmp/nova-language && /tmp/nova-language` |
 
 Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 

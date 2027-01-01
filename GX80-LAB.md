@@ -155,6 +155,14 @@ The generated colors are for checking transitions and table contents. Only `test
 
 Restart the server after changing data. To reproduce the default CI setup without disturbing your virtual cards, use a fresh clone and omit these steps.
 
+### Language file checks
+
+The [language loader](developer/src/i18n.c) reads the complete version 1 directory and validates the selected block before publishing translations. It checks sorted IDs, offsets, UTF-8, string boundaries and all eight font packs. Each glyph must decode to its declared pixel count. The loader uses the existing arena. Both builds now compile `i18n.c` for size. No new file or conversion is required.
+
+If opening or validating the file fails, NOVA keeps its built-in English and discards all supplemental glyphs. The language preference stays saved. Replace the damaged file from your backup with the camera off, then restart or switch away from that language and back. The loader does not re-read a failing file on every menu frame. A structurally valid but incorrect translation can still pass.
+
+From `developer/`, run `make CC=clang out/test-language` and `./out/test-language`. Supply a local `NOVALANG.BIN` path as an optional argument to check its blocks. The [synthetic test](developer/host/test_language.c) covers every truncation of a 176-byte fixture and errors in the directory, text and glyphs. [The linked ARM test](developer/host/test_language_payload.py) loads a 26,100-byte Spanish fixture, exercises fallback and recovers after replacement. Run `python3 host/test_language_payload.py out/gx80-fw13/ram-a` and repeat with `first`. Use temporary files on the computer for fault tests. The checks do not measure startup time on the camera or validate other card formats.
+
 ## Standalone fixes
 
 Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer/` **on that branch** in a separate clone. The integrated lab exercises these paths in [library](developer/host/test_library.py), [card](developer/host/test_card.py) and [save](developer/host/test_saves.py) tests.
@@ -174,6 +182,8 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Keep the lease outstanding if the pool refuses its return. Exercise the standard policy with a simulated failure. | `python3 host/test_pool_release.py` |
 | [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Allow one restart after the full recovery pause. Check slow acknowledgement and unexpected stops with LLVM, LLD and Unicorn. | `python3 test/video/test_encoder_restart.py` |
 | [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Changing grain level or type stays quiet on success. Exercise both video limit states, real rejection messages and a retry. | `python3 test/grain/test_grain_status.py` |
+| [fix/about-firmware](https://github.com/lpla/nova/tree/fix/about-firmware) | About follows the selected build target, including the simulator. | `python3 host/test_about.py` |
+| [fix/lang-block](https://github.com/lpla/nova/tree/fix/lang-block) | Reject incomplete language data and return to English with no stale glyphs. | `cc -std=c11 -fsanitize=address,undefined host/test_language.c -o /tmp/nova-language && /tmp/nova-language` |
 
 The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 
