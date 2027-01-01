@@ -237,8 +237,8 @@ JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain st
 Grain type
 = Tipo de grano
 
-Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
-= Lumix: el efecto de grano de Panasonic calculado por NOVA (grano fino en tonos medios, solo luminancia), añade ~0,7-1,1 s por JPEG (estimación). Las ráfagas y las tomas a menos de 1,5 s reciben grano rugoso. Aún no probado en la cámara
+Lumix adds fine grain to midtone luminance and can delay the next shot. If shots queue up, NOVA keeps Rough grain until processing has been idle for 1.5 s.
+= Lumix aplica grano fino a la luminancia de los tonos medios y puede retrasar la siguiente foto. Si se acumulan tomas, se usa Rugoso hasta que el procesado lleve 1,5 s en reposo.
 
 Texture (video / live)
 = Textura (vídeo / directo)

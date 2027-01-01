@@ -165,7 +165,7 @@ static item it_looks[] = {
  {"Colour mixer", IT_SUB, FL_NEW, IC_PALETTE, 0, 0,0, 0,0,0,0, 0, &pg_mix, "Saturation and hue for eight colour bands", 0},
  {"Grain and texture", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Grain (photos)", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain, GRAINS, N(GRAINS), 0,0,0,0, grain_changed, 0, "JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by NOVA's Lumix grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome", 0},
- {"Grain type", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain_type, GTYPE, N(GTYPE), 0,0,0,0, grain_changed, 0, "Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera", 0},   /* G9G */
+ {"Grain type", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain_type, GTYPE, N(GTYPE), 0,0,0,0, grain_changed, 0, "Lumix adds fine grain to midtone luminance and can delay the next shot. If shots queue up, NOVA keeps Rough grain until processing has been idle for 1.5 s.", 0},   /* G9G */
  {"Texture (video / live)", IT_CHOICE, FL_EXP, IC_SCIENCE, &cfg.texture, TEXT4, N(TEXT4), 0,0,0,0, engine_changed, 0, "Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO). Subtle on the LCD: judge it on the file", 0},
  {"Options", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Look colour", IT_TOGGLE, FL_EXP, IC_GRADIENT, &cfg.look_colour, 0,0, 0,0,0,0, look_changed, 0, "Also apply the look's colour response, not only its tone", 0},

@@ -276,7 +276,7 @@ JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain st
 Grain type
 
 # pages.c:168
-Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
+Lumix adds fine grain to midtone luminance and can delay the next shot. If shots queue up, NOVA keeps Rough grain until processing has been idle for 1.5 s.
 
 # pages.c:169
 Texture (video / live)

@@ -237,8 +237,8 @@ JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain st
 Grain type
 = Korntyp
 
-Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
-= Lumix: Panasonics Korneffekt, von NOVA berechnet (feines Korn in den Mitteltönen, nur Luminanz), kostet ~0,7-1,1 s pro JPEG (Schätzung). Serien und Aufnahmen unter 1,5 s Abstand bekommen grobes Korn. Noch nicht an der Kamera getestet
+Lumix adds fine grain to midtone luminance and can delay the next shot. If shots queue up, NOVA keeps Rough grain until processing has been idle for 1.5 s.
+= Lumix verleiht den mittleren Helligkeitswerten feines Korn und kann die nächste Aufnahme verzögern. Bei Rückstau wird grobes Korn verwendet, bis die Verarbeitung 1,5 s lang ruht.
 
 Texture (video / live)
 = Textur (Video / live)
