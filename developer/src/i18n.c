@@ -47,7 +47,7 @@ const char *tr(const char *en)
 #ifdef NOVA_RAM
             {"RAM monitor", "Monitor de RAM"},
             {"Grain timing", "Tiempos de grano"},
-            {"Last 16 photos with Lumix grain requested", "Últimas 16 fotos con grano Lumix solicitado"},
+            {"Last 16 processing passes with Lumix grain requested", "Últimos 16 pases con grano Lumix solicitado"},
             {"Pool 3 and optional USB preview test", "Grupo 3 y prueba de color opcional por USB"},
 #endif
             {"Redundant saves", "Guardado doble"},
