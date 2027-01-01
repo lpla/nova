@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import grain_monitor as grain
+from grain_report import summarize
 import ram_monitor as monitor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,6 +149,44 @@ class TestRAM(unittest.TestCase):
         self.assertTrue(grain.collect(b.raw, b.clock, b.sleep)["incomplete"])
         b.raw(8)
         self.assertEqual(grain.collect(b.raw, b.clock, b.sleep)["shots"], [])
+
+    def test_grain_burst_uses_confirmed_count_and_pass_pattern(self):
+        b = self.b
+        # Reference, three exposures, recovery. The fourth pass is
+        # already Rough, although the larger pass was still Lumix.
+        for large, small in ((1, 1), (1, 2), (3, 3), (3, 3), (1, 1)):
+            b.raw(17, large, 1)
+            b.raw(19, small, 1)
+        history = grain.collect(b.raw, b.clock, b.sleep)
+        report = summarize(history, 1, 2, 3)
+        self.assertEqual(report["first_rough"], dict(burst_index=1, pass_id=4, result="rough_queue"))
+        photos = report["captures"]
+        self.assertEqual([p["phase"] for p in photos], ["reference", "burst", "burst", "burst", "recovery"])
+        self.assertEqual([r["mp"] for r in photos[0]["passes"]], [15.8, 2.8])
+        self.assertEqual([p["work_ms"] for p in photos], [64, 39, 14, 14, 64])
+        self.assertEqual([p["extra_ms"] for p in photos], [50, 25, 0, 0, 50])
+        self.assertNotIn("span_ms", photos[0])
+
+    def test_grain_burst_refuses_unreliable_attribution(self):
+        b = self.b
+        for op in (17, 19) * 4:
+            b.raw(op, 1, 1)
+        log = grain.collect(b.raw, b.clock, b.sleep)
+        self.assertIsNone(summarize(log, 1, 2, 2)["first_rough"])
+        for bad in (dict(log, incomplete=True), dict(log, overwritten=1), dict(log, shots=log["shots"][:-1])):
+            with self.assertRaises(ValueError):
+                summarize(bad, 1, 2, 2)
+        with self.assertRaises(ValueError):
+            summarize(log, 1, 2, 3)
+        for change in (dict(mp=15.8), dict(mp=None), dict(bands=1), dict(level="high"), dict(id=1)):
+            with self.subTest(change=change), patch.dict(log["shots"][3], change), self.assertRaises(ValueError):
+                summarize(log, 1, 2, 2)
+        for r in log["shots"]:
+            del r["mp"]
+        with self.assertRaises(ValueError):
+            summarize(log, 1, 2, 2)
+        # An operator-confirmed single does not depend on image dimensions.
+        self.assertEqual(summarize(log, 7, 8, 0)["captures"][0]["work_ms"], 64)
 
     def test_grain_history_without_size_stays_unknown(self):
         b = self.b

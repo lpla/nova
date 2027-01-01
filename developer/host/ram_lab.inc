@@ -117,11 +117,12 @@ int lab_ram(int op, u32 a, u32 b)
         return frames;
     }
     case 16: grain_diag_open(); break;
-    case 17:
-        /* Synthetic two-band shot for the UI and transport. The firmware
+    case 17: case 19:
+        /* Synthetic two-band passes for the UI and transport. The firmware
          * test exercises the real decision instead of passing in a path. */
         if (a < GRAIN_LUMIX || a > GRAIN_NATIVE || b < 1 || b > 3) return -1;
-        grain_diag_band(a, b, 4592u * 3448u, 0, 10, 12, a == GRAIN_LUMIX ? 23 : 12);
+        grain_diag_band(a, b, op == 17 ? 4592u * 3448u : 1920u * 1440u,
+                        0, 10, 12, a == GRAIN_LUMIX ? 23 : 12);
         grain_diag_band(GRAIN_CONTINUE, b, 0, 1, 37, 42, a == GRAIN_LUMIX ? 56 : 42);
         break;
     case 18: grain_diag_reject(); break;
