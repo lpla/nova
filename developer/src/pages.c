@@ -237,7 +237,7 @@ static void act_grain_diag(item *it) { (void)it; grain_diag_open(); }
 static item it_tools[] = {
 #ifdef NOVA_RAM
  {"RAM monitor", IT_ACTION, FL_EXP, IC_MEMORY, 0, 0,0, 0,0,0,0, act_ram, 0, "Pool 3 and optional USB preview test", 0},
- {"Grain timing", IT_ACTION, FL_EXP, IC_TEXTURE, 0, 0,0, 0,0,0,0, act_grain_diag, 0, "Last 16 photos with Lumix grain requested", 0},
+ {"Grain timing", IT_ACTION, FL_EXP, IC_TEXTURE, 0, 0,0, 0,0,0,0, act_grain_diag, 0, "Last 16 processing passes with Lumix grain requested", 0},
 #endif
 #ifdef NOVA_TEST
  {"Screenshot", IT_ACTION, FL_EXP, IC_SCREENSHOT_MONITOR, 0, 0,0, 0,0,0,0, act_shot, 0, "Save the screen overlay to the card as a BMP", 0},

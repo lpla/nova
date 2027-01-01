@@ -51,7 +51,7 @@ static void ram_boot(void)
     lab_header.magic = UCAM_MAGIC;
     lab_header.version = UCAM_VERSION;
     lab_header.hdr_size = UCAM_HDR_SIZE;
-    lab_header.caps = UCAM_CAP_RAM | UCAM_CAP_GRAIN;
+    lab_header.caps = UCAM_CAP_RAM | UCAM_CAP_GRAIN | UCAM_CAP_GRAIN_AREA;
     ram_reset();
 }
 
@@ -121,8 +121,8 @@ int lab_ram(int op, u32 a, u32 b)
         /* Synthetic two-band shot for the UI and transport. The firmware
          * test exercises the real decision instead of passing in a path. */
         if (a < GRAIN_LUMIX || a > GRAIN_NATIVE || b < 1 || b > 3) return -1;
-        grain_diag_band(a, b, 0, 10, 12, a == GRAIN_LUMIX ? 23 : 12);
-        grain_diag_band(GRAIN_CONTINUE, b, 1, 37, 42, a == GRAIN_LUMIX ? 56 : 42);
+        grain_diag_band(a, b, 4592u * 3448u, 0, 10, 12, a == GRAIN_LUMIX ? 23 : 12);
+        grain_diag_band(GRAIN_CONTINUE, b, 0, 1, 37, 42, a == GRAIN_LUMIX ? 56 : 42);
         break;
     case 18: grain_diag_reject(); break;
     default: return -1;

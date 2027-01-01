@@ -209,7 +209,7 @@ int nova_g9_blend(u32 *rq)
         s_tend = FW_TICKS(); nova_g9_stats[5] = s_tend - t0; nova_g9_stats[7] = s_cls | (u32)lvl << 8;
     } else s_tend = FW_TICKS();
 #ifdef NOVA_RAM
-    if (known) grain_diag_band(path, lvl, !s_rows, entered, t0, s_tend);
+    if (known) grain_diag_band(path, lvl, W * H, !s_rows, entered, t0, s_tend);
     else grain_diag_reject();
 #endif
     return r;

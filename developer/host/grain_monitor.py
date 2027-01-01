@@ -10,6 +10,7 @@ import ram_monitor as ram
 from ram_monitor import MonitorError
 
 CAP_GRAIN = 128
+CAP_GRAIN_AREA = 256
 KEEP = 16
 LOST, BUSY = 1 << 10, 1 << 11
 PATHS = ("", "lumix", "rough_queue", "rough_hold", "native")
@@ -19,7 +20,8 @@ LEVELS = ("", "low", "standard", "high")
 def decode(raw):
     """The first RAM sequence and both trailing markers must agree."""
     sample = ram.decode(raw)
-    if not struct.unpack_from("<I", raw, 0x7C)[0] & CAP_GRAIN:
+    caps, = struct.unpack_from("<I", raw, 0x7C)
+    if not caps & CAP_GRAIN:
         raise MonitorError("No grain history on this build")
     latest, index, info, span, work, extra, end = struct.unpack_from("<7I", raw, 0x1E4)
     if sample is None or sample["seq"] != end:
@@ -28,16 +30,20 @@ def decode(raw):
             or sample["phase"] not in (0, 11, 12) or sample["flags"] & ram.RECORDING):
         raise MonitorError("Close the USB test and stop recording before reading grain timing")
     if info & BUSY:
-        raise MonitorError("Unfinished shot. Wait for processing to finish")
+        raise MonitorError("Unfinished pass. Wait for processing to finish")
     row = None
     if latest:
-        path, level, bands = info & 255, (info >> 8) & 3, info >> 16
+        path, level, bands = info & 7, (info >> 8) & 3, info >> 16
+        area = ((info >> 3) & 31) | (((info >> 12) & 15) << 5)
+        if area and not caps & CAP_GRAIN_AREA:
+            raise MonitorError("Unexpected area on a legacy grain build")
         if not (max(1, latest - KEEP + 1) <= index <= latest and 0 < path < len(PATHS)
-                and level and 0 < bands <= 16384 and not info & 0xF000 and extra <= work <= span
+                and level and 0 < bands <= 16384 and extra <= work <= span
                 and (path == 1 or not extra)):
             raise MonitorError("Inconsistent grain measurement")
         row = dict(id=index, result=PATHS[path], level=LEVELS[level] if path != 4 else None,
-                   bands=bands, span_ms=span, work_ms=work, extra_ms=extra)
+                   bands=bands, mp=(area - 1) / 10 if area else None,
+                   span_ms=span, work_ms=work, extra_ms=extra)
     elif index or (info & ~LOST) or span or work or extra:
         raise MonitorError("Unexpected data in empty history")
     return sample["epoch"], sample["seq"], latest, bool(info & LOST), row
@@ -58,8 +64,9 @@ def collect(read, clock=time.monotonic, sleep=time.sleep):
             if session != (epoch, latest, lost) or backwards:
                 raise MonitorError("History changed during the read. Try again when idle")
             if row and rows.setdefault(row["id"], row) != row:
-                raise MonitorError("Two different measurements for the same shot")
+                raise MonitorError("Two different measurements for the same pass")
             if previous is not None and seq != previous and len(rows) == min(latest, KEEP):
+                # Preserve the JSON key for existing logs. Each entry is one pass.
                 return dict(incomplete=lost, overwritten=max(0, latest - KEEP),
                             shots=[rows[i] for i in sorted(rows)])
             previous = seq

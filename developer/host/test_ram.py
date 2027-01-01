@@ -141,13 +141,25 @@ class TestRAM(unittest.TestCase):
         result = grain.collect(b.raw, b.clock, b.sleep)
         self.assertEqual([s["result"] for s in result["shots"]],
                          ["lumix", "rough_queue", "rough_hold", "lumix", "native", "lumix", "lumix"])
-        self.assertEqual(result["shots"][0], dict(id=1, bands=2, level="standard", result="lumix",
+        self.assertEqual(result["shots"][0], dict(id=1, bands=2, mp=15.8, level="standard", result="lumix",
                                                  span_ms=46, work_ms=32, extra_ms=25))
         self.assertFalse(result["incomplete"])
         b.raw(18)
         self.assertTrue(grain.collect(b.raw, b.clock, b.sleep)["incomplete"])
         b.raw(8)
         self.assertEqual(grain.collect(b.raw, b.clock, b.sleep)["shots"], [])
+
+    def test_grain_history_without_size_stays_unknown(self):
+        b = self.b
+        b.raw(17, 1, 1)
+        raw = bytearray(b.raw())
+        struct.pack_into("<I", raw, 0x7C, monitor.CAP_RAM | grain.CAP_GRAIN)
+        with self.assertRaisesRegex(monitor.MonitorError, "legacy"):
+            grain.decode(raw)
+        struct.pack_into("<I", raw, 0x1EC, (2 << 16) | (1 << 8) | 1)
+        row = grain.decode(raw)[-1]
+        self.assertIsNone(row["mp"])
+        self.assertEqual((row["result"], row["bands"]), ("lumix", 2))
 
     def test_grain_rejects_torn_unsupported_and_inconsistent_headers(self):
         b = self.b

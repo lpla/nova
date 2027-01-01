@@ -24,7 +24,7 @@ class GrainTiming(GrainBench):
         d.vm.mem_write(HEADER, b"GXCM")
         d.word(HEADER + 4, 1)
         d.word(HEADER + 8, 512)
-        d.word(HEADER + 0x7C, monitor.CAP_GRAIN | monitor.ram.CAP_RAM)
+        d.word(HEADER + 0x7C, monitor.CAP_GRAIN | monitor.CAP_GRAIN_AREA | monitor.ram.CAP_RAM)
         d.stub("ucam_ram_header", lambda *_: HEADER)
         d.stub("p_plain_shooting", lambda *_: 1)
         d.stub("p_arena_free", lambda *_: 1)
@@ -59,7 +59,21 @@ class GrainTiming(GrainBench):
         self.now += 13
         self.band(3, bands=2)
         self.assertEqual(self.history(), dict(incomplete=False, overwritten=0, shots=[
-            dict(id=1, result="lumix", level="low", bands=2, span_ms=49, work_ms=36, extra_ms=22)]))
+            dict(id=1, result="lumix", level="low", bands=2, mp=0.0, span_ms=49, work_ms=36, extra_ms=22)]))
+
+    def test_two_complete_passes_with_one_request_counter_value(self):
+        # Replay the two LCD rows with synthetic clocks. A repeated request
+        # count is possible and is not a reliable exposure identifier.
+        for native, extra, gap in ((160, 1000, 76), (29, 176, 15)):
+            self.native_ms, self.extra_ms = native, extra
+            self.band(1, bands=2)
+            self.now += gap
+            self.band(1, bands=2)
+        history = self.history()
+        self.assertFalse(history["incomplete"])
+        self.assertEqual([(r["id"], r["result"], r["bands"], r["span_ms"], r["work_ms"], r["extra_ms"])
+                          for r in history["shots"]],
+                         [(1, "lumix", 2, 2396, 2320, 2000), (2, "lumix", 2, 425, 410, 352)])
 
     def test_actual_decisions_two_bands_and_recovery(self):
         self.native_ms = 0  # exact time since last band at the decision point
@@ -92,7 +106,7 @@ class GrainTiming(GrainBench):
         self.d.word(self.d.symbols["nova_g9_cfg"], 0)
         self.band(1)
         self.assertEqual(self.history()["shots"], [
-            dict(id=1, result="native", level=None, bands=1, span_ms=7, work_ms=7, extra_ms=0)])
+            dict(id=1, result="native", level=None, bands=1, mp=0.0, span_ms=7, work_ms=7, extra_ms=0)])
         self.d.word(self.d.symbols["nova_g9_cfg"], 0x80000001)
         self.native_ms = self.extra_ms = 0
         self.band(2)

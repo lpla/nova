@@ -179,6 +179,7 @@ typedef struct {
 #include "ramdiag.h"
 #define UCAM_CAP_RAM 64u
 #define UCAM_CAP_GRAIN 128u
+#define UCAM_CAP_GRAIN_AREA 256u
 _Static_assert(sizeof(ucam_hdr) == UCAM_HDR_SIZE, "GXCM size");
 _Static_assert(__builtin_offsetof(ucam_hdr, ram) == 0x164, "GXCM RAM offset");
 _Static_assert(__builtin_offsetof(ucam_hdr, grain) == 0x1e4, "GXCM grain offset");
