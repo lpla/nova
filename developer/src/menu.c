@@ -450,8 +450,19 @@ static void lut_activate(int r, int dx)
     case LR_STRENGTH: { int o = ui_lut_strength; ui_lut_strength = clampi(ui_lut_strength + (dx ? dx : 1) * 10, 0, 100); if (!dx && o == 100) ui_lut_strength = 0; lp_idx = -2;
         if (ui_lut_strength != o && cfg.lut) feat_apply_engine(); break; }       /* the live table follows the strength */
     case LR_MODE: if (lut_mode_item) change(lut_mode_item, dx ? dx : 1); break;
-    case LR_BASE: if (cfg.lut > 0 && feat_lut_is_card(cfg.lut - 1)) { feat_lut_set_base(cfg.lut - 1, !feat_lut_base(cfg.lut - 1)); lp_idx = -2; menu_toast(feat_lut_base(cfg.lut - 1) ? "Base V-Log L: the LUT gets V-Log input" : "Base camera style: on top of the Photo Style", 1600); }
-                  else menu_toast("Built-in LUTs are Rec.709 LUTs: base camera style", 1600); break;
+    case LR_BASE: {
+        int idx = cfg.lut - 1;
+        if (!feat_lut_is_card(idx)) { menu_toast("Built-in LUTs are Rec.709 LUTs: base camera style", 1600); break; }
+        int vlog = !feat_lut_base(idx);
+        feat_lut_set_base(idx, vlog);
+        if (feat_lut_base(idx) != vlog) {
+            menu_toast("Could not change LUT base", 1600);
+            break;
+        }
+        lp_idx = -2;
+        menu_toast(vlog ? "Base V-Log L: the LUT gets V-Log input" : "Base camera style: on top of the Photo Style", 1600);
+        break;
+    }
     case LR_LUT: lut_set(cfg.lut == lr_val[r] + 1 ? -1 : lr_val[r]); break;
     }
 }

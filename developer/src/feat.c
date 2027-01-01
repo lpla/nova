@@ -779,16 +779,22 @@ static int card_vlog_hint(int idx, const char *name)
     if (idx >= first_cube && idx - first_cube < n_cubes && cube_title_vlog[idx - first_cube]) return 1;
     return 0;
 }
+static int base_slot(const char *name)
+{
+    for (int i = 0; i < n_base; ++i) if (name_eq(base_name[i], name)) return i;
+    return n_base;
+}
 int feat_lut_base(int idx)                       /* 1 = V-Log L, 0 = camera style */
 {
     if (!feat_lut_is_card(idx)) return 0;
     char n[CUBE_NAME_LEN]; card_name(idx, n);
-    for (int i = 0; i < n_base; i++) if (name_eq(base_name[i], n)) return base_val[i];
+    int i = base_slot(n);
+    if (i < n_base) return base_val[i];
     return card_vlog_hint(idx, n);                /* b24: default = camera style unless the name / TITLE says V-Log */
 }
 static void base_store(const char *n, int v)
 {
-    int i = 0; while (i < n_base && !name_eq(base_name[i], n)) i++;
+    int i = base_slot(n);
     if (i == n_base) { if (n_base >= MAXBASE) return; n_base++; }
     int k = 0; for (; n[k] && k < CUBE_NAME_LEN - 1; k++) base_name[i][k] = n[k]; base_name[i][k] = 0; base_val[i] = (u8)(v ? 1 : 0);
 }
@@ -813,9 +819,8 @@ static void resample_lift(const u8 *src, u8 *dst)   /* dst(node) = src(lift(node
     }
 }
 /* the table that goes to the hardware for LUT idx before opacity: base applied (V-Log: composed with the lift) */
-int feat_lut_hw_table(int idx, u8 *dst)
+static int lut_table_for_base(int idx, int vb, u8 *dst)
 {
-    int vb = feat_lut_base(idx);
     if (vb && idx >= first_cube && idx - first_cube < n_cubes && !cube_preview_only) {   /* .cube: sampled at the lifted points directly (not in the preview) */
         char path[24]; u32 wl; void *cube_work = p_scratch(&wl); cube_path(path, cube_names[idx - first_cube]);
         int rc = cube_convert(path, dst, CUBE_VLOG_LIFT, cube_work, wl, 0); cube_rc[idx - first_cube] = rc; return rc == CUBE_OK;
@@ -823,14 +828,19 @@ int feat_lut_hw_table(int idx, u8 *dst)
     if (!vb) return feat_lut_table(idx, dst);
     u32 wl; u8 *raw = (u8 *)p_scratch(&wl);                              /* the band buffer: free between menu frames */
     if (!feat_lut_table(idx, raw)) return 0;
+    for (unsigned i = 0; i < sizeof lut_tab; ++i) if (raw[i] > 63) return 0;
     resample_lift(raw, dst); return 1;
+}
+int feat_lut_hw_table(int idx, u8 *dst)
+{
+    return lut_table_for_base(idx, feat_lut_base(idx), dst);
 }
 static int lut_loaded_base = -1;
 static int lut_load(int idx)
 {
     int vb = feat_lut_base(idx);
     if (idx == lut_loaded && vb == lut_loaded_base) return 1;
-    int ok = feat_lut_hw_table(idx, lut_tab); lut_loaded = ok ? idx : -1; lut_loaded_base = vb; return ok;
+    int ok = lut_table_for_base(idx, vb, lut_tab); lut_loaded = ok ? idx : -1; lut_loaded_base = vb; return ok;
 }
 /* Live LUT opacity (ui_lut_strength, 0..100, menu.h): blend the table towards "base only" before packing. With the flags
  * byte 0x07 the hardware outputs node values absolutely, so "camera style" is the absolute identity: node (iy, icb, icr)
@@ -853,10 +863,15 @@ int feat_lut_preview(int idx, u8 *dst)
     if (!ok) return -1;
     int vb = feat_lut_base(idx); lut_blend(dst, dst, ui_lut_strength, vb); return vb;   /* element-wise: in place is fine */
 }
-/* select a Live LUT (1-based, 0 = off) with the base rules above; also used for the base switch of a card LUT */
+static void apply_lut(int lut1, int was);
 void feat_lut_select(int lut1)
 {
-    int was = lut_vbase();
+    apply_lut(lut1, lut_vbase());
+}
+
+/* select a Live LUT (1-based, 0 = off) with the base rules above; also used for the base switch of a card LUT */
+static void apply_lut(int lut1, int was)
+{
     cfg.lut = lut1 < 0 || lut1 > n_luts ? 0 : lut1;
     int now = lut_vbase();
     if (now && !was) { look_stash = cfg.look; stash_on = 1; cfg.look = 0; }            /* the V-Log base replaces the film */
@@ -866,10 +881,22 @@ void feat_lut_select(int lut1)
 void feat_lut_set_base(int idx, int vlog)
 {
     if (!feat_lut_is_card(idx)) return;
-    int active = cfg.lut == idx + 1; char n[CUBE_NAME_LEN]; card_name(idx, n);
-    if (active) feat_lut_select(0);
-    base_store(n, vlog);
-    if (active) feat_lut_select(idx + 1);
+    char name[CUBE_NAME_LEN];
+    card_name(idx, name);
+    if (base_slot(name) == MAXBASE) return;
+    int active = cfg.lut == idx + 1, was = feat_lut_base(idx);
+    if (active) {
+        /* Same menu task as save/load. Stage here so a short read cannot
+         * damage the cached table. The film stash still belongs to 'was'. */
+        u8 *candidate = (u8 *)nova_scratch;
+        if (!lut_table_for_base(idx, vlog, candidate)) return;
+        for (unsigned i = 0; i < sizeof lut_tab; ++i) if (candidate[i] > 63) return;
+        p_memcpy(lut_tab, candidate, sizeof lut_tab);
+        lut_loaded = idx;
+        lut_loaded_base = vlog;
+    }
+    base_store(name, vlog);
+    if (active) apply_lut(idx + 1, was);
 }
 /* a film is about to be loaded from the shelf: a V-Log-base LUT goes off (the film replaces the base) */
 const u8 *feat_vlog_preview(void) { return vlog_preview; }
