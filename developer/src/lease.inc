@@ -41,14 +41,12 @@ void *p_lease(u32 size)
 void p_unlease(void *p)
 {
     if (!p || p != lease_p) return;
-#ifdef NOVA_RAM
     int failed = pool3_release(p) != 0;
+#ifdef NOVA_RAM
     ram_release(failed);
+#endif
     /* Keep a failed return outstanding. A second allocation would mask a leak. */
     if (failed) return;
-#else
-    pool3_release(p);
-#endif
     lease_p = 0;
     nova_lease_stats[2]++;
 }

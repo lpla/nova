@@ -21,7 +21,10 @@ out/test-cube: host/test_cube.c src/cube.c $(HEADERS) | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
 out/test-utf8: host/test_utf8.c src/utf8.h | out
 	$(CC) $(COMMON) $(CFLAGS) $< -o $@
-test: all check test-reader out/test-cube out/test-utf8
+out/test-lease: host/test_lease.c src/lease.inc src/ramdiag.h src/plat.h | out
+	$(CC) $(COMMON) $(CFLAGS) $< -o $@
+test: all check test-reader out/test-cube out/test-utf8 out/test-lease
+	./out/test-lease
 	./out/test-utf8
 	./out/test-cube
 	$(PYTHON) host/test_card.py
@@ -54,6 +57,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_saves.py
 clean:
+	rm -f out/test-lease
 	rm -f out/ram-sim out/ram-asan out/ram-arm.elf out/ram-arm.bin out/ram-arm.sym
 	rm -f out/test-cube out/cube-asan
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
