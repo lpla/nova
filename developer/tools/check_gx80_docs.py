@@ -34,6 +34,8 @@ def commands(name):
 if __name__ == "__main__":
     commands("docs/gx80/ram.md")
     commands("docs/gx80/ram.es.md")
+    if commands("docs/gx80/restoration.md") != commands("docs/gx80/restoration.es.md"):
+        raise SystemExit("Keep display and webcam checks in sync across languages")
     if commands("docs/gx80/shooting.md") != commands("docs/gx80/shooting.es.md"):
         raise SystemExit("Keep shooting checks in sync across languages")
     build = commands("docs/gx80/build-13.md")

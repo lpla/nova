@@ -12,6 +12,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
 | [Probar la ejecución ARM](#simulador-arm) | LLVM, LLD y las dependencias de Unicorn | El mismo simulador ejecutado como código ARM, con objetivos y periféricos simulados |
 | [Compilar para 1.3](#compilar-para-firmware-13) | LLVM, LLD, NumPy y seis archivos públicos verificados | Conversión, enlace y comparación de dos compilaciones |
+| [Probar pantalla y webcam](restoration.es.md) | Ambos componentes de 1.3 y Unicorn | Devolución de pantalla, reinicio del codificador y estado del vídeo al parar |
 | [Revisar una corrección](#correcciones-y-contribuciones) | La rama de la corrección y su prueba | El caso mínimo y cómo proponer el cambio por separado |
 
 ## Monitor de RAM opcional
@@ -86,16 +87,18 @@ Desde aquí ya se puede trabajar sin red. Usa nombres nuevos para conservar cada
 python3 -I tools/port13/gx80_lab.py build first
 python3 -I tools/port13/gx80_lab.py build second
 cmp out/gx80-fw13/first/payload.arm out/gx80-fw13/second/payload.arm
+cmp out/gx80-fw13/first/payload.sym out/gx80-fw13/second/payload.sym
 cmp out/gx80-fw13/first/V13_REWRITE.tsv out/gx80-fw13/second/V13_REWRITE.tsv
 cmp out/gx80-fw13/first/report.json out/gx80-fw13/second/report.json
 cat out/gx80-fw13/first/report.json
 git status --short
 ```
 
-Los tres `cmp` deben terminar en silencio con código 0. En un clon limpio, `git status --short` también queda vacío.
+Los cuatro `cmp` deben terminar en silencio con código 0. En un clon limpio, `git status --short` también queda vacío.
 
 - `report.json` identifica la revisión, herramientas, huellas de entrada y salida, tamaños, orden de enlace y margen en cada región de memoria. El campo `hardware_tested` sigue en `false`.
 - `V13_REWRITE.tsv` detalla **703 cambios**. Son 692 direcciones, 7 codificaciones y 4 ajustes de distribución en memoria. Espera `0 unresolved`. El script comprueba los valores y su clasificación, además del recuento.
+- `payload.sym` es el mapa de símbolos para las [pruebas de pantalla y webcam](restoration.es.md). Consérvalo en el ordenador junto a su compilación.
 - `payload.arm` contiene el componente enlazado para comparar. El registro también muestra otro tamaño, el de `NOVA.BIN`. El proceso descarta ese segundo archivo y los temporales. No construye una tarjeta, un instalador ni una actualización de Panasonic.
 
 ### Referencia para comparar
@@ -288,7 +291,7 @@ Para los menús internos en español instala las dependencias del simulador ARM 
 
 ## Correcciones y contribuciones
 
-Las [diez correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
+Las [doce correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
 
 | Rama | Qué comprobar | Prueba |
 | --- | --- | --- |
@@ -300,6 +303,7 @@ Las [diez correcciones independientes](../../GX80-LAB.md#standalone-fixes) parte
 | [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Cortes y líneas en caracteres completos, incluso con entradas truncadas. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Una copia NEW verificada se conserva si falla CFG. Se limitan los reintentos. | `python3 host/test_config_retries.py` |
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Mantiene pendiente la reserva cuando falla la devolución. La prueba simula el fallo en la política normal. | `python3 host/test_pool_release.py` |
+| [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Respeta la pausa de recuperación y ordena un solo reinicio. Prueba respuesta tardía y paradas imprevistas con LLVM, LLD y Unicorn. | `python3 test/video/test_encoder_restart.py` |
 
 Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 

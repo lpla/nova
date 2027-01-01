@@ -50,16 +50,18 @@ Only the diagnostic page stops requesting a continuous animation once settled. A
 
 On one GX80 running `043ca53`, the Mac received 896 JPEGs in 30.02 s with the menu closed (29.84 fps) and 147 in 6.80 s with the monitor open and colour comparison running (21.61 fps). Neither sequence had gaps between the first and last received JPEG. The receiving client checked dimensions and markers and discarded image bytes. In the continuous run, two initial frames were 1440 × 1080 and the other 894 were 1920 × 1080. This separate local transfer experiment used a different client from the counters-only reader in this repository.
 
-**Repeat with the [b5c3f6c](https://github.com/lpla/nova/commit/b5c3f6c049779b68f974811da3be36a8724798d0) diagnostic profile.** These results cover one device across two boots. A standard build still needs a separate hardware run.
+**Repeat with the [b5c3f6c](https://github.com/lpla/nova/commit/b5c3f6c049779b68f974811da3be36a8724798d0) diagnostic profile.** The table covers one device across two boots. A later direct connection is described below it. A standard build still needs a separate hardware run.
 
 | Test | Result |
 | --- | --- |
 | Three home-only menu visits | 179 consecutive samples. Free total stayed at 294,232 bytes and largest block at 294,224. Zero requests, grants, refusals or releases. |
 | Two shelf visits after another boot | 147 consecutive samples. The first visit borrowed 96,000 bytes. After closing, total free returned to 294,232 and the largest block stayed at 198,216. The 128 KiB reserve prevented a second allocation. Labels were visible in both layouts. |
 | Menu closed, 180 s streaming target | **Interrupted.** 635 consecutive JPEGs, three initial 1440 × 1080 frames and 632 at 1920 × 1080. Last JPEG at 21.318 s. All 85 received memory samples showed the initial largest block. The client reported a USB error and could not confirm stop. Manual power-off worked normally. |
-| Short compact-label comparison after restart | 181 JPEGs in 6.7535 s (26.80 fps) with no gaps in the received sequence. Six samples in each of the eight phases. Five consecutive final live-view samples with webcam, film, LUT and lease all off. |
+| Short compact-label comparison after restart | 181 JPEGs in 6.7535 s of reader time (26.71 fps from first to last JPEG) with no gaps in the received sequence. Six samples in each of the eight phases. Five consecutive final live-view samples with webcam, film, LUT and lease all off. |
 
-The received span of the interrupted stream averaged 29.76 fps between the first and last JPEG. Total client time includes a wait after the last JPEG. The macOS log recorded seven timeouts on USB endpoint 0x01 with zero bytes transferred and three link resets during recovery. A separate stop check also timed out. The last available samples showed no decline in pool memory or encoder errors. The origin of the failure is unknown. **Sustained webcam use remains unverified.**
+The first attempt averaged 29.76 fps between the first and last JPEG. The first recorded error was a USB receive transaction on endpoint `0x82` after 160,768 bytes. macOS reported a lost connection and detected the camera again 421 ms later. Seven zero-byte timeouts on `0x01` and three link resets followed. The Mac could not confirm stop. The last samples showed no decline in pool memory or encoder errors.
+
+A separate direct connection with one battery bar delivered 816 JPEGs in 27.35 s. The reader stopped at a sequence jump from 815 to 818 in 127 ms. This time the camera confirmed idle. The largest free block remained 294,224 bytes in 108 samples. Neither trial completed the planned three minutes. Both predate the [display and webcam changes](restoration.md). The cause of the original link loss remains unknown. **Sustained webcam use remains unverified.**
 
 Within the settled portions of the monitor phases the rates were 28.07 fps at baseline, 28.75 with Vivid, 28.28 with Vivid and LUT and 28.39 on the original. The interval starts at the first phase sample and excludes the final sample to avoid the transition. A different USB connection and a fresh boot also separate the runs. The contribution of the repaint change cannot be isolated. Video throughput cannot establish colour accuracy or [still capture reliability](shooting.md).
 

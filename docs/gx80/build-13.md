@@ -64,18 +64,20 @@ The following works offline after setup. In a new shell restore the LLVM `PATH` 
 python3 -I tools/port13/gx80_lab.py build first
 python3 -I tools/port13/gx80_lab.py build second
 cmp out/gx80-fw13/first/payload.arm out/gx80-fw13/second/payload.arm
+cmp out/gx80-fw13/first/payload.sym out/gx80-fw13/second/payload.sym
 cmp out/gx80-fw13/first/V13_REWRITE.tsv out/gx80-fw13/second/V13_REWRITE.tsv
 cmp out/gx80-fw13/first/report.json out/gx80-fw13/second/report.json
 cat out/gx80-fw13/first/report.json
 git status --short
 ```
 
-Expect `0 unresolved`, two equal byte counts and hashes, a silent `cmp` with exit code 0 and a clean checkout. Each successful run keeps three files under `out/gx80-fw13/<name>/`, ignored by Git.
+Expect `0 unresolved`, two equal byte counts and hashes, a silent `cmp` with exit code 0 and a clean checkout. Each successful run keeps four files under `out/gx80-fw13/<name>/`, ignored by Git.
 
 | File | How to use it |
 | --- | --- |
 | `report.json` | Compare the source commit, tools, input hashes, link order, payload size, SHA-256 and remaining space in each memory region. `hardware_tested` is always false. |
 | `V13_REWRITE.tsv` | Inspect each changed source location, old and new values, classification and evidence. Keep it with the report. |
+| `payload.sym` | Local symbol map for the [display and webcam tests](restoration.md). Keep it with the matching build on the host. |
 | `payload.arm` | Byte-for-byte copy of the linked `GX80LDR_nova.BIN` from a temporary build. The separate `NOVA.BIN` and the intermediate trees are discarded. |
 
 ## Why the inherited command can fail
@@ -155,7 +157,7 @@ FAR has 1,904 bytes left. Treat these numbers as link and language budgets. The 
 
 ## Optional pool monitor
 
-The [RAM profile](ram.md) adds an opt-in `--ram` build, a symbol table for the linked Unicorn check, and a separate test workflow. Ordinary builds omit the monitor. `ram_diagnostics` in each report identifies the profile. Both profiles target the same firmware map and keep the same linker assertions. See the [Spanish operator guide](ram.es.md) for what the counters mean.
+The [RAM profile](ram.md) adds an opt-in `--ram` build and an eight-phase Unicorn check. Both builds now produce a symbol map for the linked tests. Ordinary builds omit the monitor. `ram_diagnostics` in each report identifies the profile. Both profiles target the same firmware map and keep the same linker assertions. See the [Spanish operator guide](ram.es.md) for what the counters mean.
 
 ## Troubleshooting
 

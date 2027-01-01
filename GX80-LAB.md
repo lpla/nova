@@ -10,6 +10,7 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 | Rehearse a shoot | [Shooting checks](docs/gx80/shooting.md) | Shutter and save interlocks, grain caveats and a RAW+JPEG test plan |
 | Check the same behavior on ARM | [Unicorn](#arm-simulator) | The simulator code also runs as ARM instructions with simulated peripherals |
 | Compile the camera component | [Firmware 1.3 build](docs/gx80/build-13.md) | The public inputs reproduce a checked mapping and a repeatable link for a given toolchain |
+| Check display and webcam recovery | [Linked ARM tests](docs/gx80/restoration.md) | Display handoff, encoder restart timing and video state after stop in both 1.3 builds |
 | Contribute a fix | [Independent branches](#standalone-fixes) and [review checklist](#reviewing-a-change) | A small reproduction and the relevant regression tests |
 
 Both simulators work with generated LUTs, without a camera or firmware images. The browser controls are in Spanish. The simulated camera menu defaults to English. Follow [optional data setup](#optional-local-data) for the Spanish pack.
@@ -169,6 +170,7 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/menu-utf8](https://github.com/lpla/nova/tree/fix/menu-utf8) | Truncate and wrap complete code points, even with no spaces or a truncated last character. | `cc -std=c11 -fsanitize=address,undefined host/test_utf8.c -o /tmp/nova-utf8 && /tmp/nova-utf8` |
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Retain a verified NEW after a failed CFG write, back off and stop retrying until the user intervenes. | `python3 host/test_config_retries.py` |
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Keep the lease outstanding if the pool refuses its return. Exercise the standard policy with a simulated failure. | `python3 host/test_pool_release.py` |
+| [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Allow one restart after the full recovery pause. Check slow acknowledgement and unexpected stops with LLVM, LLD and Unicorn. | `python3 test/video/test_encoder_restart.py` |
 
 The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 

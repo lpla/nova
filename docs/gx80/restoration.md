@@ -1,0 +1,53 @@
+# GX80 1.3 · Display release and webcam recovery
+
+[Español](restoration.es.md) · [Lab guide](../../GX80-LAB.md) · [Earlier camera measurements](ram.md) · [ARM tests](../../developer/host/test_restore_payload.py)
+
+**Experimental.** The linked NOVA code has run with simulated peripherals. The changes below still need a camera test. No three-minute USB trial has completed yet.
+
+## What changed
+
+1. **Closing the menu.** [Andrea Faggin's PR #47](https://github.com/frxncyyy/nova/pull/47), applied in [b1d7d0e](https://github.com/lpla/nova/commit/b1d7d0e), protects the display handoff. If the GUI finishes while the NOVA task is asleep, the task skips the second clear and release count. If the GUI never presents a frame, the task can still clear all 480 rows of its own buffer after 1,500 ms.
+2. **Stopping video.** [PR #48 by the same author](https://github.com/frxncyyy/nova/pull/48), applied in [2cd430b](https://github.com/lpla/nova/commit/2cd430b), retains the information needed to undo the virtual display and 1080p overrides on stop. Stage three of recovery reapplies only the changes the camera has already undone. Stop preserves unrelated changes.
+3. **Restarting the encoder.** During the deliberate 300 ms pause in stage two, routine polling could mistake the pause for an unexpected stop. The [fork fix](https://github.com/lpla/nova/commit/df9cc3b) lets recovery issue the start. If the encoder is slow to acknowledge it, subsequent retries respect the existing two-second delay. Unexpected stops outside the pause still trigger a restart.
+
+## Reproduce without a camera
+
+From `developer/`, prepare the [1.3 build environment](build-13.md) and run `fetch` once for the six pinned inputs. Pick fresh output names on subsequent runs. The builder reads committed sources. Once the dependencies and inputs are present, builds and tests work offline.
+
+```sh
+python3 -m pip install --only-binary=:all: -r requirements-arm.txt -r requirements-fw13.txt
+python3 -I tools/port13/gx80_lab.py build restore-normal
+python3 -I tools/port13/gx80_lab.py build restore-ram --ram
+python3 host/test_restore_payload.py out/gx80-fw13/restore-normal
+python3 host/test_restore_payload.py out/gx80-fw13/restore-ram
+python3 host/test_ram_payload.py out/gx80-fw13/restore-ram
+```
+
+Each `test_restore_payload.py` run uses `payload.arm`, `payload.sym` and `report.json` from one build directory. The [virtual machine](../../developer/host/payload_vm.py) checks the image digest, return address and stack. The symbol map stays on the computer. These tests run without USB and do not boot Panasonic firmware.
+
+- **Two display tests.** Advance the clock to just before the deadline and then to the deadline. Run the real `disp_swap_post` during the wait inside `disp_poll` in one case and let the wait expire in the other. Count clears, cache flushes, HUD invalidations and releases.
+- **Twelve webcam tests.** Deliver synthetic data through a callback, then stop delivering frames to trigger the stall detector. Check encoder timing, the intermediate stopping state at 149 ms and idle at 150 ms. Cases include ordinary shutdown, reopening, all four combinations of previously reverted overrides, unrelated changes and delayed acknowledgement.
+- **RAM monitor.** Also run all eight colour phases in the diagnostic build. The webcam test checks that this build skips the stall log and intercepts the normal build's write in the emulator.
+
+The test controls time and peripheral states. It cannot model the Mac USB driver, electrical link, real GPU timing, cross-core scheduling or JPEGs from the sensor.
+
+## Regression results
+
+The same 14 cases ran against each linked build on the Mac. The first row uses the original code with a symbol map for the test runner. Each row includes the preceding changes.
+
+| Code | Standard | RAM monitor |
+| --- | ---: | ---: |
+| `c1354f6` | 5/14 | 5/14 |
+| + #47 | 6/14 | 6/14 |
+| + #48 | 11/14 | 11/14 |
+| + encoder restart fix | 14/14 | 14/14 |
+
+The [standalone fix](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) includes four ARM checks that can be run with LLVM, LLD and Unicorn directly on the upstream code with the fix. See [standalone branches](../../GX80-LAB.md#standalone-fixes).
+
+## What still needs a GX80
+
+1. Start with a charged battery and no USB or HDMI. Open and dismiss NOVA, half-press the shutter, check playback, return to live view and take a RAW+JPEG pair before testing video.
+2. In a separate trial, use a direct cable with the diagnostic monitor idle. Start without film or LUT. Check reception and a confirmed stop. Record sequence gaps, transport errors and memory counters separately.
+3. Check EVF, LCD, playback and a fresh exposure afterwards. If the connection and stop are normal, repeat later with film, LUT and both. Stop on warnings or loss of control. Avoid forcing a physical disconnect or encoder stall.
+
+The two [previous camera incidents](ram.md) ended differently. There is no evidence that either recovery stage was reached on the camera. The initial USB link loss remains unexplained.
