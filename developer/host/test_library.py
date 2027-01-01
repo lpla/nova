@@ -119,6 +119,60 @@ class Library(unittest.TestCase):
         self.assertEqual((c["films"], c["list"]), ([], 2))
         self.assertEqual((c["recent"], d["lut_recent"]), ([PORTRA, CHROME], []))
 
+    def test_preview_vertical_drag_never_confirms_or_cancels(self):
+        trial, short, colour, recent, cancel = boot(
+            self.card, SHELF + " R b15 P b24",
+            "d360,438,360,411,160 b18", "d360,438,360,382,160 b18",
+            "d320,146,320,253,180 b18", "B b24")
+        for s in (trial, short, colour, recent):
+            self.assertEqual((s["preview"], s["film"], s["recent"]), (1, PORTRA, [CHROME, PORTRA]))
+            self.assertEqual(s["writes"], trial["writes"])
+        self.assertEqual([s["list"] for s in (trial, short, colour, recent)], [2, 2, -1, 2])
+        self.assertEqual((recent["sel"], cancel["film"], cancel["preview"]), (1, CHROME, 0))
+
+    def test_preview_categories_keep_composed_variant_on_cancel(self):
+        previous, slide, blocked, colour, back, cancel = boot(
+            self.card,
+            SHELF + " =Portra_400 S b44 K100 b22 D S b20 =Film_variant R R b20 B B b30 " + SEPIA,
+            ":home b18 S b26 =Classic_Chrome P b15",
+            ":busy U b22", ":free U b22", "D b22", ":busy B b22")
+        self.assertEqual((previous["variant"], previous["live_name"]), (2, "Sepia"))
+        self.assertEqual(slide["film"], CHROME)
+        self.assertEqual(colour["film"], "Ektar 100")
+        for s in (blocked, back):
+            for key in ("film", "focus", "sel", "table_sum", "preview"):
+                self.assertEqual(s[key], slide[key], key)
+        for s in (slide, blocked, colour, back, cancel):
+            for key in ("recent", "lut_recent", "live", "opacity", "writes"):
+                self.assertEqual(s[key], previous[key], key)
+        for key in ("variant", "film", "table_sum", "strength", "manual", "status", "preview"):
+            self.assertEqual(cancel[key], previous[key], key)
+
+    def test_preview_categories_remember_position_and_only_commit_final_film(self):
+        initial, first, second, other, returned, confirmed = boot(
+            self.card, SHELF + " P b16", "D b15", "R b15", "D b15", "U b15", "S b16")
+        self.assertEqual(first["film"], "Ektar 100")
+        self.assertNotEqual(first["film"], second["film"])
+        self.assertNotEqual(second["film"], other["film"])
+        self.assertEqual((returned["film"], returned["sel"]), (second["film"], second["sel"]))
+        for s in (first, second, other, returned):
+            self.assertEqual((s["recent"], s["preview"]), (initial["recent"], 1))
+        self.assertEqual(confirmed["recent"], [second["film"], CHROME, PORTRA])
+        self.assertEqual((confirmed["preview"], confirmed["table_sum"]), (0, second["table_sum"]))
+
+    def test_preview_lut_group_steps_and_filtered_list_boundaries(self):
+        start, trial, failed, second, third, done, filtered, still = boot(
+            self.card, SEPIA, "P b18", ":busy D b20", ":free D b20",
+            "d300,310,300,160,230 b24", "S b22", "K100 b20 P b22", "D b18 U b18")
+        self.assertEqual([s["focus"] for s in (trial, failed, second, third)],
+                         ["Sepia", "Sepia", "False colour", "Agfa Ultra 100"])
+        self.assertEqual(failed["table_sum"], start["table_sum"])
+        for s in (trial, failed, second, third):
+            self.assertEqual((s["lut_recent"], s["preview"]), (["Sepia"], 1))
+        self.assertEqual(done["lut_recent"], ["Agfa Ultra 100", "Sepia"])
+        for s in (filtered, still):
+            self.assertEqual((s["list"], s["live_name"], s["preview"]), (1, "Sepia", 1))
+
     def test_full_lists_no_eviction_then_reuse(self):
         names = re.findall(r'^\s*\{"([^"]+)"', (ROOT / "src/looks.c").read_text(), re.M)
         picks = ["=" + name.replace(" ", "_") + " K80000" for name in names[:49]]
