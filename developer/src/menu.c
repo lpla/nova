@@ -692,7 +692,8 @@ static void fire(int id, int x, int y)
 static int drag_mode(void)
 {
     int s = stk[sp].scr;
-    if (compact) return tc.axis == 1 ? M_SWIPE : M_NONE;
+    /* A drag in DISP must not fall through to the tap-to-dismiss path. */
+    if (compact) return M_SWIPE;
     if (picker && pick_list && tc.axis == 2 && tc.y0 >= SHEET_TOP_MIN + 84) return M_SHEET;
     if (picker || confirm || adj) return M_NONE;
     if (tc.axis == 1 && tc.x0 < EDGE_W && (sp > 0 || s9_ret)) return M_EDGE;
@@ -762,7 +763,7 @@ void menu_touch(int x, int y, int state)
     case M_SHELFV: if (dy < -50 || dy > 50) shelf_switch(dy < 0 ? 1 : -1); break;
     case M_EDGE: if (dx > 70) { pop(); tap_t = now; tap_x = x; tap_y = y; } break;
     case M_SWIPE:
-        if (compact) { if (dx < -50 || dx > 50) key_peek(dx < 0 ? K_RIGHT : K_LEFT); }
+        if (compact) { if (tc.axis == 1 && ABS(dx) > 50) key_peek(dx < 0 ? K_RIGHT : K_LEFT); }
         else if (stk[sp].scr == SC_DETAIL) { if (dx < -50 || dx > 50) detail_step(dx < 0 ? 1 : -1); }
         else if (dx < -90 || dx > 90) section_step(dx < 0 ? 1 : -1);
         break;
