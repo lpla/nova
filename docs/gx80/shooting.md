@@ -1,0 +1,50 @@
+# Before an important shoot on the GX80
+
+[Español](shooting.es.md) · [Lab guide](../../GX80-LAB.md) · [RAM monitor](ram.md)
+
+**This branch is still under test.** For a shoot you cannot repeat, use a setup you have already verified on your own camera. Reserve the lab build for a rehearsal with disposable shots. If JPEG colour matters, keep RAW files too and review a reference frame after every power cycle.
+
+## Evidence and gaps
+
+The `FL_EXP` flag in the [menu definitions](../../developer/src/pages.c) covers more controls than the warnings in the [NOVA README](../../README.md). Those flags remain in place. The tests exercise NOVA state and requests to firmware. Both simulators have mock peripherals and lack the GX80 image processor.
+
+| Feature | Reproducible checks | Still needs the camera |
+| --- | --- | --- |
+| Film and LUT favourites and history | Star, apply, compare A/B, cancel with half-press and restart. The two libraries survive and cancelled previews stay out of history. | Colour of the first JPEG after the change. |
+| Compact shelf and film tuning | Cancelling a preview with a busy card restores film, variant, strength, white balance, grain, texture and the previous table checksum. | Actual colour, shutter latency and burst behaviour. |
+| Still grain | The stored setting and requests to both processing stages are tracked separately. Tests cover startup, changes, removal and two simulated refusals. | JPEG appearance and stability during capture and bursts. |
+| Video and live texture | Its value is checked independently of still grain type. | Live output, recorded video and heat. |
+| Optional redundant saves | A held shutter, active recording or a busy card defers writes. A simulated partial write stops automatic retries after three failures. Manual retry observes the shutter guard and the validated copy reloads. | Actual card timing and reliability. Avoid physical interruptions. |
+| Lens recipes | Two simulated lenses at 25 mm keep distinct identities. Switching waits for shutter release, card availability and the end of recording. | The automatic 1.3 reader stays disabled until lens identification is repeatable. |
+| Webcam and monitor | Allocation, colour phases, errors and cancellation. The [USB measurements](ram.md) used an older build. | Sustained streaming and a matched comparison on this build. HUD, Open Gate, higher 4K bitrates and video combinations remain separate experiments. |
+
+### Two grain caveats
+
+1. **A saved level can be inactive.** By design, [the colour code](../../developer/src/feat.c) leaves still grain disabled after a cold start until a film is loaded or the grain control is changed in that session. Inspect an enlarged JPEG. Live view cannot show this effect.
+2. A refusal at the first stage turns grain off. If only the Lumix stage fails, **Rough** grain can remain. Both warnings are tested with simulated failures. Disable the effect and review a frame on any compatibility warning. These refusals were not observed on a physical GX80 during these tests.
+
+## Reproduce the checks
+
+Set up the [native and ARM tools](../../GX80-LAB.md#arm-simulator), then run from the repository root in a fresh terminal. Each case uses private temporary files. Leave the camera disconnected.
+
+```sh
+cd developer
+make CC=clang all out/arm-lab.bin out/ram-sim
+python3 host/test_shooting.py
+NOVA_TEST_ARM=1 python3 host/test_shooting.py
+LAB_BIN=out/ram-sim python3 host/test_shooting.py
+```
+
+The [seven cases](../../developer/host/test_shooting.py) also run in `make test`, `make unicorn` and `make sanitize`. `H` sends one menu event. `:half`, `:full` and `:up` model held contacts and release. `r1` and `r0` set the recording state. Tests never actuate a shutter or produce photographs. A generated catalogue supports logic tests without redistributing NOVA tables.
+
+## Rehearsal on a development camera
+
+Log build, profile, lens and focal length, exposure, white balance, card, battery and warnings. Use fixed lighting and a static subject. Disconnect USB and HDMI, disable webcam and Wi-Fi, use a backed-up card with space and choose RAW+JPEG. Keep the same settings across comparisons. Run one block at a time.
+
+1. **Reference.** With NOVA effects off, shoot three singles and a short burst. Wait for writes to finish. Check file counts, playback and magnification.
+2. **Library.** Star one film and one LUT. Try the film alone, the LUT alone, then both. For each, confirm with SET and take a frame. Preview another option, compare A/B and cancel with half-press. Release, wait for live view and repeat the frame. Compare the two JPEGs. Check that history includes confirmed choices only.
+3. **Restart and persistence.** Close the menu, let writes finish and shut down normally. Wait for the indicator to turn off. Power up and repeat the reference sequence with the intended selection. Check favourites, history and colour. Repeat with compact labels if the camera switches to that layout.
+4. **Grain in isolation.** With texture off, try grain off, low and off again. Compare the same enlarged JPEG crop. Repeat across a power cycle. If consistent, try a short burst with the intended combination.
+5. **Desktop review.** Count and open every RAW+JPEG pair, including both ends of each burst. Compare the first JPEG after every change against the expected result. If consistent, repeat after a fresh start with each lens you intend to use. Test video and webcam separately.
+
+**Stop the rehearsal** if a file is missing, colour changes unexpectedly, controls or live view freeze, the camera gets unusually hot or any card or save warning appears. Wait for writes to finish before removing the card. Preserve the files, note the last sequence and restore the verified everyday setup. A clean run supports only the combinations you tried.

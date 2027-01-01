@@ -9,13 +9,14 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | Quiero… | Qué necesito | Qué compruebo |
 | --- | --- | --- |
 | [Probar los menús](#simulador-de-escritorio) | Git, Python 3.12, Make y Clang | Favoritos, Recientes, navegación y recuperación de ajustes |
+| [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
 | [Probar la ejecución ARM](#simulador-arm) | LLVM, LLD y las dependencias de Unicorn | El mismo simulador ejecutado como código ARM, con objetivos y periféricos simulados |
 | [Compilar para 1.3](#compilar-para-firmware-13) | LLVM, LLD, NumPy y seis archivos públicos verificados | Conversión, enlace y comparación de dos compilaciones |
 | [Revisar una corrección](#correcciones-y-contribuciones) | La rama de la corrección y su prueba | El caso mínimo y cómo proponer el cambio por separado |
 
 ## Monitor de RAM opcional
 
-La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. El simulador incluye casos de presión de memoria y cortes del USB. La medición física queda pendiente.
+La [guía de diagnóstico](ram.es.md) explica cómo leer la pantalla, cancelar y distinguir un fallo de reserva de la fragmentación. El [protocolo y los comandos de compilación](ram.md) describen el perfil experimental para 1.3. La serie recorre cuatro estados de color con webcam y los mismos cuatro sin ella. Las mediciones físicas de referencia se hicieron con `043ca53`. Falta repetirlas con la reserva diferida y el nuevo refresco.
 
 ## Clonar la rama correcta
 

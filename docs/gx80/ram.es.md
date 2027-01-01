@@ -58,6 +58,14 @@ En `043ca53` el monitor pedía dibujar las diez bandas de pantalla en cada vuelt
 
 Con la pantalla ya estable, el ensayo de 630 vueltas de 16 ms solicita 10 redibujos en lugar de 630. Es una cuenta de trabajo solicitado. Para medir fps hay que repetir la transferencia real en la cámara con este perfil.
 
+### Qué queda por repetir en hardware
+
+En una GX80 con `043ca53`, el Mac recibió 896 JPEG en 30,02 s con el menú cerrado (29,84 fps) y 147 en 6,80 s con el monitor abierto y la comparación de color (21,61 fps). Entre el primer y el último JPEG recibido de cada tanda no hubo saltos de secuencia. Se comprobaron dimensiones y marcadores y se descartaron los datos de imagen. Los dos primeros JPEG de la tanda continua eran de 1440 × 1080 y los 894 restantes de 1920 × 1080. El lector de contadores del repositorio no transfiere imágenes. Estas cifras proceden de una prueba local independiente.
+
+Las tandas tenían duraciones y cargas distintas. Para medir el efecto del cambio hay que repetir las tres aperturas de la portada desde un arranque en frío (cero solicitudes previstas), contrastar la primera entrada en el selector y repetir los dos recorridos USB en condiciones equivalentes. Comprobar también la parada, el retorno a directo y una transferencia más larga. Un resultado de vídeo no valida la [captura fotográfica](shooting.es.md).
+
+Si el firmware rechaza una devolución, ambas compilaciones conservan la reserva como pendiente e impiden otra hasta que se reconstruyen los grupos de memoria. Una [prueba de la versión normal](../../developer/host/test_lease.c) reproduce este fallo por simulación. El perfil de diagnóstico ya tenía la protección y cuenta el error.
+
 ## Una tanda de comparación en la cámara
 
 Para el propietario de una unidad de pruebas con el perfil de diagnóstico ya preparado. Esta guía no instala NOVA ni modifica el firmware de Panasonic.

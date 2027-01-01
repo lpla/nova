@@ -7,6 +7,7 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 | Goal | Start here | What you can establish |
 | --- | --- | --- |
 | Try the menu | [Desktop](#run-locally) | State changes, controls and saved choices on a virtual card |
+| Rehearse a shoot | [Shooting checks](docs/gx80/shooting.md) | Shutter and save interlocks, grain caveats and a RAW+JPEG test plan |
 | Check the same behavior on ARM | [Unicorn](#arm-simulator) | The simulator code also runs as ARM instructions with simulated peripherals |
 | Compile the camera component | [Firmware 1.3 build](docs/gx80/build-13.md) | The public inputs reproduce a checked mapping and a repeatable link for a given toolchain |
 | Contribute a fix | [Independent branches](#standalone-fixes) and [review checklist](#reviewing-a-change) | A small reproduction and the relevant regression tests |
@@ -15,7 +16,7 @@ Both simulators work with generated LUTs, without a camera or firmware images. T
 
 ## Optional GX80 RAM monitor
 
-The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records menu lease outcomes. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. Hardware verification is pending.
+The [diagnostic profile](docs/gx80/ram.md) measures the free total and largest block of pool 3 and records shelf allocations. The [Spanish walkthrough](docs/gx80/ram.es.md) shows the locally armed colour test. The Mac compares the same four preview states with and without webcam encoding. The standard image omits this profile. The earlier `043ca53` profile supplied the hardware baseline. The deferred allocation and repaint changes still need a matched camera run.
 
 ## What to try
 

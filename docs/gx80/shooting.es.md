@@ -1,0 +1,50 @@
+# Antes de una sesión importante con la GX80
+
+[English](shooting.md) · [Guía del laboratorio](README.es.md) · [Monitor de RAM](ram.es.md)
+
+**Esta rama sigue en pruebas.** Para un trabajo irrepetible usa la configuración que ya hayas probado en esa cámara. Reserva la versión de laboratorio para un ensayo con fotos prescindibles. Si necesitas el color exacto en JPEG, conserva también los RAW y revisa una foto de control tras cada encendido.
+
+## Qué se ha probado
+
+La marca `FL_EXP` de [las páginas del menú](../../developer/src/pages.c) abarca más opciones que los avisos del [README de NOVA](../../README.md). La mantenemos. Estas comprobaciones cubren el estado que gestiona NOVA y las solicitudes al firmware. Los simuladores usan periféricos de prueba y carecen del procesador de imagen de la GX80.
+
+| Función | Comprobación reproducible | Falta comprobar en la cámara |
+| --- | --- | --- |
+| Favoritos y Recientes de película y LUT | Marcar, aplicar, comparar A/B, cancelar con medio disparo y reiniciar conserva las listas correctas. Una prueba cancelada no entra en Recientes. | Que el JPEG del primer disparo lleve el color esperado. |
+| Selector compacto y edición de película | Al salir de la vista previa con la tarjeta ocupada se recuperan película, variante, intensidad, balance de blancos, grano, textura y suma de la tabla anterior. | Color real, latencia y respuesta al disparo en una ráfaga. |
+| Grano de fotos | Se distinguen el nivel guardado y las peticiones de activar los dos pasos del efecto. Se prueban encendido, cambio, desactivación y dos rechazos simulados. | Aspecto y estabilidad del JPEG, incluidas las ráfagas. |
+| Textura de vídeo y directo | Se comprueba su valor por separado del tipo de grano de foto. | Imagen en directo, vídeo grabado y temperatura. |
+| Guardado redundante opcional | Con el disparador pulsado, grabación o tarjeta ocupada, el cambio queda pendiente. Una escritura parcial simulada detiene los reintentos tras tres fallos. El reintento manual respeta el disparador y la copia validada vuelve a cargar. | Tiempos y comportamiento de la SD real. No fuerces cortes físicos. |
+| Recetas por objetivo | Dos objetivos simulados a 25 mm conservan identidades distintas. El cambio automático espera a que acaben el disparo, la escritura y la grabación. | El lector automático de 1.3 sigue desactivado. Primero hay que identificar cada objetivo de forma repetible. |
+| Webcam y monitor | Se ensayan asignaciones, fases de color, errores y cancelación. Las [mediciones USB](ram.es.md) corresponden a una compilación anterior. | Prueba continua y comparación en esta versión. Quedan fuera el HUD, Open Gate, 4K de mayor bitrate y combinaciones de vídeo. |
+
+### Dos precauciones con el grano
+
+1. **El ajuste puede estar guardado y el efecto inactivo.** Por diseño, al arrancar [el código de color](../../developer/src/feat.c) deja desactivado el grano de foto hasta que se carga una película o se cambia el ajuste de grano en esa sesión. Comprueba el JPEG ampliado. El directo no sirve para ver este efecto.
+2. Si el firmware rechaza el primer paso se desactiva el grano. Si rechaza solo el paso Lumix puede quedar **Rough**. Se prueban ambos avisos con errores simulados. Ante cualquier aviso de incompatibilidad desactiva el efecto y revisa una toma. No hemos observado esos rechazos en una GX80 física durante estas pruebas.
+
+## Repetir las pruebas
+
+Con el entorno [nativo y ARM](README.es.md#simulador-arm) preparado, ejecuta desde la raíz del repositorio en una terminal nueva. Cada caso usa archivos privados de prueba. No hace falta conectar la cámara.
+
+```sh
+cd developer
+make CC=clang all out/arm-lab.bin out/ram-sim
+python3 host/test_shooting.py
+NOVA_TEST_ARM=1 python3 host/test_shooting.py
+LAB_BIN=out/ram-sim python3 host/test_shooting.py
+```
+
+Los [siete casos](../../developer/host/test_shooting.py) también forman parte de `make test`, `make unicorn` y `make sanitize`. `H` entrega un evento al menú. `:half`, `:full` y `:up` simulan contactos mantenidos y su liberación. `r1` y `r0` cambian el estado de grabación. Las pruebas no accionan un obturador ni generan fotos. El catálogo sintético permite probar la lógica sin distribuir tablas de NOVA.
+
+## Ensayo en una cámara de pruebas
+
+Anota versión, perfil, objetivo y focal, ajustes de exposición y balance de blancos, tarjeta, batería y cualquier aviso. Utiliza una escena quieta e iluminada, sin USB, webcam, Wi-Fi ni HDMI. Con una SD respaldada y espacio suficiente, mantén los mismos ajustes y usa RAW+JPEG. Haz un bloque cada vez.
+
+1. **Referencia.** Sin efectos de NOVA, haz tres fotos sueltas y una ráfaga corta. Espera al fin de la escritura. Revisa número de archivos, reproducción y ampliación.
+2. **Biblioteca.** Marca una película y una LUT. Prueba primero solo la película, después solo la LUT y finalmente las dos. En cada caso confirma con SET y haz una foto. Previsualiza otra opción, alterna A/B y cancela con medio disparo. Suelta, espera al directo y repite la foto. Compara los dos JPEG. Comprueba que Recientes solo contiene elecciones confirmadas.
+3. **Sesión y guardado.** Cierra el menú, deja que terminen las escrituras y apaga normalmente. Espera a que se apague el indicador. Repite el encendido y el bloque de referencia con la selección prevista. Revisa favoritos, históricos y color. Repite con las etiquetas compactas si la cámara entra en ese modo.
+4. **Grano por separado.** Con textura apagada, compara apagado, un nivel bajo y apagado de nuevo. Amplía el mismo recorte de los JPEG. Repite tras apagar y volver a encender. Solo si el resultado es correcto, repite una ráfaga corta con la combinación que usarías.
+5. **Comprobación en el ordenador.** Cuenta y abre cada pareja RAW+JPEG, incluye los extremos de cada ráfaga y contrasta el primer JPEG tras cada cambio con el esperado. Si todo coincide, repite en otro arranque con cada objetivo que vayas a utilizar. Reserva vídeo y webcam para otra sesión.
+
+**Detén el ensayo** si falta un archivo, cambia el color inesperadamente, se pierde el control, la cámara deja de responder, se calienta de forma anormal o aparece un aviso de tarjeta o guardado. Espera al final de las escrituras antes de retirar la SD. Conserva los archivos, apunta la última secuencia y vuelve a la instalación habitual verificada. Un pase limpio solo respalda las combinaciones ensayadas.
