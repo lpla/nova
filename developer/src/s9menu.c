@@ -1,3 +1,4 @@
+#include "utf8.h"
 /* s9menu.c -- Lumix S9-style settings menu for NOVA (pass eveS9UI). See s9menu.h and SPEC.md (geometry, colours, type).
  * Freestanding: gfx.c, natmenu.c, menu.c / pages.c tables, feat.c config. No libc, no float, no 64-bit division. */
 #include "s9menu.h"
@@ -93,7 +94,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 static int s_len(const char *s) { int n = 0; while (s[n]) n++; return n; }
 static int s_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static int s_has(const char *s, const char *w) { for (; s && *s; s++) { int i = 0; while (w[i] && s[i] && (s[i] | 32) == (w[i] | 32)) i++; if (!w[i]) return 1; } return 0; }
-static void s_cpy(char *d, const char *s, int n) { int i = 0; if (s) while (s[i] && i < n - 1) { d[i] = s[i]; i++; } d[i] = 0; }
+static void s_cpy(char *d, const char *s, int n) { utf8_copy(d, s, n); }
 /* phase 4: texts are translated by tr() (i18n.c) inside txt(); the Italian S9 names (s9names.inc) and the Italian of the
  * former L2() pairs live in lang/it.txt now. L2 stays as a marker of the S9 menu's own texts (English only here). */
 #define L2(en) (en)
@@ -111,14 +112,6 @@ static int find_g(const font *f, unsigned cp)
     if (cp - 32u < (unsigned)f->n && f->cp[cp - 32u] == cp) return (int)(cp - 32u);
     for (int i = 0; i < f->n; i++) if (f->cp[i] == cp) return i;
     return -1;
-}
-static unsigned next_cp(const char **s)
-{
-    const u8 *p = (const u8 *)*s; unsigned c = *p++;
-    if (c >= 0xf0) { c = ((c & 7) << 18) | ((p[0] & 63) << 12) | ((p[1] & 63) << 6) | (p[2] & 63); p += 3; }
-    else if (c >= 0xe0) { c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
-    else if (c >= 0xc0) { c = ((c & 31) << 6) | (p[0] & 63); p += 1; }
-    *s = (const char *)p; return c;
 }
 static int kern16(const font *f, int a, int b) { if (!f->kp) return 0; for (int i = f->ks[a]; i < f->ks[a + 1]; i++) if (f->kp[i].b == b) return f->kp[i].k; return 0; }
 static u8 gbuf[64 * 48];
@@ -175,7 +168,7 @@ static int txt_raw(const font *f, int x, int base, const char *s, u32 c, int sx,
     int pen = x * 16, prev = -1, ytop = base - f->ascent * sy / 256;
     if (draw) { int cx0, cy0, cx1, cy1; g_getclip(&cx0, &cy0, &cx1, &cy1); if (ytop >= cy1 || ytop + f->height * sy / 256 + 4 <= cy0) draw = 0; }
     while (*s) {
-        unsigned cp = next_cp(&s); int gi = find_g(f, cp); const u8 *blob = asset_blob_s9; const glyph *g;
+        unsigned cp = utf8_next(&s); int gi = find_g(f, cp); const u8 *blob = asset_blob_s9; const glyph *g;
         if (gi >= 0) g = &f->g[gi];
         else { g = i18n_glyph(f, cp, &blob); if (!g) { gi = '?' - 32 < f->n ? '?' - 32 : 0; g = &f->g[gi]; blob = asset_blob_s9; } }   /* phase 4: Cyrillic / Greek from the language's pack */
         if (prev >= 0 && gi >= 0) pen += kern16(f, prev, gi) * sx / 256;
@@ -198,7 +191,7 @@ static int txt_fit(const font *f, int x, int base, const char *s, u32 c, int sx,
     char b[128]; s = tr(s); int w = txt_raw(f, 0, 0, s, 0, sx, sy, 0);
     if (w <= maxw) return txt_raw(f, x, base, s, c, sx, sy, 1);
     extern volatile u32 g_text_cut; g_text_cut++;
-    int k = 0; while (s[k] && k < 120) { b[k] = s[k]; k++; } while (k > 0 && ((u8)b[k] & 0xc0) == 0x80) k--;
+    int k = utf8_copy(b, s, sizeof b - 3);
     for (;;) { while (k > 0 && b[k - 1] == ' ') k--; b[k] = (char)0xe2; b[k + 1] = (char)0x80; b[k + 2] = (char)0xa6; b[k + 3] = 0;
         if (k == 0 || txt_raw(f, 0, 0, b, 0, sx, sy, 0) <= maxw) break; do k--; while (k > 0 && ((u8)b[k] & 0xc0) == 0x80); }
     return txt_raw(f, x, base, b, c, sx, sy, 1);
@@ -212,7 +205,7 @@ static void icon_draw(const font *f, int id, int cx, int cy, u32 c)
 /* firmware pictograms are stored 24 px tall (the firmware's own units) and drawn at the S9 sizes */
 static int picto_sc(const char *s)
 {
-    const char *p = s; int i = (int)next_cp(&p) - 0xE000; if (i < 0 || i >= S9_NPICTO) return 320;
+    const char *p = s; int i = (int)utf8_next(&p) - 0xE000; if (i < 0 || i >= S9_NPICTO) return 320;
     u16 g = s9_picto_code[i];
     if (g >= 0x73c && g <= 0x73e) return 427;                                                   /* metering: 40 px */
     if ((g >= 0xb03 && g <= 0xb17) || g == 0xcef || g == 0xcf5 || g == 0xcf6 || g == 0x14eb) return 427;   /* picture size */
@@ -1009,22 +1002,25 @@ static void draw_popup(void)
     }
     scrollbar(x0 + w - 16, top + 10, h - 20, ov_scroll, 8, ov_n);
 }
-static int wrap_lines(const char *s, int maxw, int sx, const char **starts, int *lens, int maxl)
+static int line_width(const char *text, const void *context)
 {
-    int n = 0; const char *p = s;
-    while (*p && n < maxl) {
-        const char *line = p, *brk = 0; char t[160]; int k = 0;
-        while (*p && *p != '\n') { t[k] = *p; t[k + 1] = 0; if (*p == ' ') brk = p; if (k > 2 && txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) > maxw && brk) { p = brk; break; } k++; p++; if (k > 150) break; }
-        starts[n] = line; lens[n] = (int)(p - line); n++;
-        if (*p == ' ' || *p == '\n') p++;
-    }
-    return n;
+    int sx = *(const int *)context;
+    return txt_raw(&F_S9L, 0, 0, text, 0, sx, sx, 0);
 }
-static void draw_lines(const char *s, int x, int y, int maxw, int lh, u32 c, int centre, int sx)
+static void draw_lines(const char *s, int x, int y, int maxw, int lh, u32 c, int centre, int sx, int limit)
 {
-    const char *st[8]; int ln[8]; s = tr(s); int n = wrap_lines(s, maxw, sx, st, ln, 8);
-    for (int i = 0; i < n; i++) { char t[160]; int k = 0; for (; k < ln[i] && k < 159; k++) t[k] = st[i][k]; t[k] = 0;
-        int w = centre ? txt_raw(&F_S9L, 0, 0, t, 0, sx, sx, 0) : 0; txt_raw(&F_S9L, centre ? x - w / 2 : x, y + i * lh, t, c, sx, sx, 1); }
+    char line[160];
+    s = tr(s);
+    for (int i = 0; i < limit && *s; i++) {
+        s = utf8_line(s, line, sizeof line - 3, maxw, line_width, &sx);
+        if (i + 1 == limit && *s) {
+            int k = s_len(line);
+            utf8_copy(line + k, "…", sizeof line - k);
+        }
+        int w = centre ? line_width(line, &sx) : 0;
+        txt_fit(&F_S9L, centre ? x - (w > maxw ? maxw : w) / 2 : x,
+                y + i * lh, line, c, sx, sx, maxw);
+    }
 }
 static void draw_help(void)
 {
@@ -1034,7 +1030,7 @@ static void draw_help(void)
     if (y0 < 46) y0 = 46;
     if (!band_hit(y0, y0 + h)) return;
     g_fill(x0, y0, x1 - x0, h, C9_BG); frame9(x0, y0, x1 - x0, h, 0, 2, C9_FRAME);
-    draw_lines(msg_buf, x0 + 12, y0 + 38, x1 - x0 - 24, 42, C9_TEXT, 0, 256);
+    draw_lines(msg_buf, x0 + 12, y0 + 38, x1 - x0 - 24, 42, C9_TEXT, 0, 256, 4);
     frame9(x1 - 86, y0 + h - 34, 80, 28, 0, 2, C9_FRAME); small(x1 - 80, y0 + h - 13, "DISP.", C9_TEXT);
     g_line(x1 - 26, y0 + h - 27, x1 - 14, y0 + h - 13, 2, C9_TEXT); g_line(x1 - 26, y0 + h - 13, x1 - 14, y0 + h - 27, 2, C9_TEXT);
 }
@@ -1044,7 +1040,7 @@ static void draw_box(const char *text, int with_options)
     g_dim(0, 0, 720, 480, 60);
     if (!band_hit(y0, y1)) return;
     g_fill(x0, y0, x1 - x0, y1 - y0, C9_BG); frame9(x0, y0, x1 - x0, y1 - y0, 0, 2, C9_FRAME);
-    draw_lines(text, 360, y0 + 62, x1 - x0 - 40, 42, C9_TEXT, 1, 256);
+    draw_lines(text, 360, y0 + 62, x1 - x0 - 40, 42, C9_TEXT, 1, 256, with_options ? 3 : 5);
     if (with_options) { static const char *const yn[2] = { "Yes", "No" };
         for (int i = 0; i < 2; i++) { int y = 260 + i * 48; if (i == ov_sel) g_fill(x0 + 60, y, x1 - x0 - 120, 46, C9_YEL);
             const char *t = yn[i]; int w = txt(&F_S9L, 0, 0, t, 0, 256, 256, 0); txt(&F_S9L, 360 - w / 2, y + 33, t, i == ov_sel ? C9_INK : C9_TEXT, 256, 256, 1); } }

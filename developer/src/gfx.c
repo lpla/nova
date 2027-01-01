@@ -1,3 +1,4 @@
+#include "utf8.h"
 /* Small software renderer for the NOVA menu: alpha blending, anti-aliased rounded rectangles, discs, convex polygons,
  * 4-bit RLE fonts with kerning and tracking (the M-Film film OS format), icons. */
 #include "gfx.h"
@@ -124,14 +125,6 @@ static const comp *comp_of(const font *f, unsigned cp)
     while (lo < hi) { int m = (lo + hi) >> 1; if (f->cc[m].cp == cp) return &f->cc[m]; if (f->cc[m].cp < cp) lo = m + 1; else hi = m; }
     return 0;
 }
-static unsigned next_cp(const char **s)
-{
-    const u8 *p = (const u8 *)*s; unsigned c = *p++;
-    if (c >= 0xf0) { c = ((c & 7) << 18) | ((p[0] & 63) << 12) | ((p[1] & 63) << 6) | (p[2] & 63); p += 3; }
-    else if (c >= 0xe0) { c = ((c & 15) << 12) | ((p[0] & 63) << 6) | (p[1] & 63); p += 2; }
-    else if (c >= 0xc0) { c = ((c & 31) << 6) | (p[0] & 63); p += 1; }
-    *s = (const char *)p; return c;
-}
 static int kern_of(const font *f, int a, int b)
 {
     if (!f->kp || a < 0 || b < 0) return 0;
@@ -159,7 +152,7 @@ static int text16(const font *f, int x, int ytop, const char *s, u32 c, int trac
     int pen = x * 16, prev = -1, any = 0;
     if (draw && (ytop >= cy1 + 6 || ytop + f->height + 4 <= cy0)) draw = 0;      /* line outside this band: only measure (marks may rise ~6 px) */
     while (*s) {
-        unsigned cp = next_cp(&s); const u8 *blob = asset_blob; const glyph *g, *mk = 0; glyph mg; int gi = find(f, cp);
+        unsigned cp = utf8_next(&s); const u8 *blob = asset_blob; const glyph *g, *mk = 0; glyph mg; int gi = find(f, cp);
         if (gi < 0) {
             const comp *cm = f->ncomp ? comp_of(f, cp) : 0;
             if (cm) { gi = cm->base; mg = f->cmark[cm->mark]; mg.bx = cm->bx; mg.by = cm->by; mk = &mg; }
@@ -187,8 +180,7 @@ int g_textb_r(const font *f, int xr, int y, const char *s, u32 c, int track) { s
 static const char *fit(const font *f, const char *s, int track, int maxw, char *buf, int n)
 {
     if (raw_w(f, s, track) <= maxw) return s;
-    int k = 0; while (s[k] && k < n - 5) { buf[k] = s[k]; k++; }
-    while (k > 0 && ((u8)buf[k] & 0xc0) == 0x80) k--;                 /* never cut inside a UTF-8 sequence */
+    int k = utf8_copy(buf, s, n - 3);
     for (;;) {
         while (k > 0 && buf[k - 1] == ' ') k--;
         buf[k] = (char)0xe2; buf[k + 1] = (char)0x80; buf[k + 2] = (char)0xa6; buf[k + 3] = 0;   /* ellipsis */
@@ -215,10 +207,16 @@ static unsigned up_cp(unsigned c)
 }
 void g_upper(char *d, const char *s, int n)
 {
+    if (n <= 0) return;
     int k = 0; s = tr(s);
-    while (*s) { unsigned c = up_cp(next_cp(&s)); int need = c < 0x80 ? 1 : c < 0x800 ? 2 : 3; if (k + need >= n) break;
+    while (*s) { unsigned c = up_cp(utf8_next(&s)); int need = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; if (k + need >= n) break;
         if (need == 1) d[k++] = (char)c; else if (need == 2) { d[k++] = (char)(0xc0 | (c >> 6)); d[k++] = (char)(0x80 | (c & 63)); }
-        else { d[k++] = (char)(0xe0 | (c >> 12)); d[k++] = (char)(0x80 | ((c >> 6) & 63)); d[k++] = (char)(0x80 | (c & 63)); } }
+        else {
+            if (need == 4) {
+                d[k++] = (char)(0xf0 | (c >> 18));
+                d[k++] = (char)(0x80 | ((c >> 12) & 63));
+            } else d[k++] = (char)(0xe0 | (c >> 12));
+            d[k++] = (char)(0x80 | ((c >> 6) & 63)); d[k++] = (char)(0x80 | (c & 63)); } }
     d[k] = 0;
 }
 volatile u32 g_text_cut;                                              /* phase 4: how many texts were cut with an ellipsis (truncation checks) */
