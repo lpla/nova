@@ -8,7 +8,7 @@
  * S9 menu (pass eveS9UI): E1/E0 option on/off, V1/V0 guide line, i / e Italian / English camera language, Zt,s,r,f jump
  * (tab, sub-tab, row, focus 0 tabs 1 sub-tabs 2 list), Y<key> add a My Menu key, N end the firmware screen of a hand-over,
  * r1/r0 recording, G<item>,<page>,<state> force a native row state, W write NOVA.CFG (printed).
- * Local build: make from developer. See LEEME.md for the extra tokens. */
+ * Local build: make from developer. See ../GX80-LAB.md and host/lab.inc for lab controls. */
 #ifndef NOVA_LAB_ARM
 #include <stdio.h>
 #include <stdlib.h>

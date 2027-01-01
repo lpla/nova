@@ -1,4 +1,18 @@
-> **Experimental GX80 simulator branch.** See the [lab guide](GX80-LAB.md) for the film and LUT library, lens recipes and tests. Camera validation is pending. Release information below describes the upstream project.
+# NOVA GX80 lab
+
+**[Guía en español](docs/gx80/README.es.md) · [Simulator guide](GX80-LAB.md) · [Build for firmware 1.3](docs/gx80/build-13.md) · [Checks](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)**
+
+Try film and LUT favorites, recent selections, LUT group navigation and film recipes for simulated lenses on `lab/gx80`. The [three standalone fixes](GX80-LAB.md#standalone-fixes) can be reviewed separately. The default branch, `main`, tracks the original project.
+
+| What you want to check | Start here |
+| --- | --- |
+| Use the menu on your computer | [Native simulator](GX80-LAB.md#run-locally) with a disposable virtual card |
+| Exercise the same controls on emulated ARM | [Unicorn](GX80-LAB.md#arm-simulator) with generated LUTs |
+| Compile the lab component for a GX80 on 1.3 | [Clean clone on macOS or Ubuntu](docs/gx80/build-13.md#start-with-a-clean-clone), including the cause of `mksites refused` |
+
+> **No camera release from this branch.** The 1.3 build is for comparison only. Real lens detection on 1.3 is disabled. The original README below describes upstream releases, hardware tests and installation instructions. They do not apply to lab builds.
+
+---
 
 <p align="center">
   <picture>

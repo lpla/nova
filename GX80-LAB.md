@@ -1,6 +1,17 @@
-# GX80 simulator experiments
+# NOVA GX80 lab
 
-This branch builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e83dbb9e46ed2e8461c1ce703b6fa3fb1) and the GX80 Lab 2.1 development snapshot. The changes here are for desktop and ARM simulator review. Keep upstream's release downloads separate from this branch.
+**[Guía en español](docs/gx80/README.es.md) · [Build for firmware 1.3](docs/gx80/build-13.md) · [Test history](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)**
+
+This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e83dbb9e46ed2e8461c1ce703b6fa3fb1) and the GX80 Lab 2.1 development snapshot. Use [lab/gx80](https://github.com/lpla/nova/tree/lab/gx80) for development. The default branch, `main`, tracks upstream. **There is no camera release from this branch.** Keep lab outputs off your SD card.
+
+| Goal | Start here | What you can establish |
+| --- | --- | --- |
+| Try the menu | [Desktop](#run-locally) | State changes, controls and saved choices on a virtual card |
+| Check the same behavior on ARM | [Unicorn](#arm-simulator) | The simulator code also runs as ARM instructions with simulated peripherals |
+| Compile the camera component | [Firmware 1.3 build](docs/gx80/build-13.md) | The public inputs reproduce a checked mapping and a repeatable link for a given toolchain |
+| Contribute a fix | [Independent branches](#standalone-fixes) and [review checklist](#reviewing-a-change) | A small reproduction and the relevant regression tests |
+
+Both simulators work with generated LUTs, without a camera or firmware images. The browser controls are in Spanish. The simulated camera menu defaults to English. Follow [optional data setup](#optional-local-data) for the Spanish pack.
 
 ## What to try
 
@@ -10,6 +21,8 @@ This branch builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0
 - Check the two eight-entry histories, then restart. Changing the catalog can hide a missing or ambiguous item. Its position remains reserved. File identity depends on the source and name. Replacing the content under the same name can change the resulting color.
 - Switch between the simulated zoom and prime at 25 mm, edit one recipe, save it and switch back. A film selected manually after the swap wins, even if the lens changed while the menu was open. The next lens change or restart can load a saved recipe again. These are synthetic lens identities. The automatic reader for real firmware 1.3 remains disabled pending on-camera identification.
 
+Try a reversible check in **Live LUT**. Mark a LUT without applying it. Preview it with **DISP**, then cancel. It should appear only in favorites. Confirm it with **SET** to add it to recent LUTs. Choose another one, then the first again. The first entry moves to the front without a duplicate. Turning the effect off keeps the history. A full favorites list requires removing a star before adding another. See the [library tests](developer/host/test_library.py) for card rescans, duplicate display names and failed reads.
+
 ## Film by lens
 
 The demo starts with Classic Chrome on a simulated 12–32 mm zoom and Portra 400 on a simulated 25 mm prime. Both start at 80%. The zoom stays on Chrome when you turn it to 25 mm. A match needs the model name and both ends of the focal range. Identical models share a recipe.
@@ -18,33 +31,72 @@ The demo starts with Classic Chrome on a simulated 12–32 mm zoom and Portra 40
 2. Make the same adjustments and choose **Guardar receta** instead. This updates one of four bindings. Switch to the zoom, back to the prime, then restart. The prime should still be at 70% and +1.
 3. Try another 25 mm prime. An unassigned lens keeps the current color. An active Live LUT also blocks automatic film selection. Turn it off before recalling a film recipe.
 
-Automatic application waits for a stable identification in P or A with the menu closed. It does not change exposure, focus or custom modes. Recall uses the same checks. A manual selection cancels a pending recall.
+Automatic application waits for a stable identification in P or A with the menu closed. The [polling code](developer/src/rolls.c) requires at least four consistent samples across at least 600 ms. A gap over 450 ms resets sampling. It does not change exposure, focus or custom modes. Recall uses the same checks. A manual selection cancels a pending recall. **Desvincular** frees the current slot. Disabling **Receta por objetivo** leaves the visible color in place.
 
 ## Run locally
 
-Use Python 3.12, a C compiler and Make. For the ARM simulator put LLVM Clang, LLD, llvm-nm and llvm-objcopy on PATH and install the Python requirements in a virtual environment with `python3 -m pip install -r requirements-arm.txt`. Run the following in the developer directory.
+Use Git, Make, Clang and Python 3.12. On macOS, the Xcode Command Line Tools provide the native compiler and Make. On Ubuntu 24.04 install `git make clang python3 python3-venv`. Start in a new directory. If you have already cloned the lab, skip the first command and enter your existing `developer/` directory.
 
 ```sh
-make all
+git clone --branch lab/gx80 --single-branch https://github.com/lpla/nova.git nova-gx80-lab
+cd nova-gx80-lab/developer
+make -j2 CC=clang test
 python3 host/desk.py --temporary
 ```
 
-The desktop and ARM simulators work from a clean checkout. They generate synthetic LUTs and use the built-in English interface when no local data is available. The recipe and menu tests exercise the same paths in both modes. The test that explicitly requires the original NOVA pack is skipped when that file is absent. The generated colors are only for checking transitions and table contents.
+The test target builds the simulator and a synthetic pack. For a faster start, `make all` just builds them. The server opens a loopback URL. Use `--no-browser` and open the printed URL yourself if needed. Stop with **Ctrl+C** in the terminal. Closing the browser alone leaves the server running.
+
+### ARM simulator
+
+Follow the [platform setup](docs/gx80/build-13.md#start-with-a-clean-clone) through the LLVM `PATH` and virtual environment steps. Reuse an existing `.venv` if you already built 1.3. You can skip the 1.3 downloads and compilation for this test. From `developer/` run the following.
 
 ```sh
-make test
-make unicorn
-make run-arm
+. .venv/bin/activate
+python3 -m pip install --only-binary=:all: -r requirements-arm.txt
+make -j2 CC=clang unicorn
+python3 host/desk.py --arm --temporary
 ```
 
-For comparison with the NOVA tables and the Spanish layout, create the data directory with `mkdir -p host/data` and supply the two local files below. Git ignores both files. Keep the working tree free of real settings and card backups.
+The ARM image built here is `out/arm-lab.bin`. It uses [Unicorn](developer/host/unicorn_lab.py) to execute the simulator. The older `make arm-check`, `arm-build` and `arm-test` targets belong to a different [1.2 research workflow](developer/host/arm_check.py) with extra inputs. They are unnecessary for these instructions.
+
+### Virtual cards and recovery
+
+- `--temporary` discards the virtual card when you stop the server. **Reiniciar** within the same session still reads it back.
+- To keep changes between sessions, use `make run` for desktop or `make run-arm` for Unicorn. They store settings in `out/card-mac/` and `out/card-arm/` respectively, even on Linux. Only run one instance per persistent card.
+- Close the simulated menu and let pending writes finish. The clock advances with actions. **Estado del simulador → Avanzar 1,5 s** advances it manually. **Reiniciar** waits for saving. **Apagar sin guardar y arrancar** drops pending edits and reads the last saved state.
+- For a fault test, start with `--temporary`. Under **Pruebas de tarjeta y apagado**, select **Tarjeta virtual no disponible**, attempt another film, unblock the card and retry. A failed read should leave the old choice intact.
+- Settings are written and checked in `NOVA.NEW` before updating `NOVA.CFG`. Startup tries the primary file first, then the recovery copy. If both are damaged, stop the server and keep the directory for diagnosis. Start a new temporary session, or move the whole virtual card aside before restarting. Avoid copying real card files into this directory. See the [recovery tests](developer/host/test_recipes.py).
+
+### Optional local data
+
+The generated colors are for checking transitions and table contents. Only `test_original_lut_pack` needs original data and skips when absent. Git ignores the following files. Keep them local.
 
 | File | Input for the test suite |
 | --- | --- |
-| NOVALUTS.BIN | LUT pack from the [upstream NOVA 1.0.0 release](https://github.com/frxncyyy/nova/releases/tag/v1.0.0). Run `python3 host/pack.py /path/to/release.zip` and copy `out/NOVALUTS.BIN` to `host/data/NOVALUTS.BIN`. |
-| NOVALANG.BIN | Spanish lab pack. Use the existing lab input or generate it with `python3 host/spanish.py /path/to/NotoSans-Regular.ttf /path/to/NotoSansSymbols2-Regular.ttf`. |
+| `out/NOVALUTS.BIN` | Import a local [NOVA 1.0.0](https://github.com/frxncyyy/nova/releases/tag/v1.0.0) archive with `python3 host/pack.py /path/to/release.zip`. The importer validates one 326-table pack. The simulator checks `out/` first, then `host/data/`, then the generated fixture. The optional original pack test checks the selected file against the release SHA-256. |
+| `host/data/NOVALANG.BIN` | With Pillow from `requirements-arm.txt` and local [Noto fonts](https://github.com/notofonts/noto-fonts/tree/ffebf8c1ee449e544955a7e813c54f9b73848eac), run `python3 host/spanish.py /path/to/NotoSans-Regular.ttf /path/to/NotoSansSymbols2-Regular.ttf`. A few menus still use English strings. |
 
-Use Ctrl+C to stop the server. The desktop and ARM modes normally keep separate virtual cards under `out/`. For a disposable ARM session use `python3 host/desk.py --arm --temporary` after building the ARM simulator. Neither mode needs a camera connection or a Panasonic firmware image.
+Restart the server after changing data. To reproduce the default CI setup without disturbing your virtual cards, use a fresh clone and omit these steps.
+
+## Standalone fixes
+
+Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer/` **on that branch** in a separate clone. The integrated lab exercises the same behavior through [test_library.py](developer/host/test_library.py).
+
+| Branch | Reproduction and expected behavior | Standalone test |
+| --- | --- | --- |
+| [fix/keep-active-lut](https://github.com/lpla/nova/tree/fix/keep-active-lut) | A short read of a second LUT leaves the first one active. Retry or turn it off. | `python3 host/test_lut_selection.py` |
+| [fix/card-lut-rescan](https://github.com/lpla/nova/tree/fix/card-lut-rescan) | Two card files with identical screen labels stay distinct. Removing the active file restores the previous color. | `python3 host/test_lut_rescan.py` |
+| [fix/lut-group-navigation](https://github.com/lpla/nova/tree/fix/lut-group-navigation) | Left on the first LUT in a group reaches the preceding nonempty group. Moving the cursor preserves the applied LUT. | `python3 host/test_lut_groups.py` |
+
+## Reviewing a change
+
+1. Link the original report or design and describe the smallest failing case. Start from the intended target branch. Keep unrelated menu changes out of a focused fix.
+2. Add a regression test next to [menu behavior](developer/host/test_regressions.py), [the browser](developer/host/test_desk.py), [the library](developer/host/test_library.py), [recipes](developer/host/test_recipes.py) or [the isolated reader](developer/host/test_reader.py). For storage changes cover a restart, a missing card and an interrupted write.
+3. Run `make test` and `make unicorn`. For memory-sensitive changes also run `make CC=clang sanitize` locally. That target covers a subset on the host. Record optional data and skipped tests.
+4. Commit locally and run the [two 1.3 builds](docs/gx80/build-13.md#build-twice-then-compare) for changes to camera sources. Review the output and both memory margins. The [workflow](.github/workflows/gx80-simulator.yml) checks pushes and pull requests targeting `lab/gx80`.
+5. Include the commit, tool versions, steps, expected and actual behavior, results and remaining hardware questions. Use synthetic settings for reproductions. Keep dumps, binaries and personal card contents out of Git.
+
+When updating these instructions, run `python3 tools/check_gx80_docs.py` in `developer/`. CI checks the local links, shell syntax and agreement between the English and Spanish commands. Try the steps in a new clone before changing the reference results.
 
 ## What goes into this fork
 
@@ -61,7 +113,9 @@ Related implementations include SYSTEM 85's [LUT favorites](https://github.com/x
 
 ## Validation boundary
 
-The ARM simulator runs the menu and color engine with simulated peripherals. The background is synthetic. Screenshots cannot establish JPEG color, camera timing, power use or lens compatibility. A separate local link check for firmware 1.3 used extra porting tools, outside this branch. The link check does not validate installation or operation on hardware.
+In the [first public build check](https://github.com/lpla/nova/actions/runs/53066389361), 90 native tests passed with one optional pack test skipped, 64 ARM tests passed and six build guard tests passed. The two 1.3 links matched. The native and ARM suites share cases. The native suite includes a test that the 1.3 lens reader stays disabled with saved bindings.
+
+The ARM simulator runs the menu and color engine with simulated peripherals. It never boots `payload.arm`. Screenshots cannot establish JPEG color, camera timing, power use or lens compatibility. A repeatable link does not validate installation or operation on hardware. Before enabling automatic selection on a physical GX80, record model, firmware, lens model, focal range and shooting state across cold starts, zoom positions, an unassigned lens and manual overrides. Keep the zoom and prime at the same focal length for the key comparison.
 
 ## Credits and scope
 

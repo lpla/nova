@@ -1,5 +1,10 @@
 # NOVA for developers
 
+> **Working on `lab/gx80`?** Start with the [simulators](../GX80-LAB.md#run-locally) or the
+> [public firmware 1.3 build](../docs/gx80/build-13.md) · [Guía en español](../docs/gx80/README.es.md).
+> The sections below document the upstream project. Its camera tests, release steps and downloads
+> belong to that project. This fork has no camera release.
+
 Welcome, tinkerer. This page explains how NOVA is put together, how to build it, how to see it on your PC without a
 camera, how to run the tests, and how to add a language or make a release.
 
@@ -366,6 +371,11 @@ installers that carry it (`python3 tools/release/build_installers.py`; see
 
 ## 10. Firmware versions and the v1.3 address map
 
+> **Research workspace required for the commands in this section.** In a fresh checkout the first command
+> can stop at `mksites refused` before compilation. On this branch, follow the
+> [1.3 build and verification guide](../docs/gx80/build-13.md#why-the-inherited-command-can-fail)
+> for the public inputs, restoration table checks and known scanner issues.
+
 NOVA is built per firmware version from the same sources. Firmware v1.3 is v1.2 recompiled with about a dozen small
 edits: the program is shifted in about 20 piecewise-constant steps; postboot modules and resources are unmoved; RAM
 is unmoved except the program's `.data` (+4…+0x10). So the v1.3 build is a **mechanical, verified rewrite of every
@@ -383,10 +393,10 @@ REFUSE – it never guesses), re-takes the original-byte checks from the v1.3 im
 `tools/port13/manual_v13.tsv`; the full address map is `tools/port13/addrmap_v12_v13.tsv`. Each binary refuses to
 install anything on a firmware it was not built for (`src/fwid.h`).
 
-`FW=13` needs `decrypted_v12/` and `decrypted_v13/` in the [firmware workspace](#61-the-firmware-workspace-bring-your-own)
-and builds a model cache (`tools/port13/cache/`, git-ignored) on first use. Status: **verified statically, in the
-emulator, and fully tested on my Lumix GX80 (region EG) on firmware 1.3 (installer, Remove NOVA, all camera features,
-and 1080p USB webcam on Linux and Windows).**
+The original `FW=13` workflow needs `decrypted_v12loader/`, `decrypted_v12/` and `decrypted_v13/` in the
+[firmware workspace](#61-the-firmware-workspace-bring-your-own) and builds a model cache
+(`tools/port13/cache/`, git-ignored) on first use. The [upstream developer guide](https://github.com/frxncyyy/nova/blob/a9cc1b0e83dbb9e46ed2e8461c1ce703b6fa3fb1/developer/DEVELOPERS.md#10-firmware-versions-and-the-v13-address-map)
+reports tests on a GX80 (region EG) with firmware 1.3. Physical testing for `lab/gx80` is pending.
 Details and the checklist after a source change: [tools/port13/README.md](tools/port13/README.md).
 
 ## 11. Publishing the website

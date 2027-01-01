@@ -1,6 +1,6 @@
 # Building NOVA for a GX80 running Panasonic firmware 1.3
 
-[GX80 lab](../../GX80-LAB.md) · [Build script](../../developer/tools/port13/gx80_lab.py) · [CI](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)
+[Guía en español](README.es.md) · [GX80 lab](../../GX80-LAB.md) · [Build script](../../developer/tools/port13/gx80_lab.py) · [CI](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)
 
 This builds the **NOVA component** against the 1.3 address map. Use the result for binary comparisons. It does not rebuild Panasonic firmware, prepare an SD card or test a camera. **Keep the output off your camera.** For menus and lens recipes, run the [two simulators](../../GX80-LAB.md#run-locally) instead.
 
@@ -54,6 +54,8 @@ python3 -I tools/port13/gx80_lab.py fetch
 
 `fetch` downloads six public files into `out/gx80-fw13/inputs/`. It checks every SHA-256 before replacing any cached file. Inspect the [pinned code and data](#provenance-and-trust) before building. The build rechecks the files and executes the downloaded conversion code locally. Hashes identify the reviewed versions. They do not sandbox code.
 
+For long-term local reproducibility, keep a private copy of that `inputs/` directory with the commit ID and your report. Restore it to the same relative path in a clean clone of that revision to build without fetching again. A new clone without that cache depends on the pinned public sources remaining available.
+
 ### Build twice, then compare
 
 The following works offline after setup. In a new shell restore the LLVM `PATH` above and reactivate the virtual environment. Each run needs a fresh name. The names `first` and `second` are examples.
@@ -62,6 +64,8 @@ The following works offline after setup. In a new shell restore the LLVM `PATH` 
 python3 -I tools/port13/gx80_lab.py build first
 python3 -I tools/port13/gx80_lab.py build second
 cmp out/gx80-fw13/first/payload.arm out/gx80-fw13/second/payload.arm
+cmp out/gx80-fw13/first/V13_REWRITE.tsv out/gx80-fw13/second/V13_REWRITE.tsv
+cmp out/gx80-fw13/first/report.json out/gx80-fw13/second/report.json
 cat out/gx80-fw13/first/report.json
 git status --short
 ```
@@ -100,15 +104,22 @@ The temporary build script compiles serially and uses an explicit object order f
 
 ## Reference result
 
-On [the b61c5a8 camera sources](https://github.com/lpla/nova/commit/b61c5a8d7aff7ad9201686c1a75fac4dcd84f208), CPython 3.12.16 and Homebrew LLVM/LLD 23.1.8 on Intel macOS produced the following result. The public route matched the earlier local lab build byte for byte.
+Both platforms built [226059a](https://github.com/lpla/nova/commit/226059a605593727ed71e96d7e5aaadb9e60ea31) twice with Python 3.12. Each pair matched byte for byte. The Intel Mac result also matched the earlier [b61c5a8 lab build](https://github.com/lpla/nova/commit/b61c5a8d7aff7ad9201686c1a75fac4dcd84f208) made with local tools. To reproduce this specific source snapshot, use a separate clone and run `git switch --detach 226059a605593727ed71e96d7e5aaadb9e60ea31` before setup.
 
-| Measurement | Value |
-| --- | --- |
-| `payload.arm` | 627,576 bytes |
-| SHA-256 | `668a445b9909ca0106b338b53ca9cdc215e745a6c92abf877dfdeaa9ba8e16b3` |
-| Separate `NOVA.BIN` in log | 626,224 bytes |
-| Payload `_end` | `0x8fb200`, leaving 62,976 bytes before `0x90a800` |
-| FAR | 1,904 bytes left before `0x800000` |
+| Measurement | Intel macOS, Homebrew LLVM/LLD 23.1.8 | [Ubuntu 24.04, LLVM/LLD 18](https://github.com/lpla/nova/actions/runs/53066389361/job/164323304328) |
+| --- | --- | --- |
+| `payload.arm` | 627,576 bytes | 634,680 bytes |
+| Separate `NOVA.BIN` in log | 626,224 bytes | 633,376 bytes |
+| Payload `_end` | `0x8fb200` | `0x8fce00` |
+| Space before `0x90a800` | 62,976 bytes | 55,808 bytes |
+| FAR space before `0x800000` | 1,904 bytes | 1,904 bytes |
+
+SHA-256 of `payload.arm` for each toolchain
+
+```text
+macOS   668a445b9909ca0106b338b53ca9cdc215e745a6c92abf877dfdeaa9ba8e16b3
+Ubuntu  60be14531992decd558afdb04da960187d4d2a849b932425411c480fc85a1def
+```
 
 The two memory regions are independent. Watch FAR separately. Four existing unused variables produced compiler warnings (`lease_n`, `was_open`, `as_any_t` and `fn_saved_u`). A different LLVM version or source revision can produce different bytes. Compare two runs of the **same configuration** first. The upstream NOVA 1.0.0 download has different source and is unsuitable as a reference hash for this fork.
 
@@ -125,4 +136,4 @@ The two memory regions are independent. Watch FAR separately. Four existing unus
 | Missing symbol or linker limit | Check the module list, flags and tool versions. Keep the linker assertions. A smaller output file alone does not establish RAM usage. |
 | `cmp` reports a difference | Compare the two reports, then the two TSVs and the first differing offset. Check versions and object order. Reproduce in a clean clone before proposing a change. |
 
-For a useful bug report include OS and architecture, branch and commit, the failing command, first error, tool versions and the two reports when available. Remove local paths and identifying information. Keep camera dumps, card contents and binaries private. [GitHub Actions](../../.github/workflows/gx80-simulator.yml) runs the offline guard tests, downloads the pinned inputs, builds twice and compares the bytes. It publishes no camera file.
+For a useful bug report include OS and architecture, branch and commit, the failing command, first error, tool versions and the two reports when available. Remove local paths and identifying information. Keep camera dumps, card contents and binaries private. [GitHub Actions](../../.github/workflows/gx80-simulator.yml) runs the offline guard tests, downloads the pinned inputs, builds twice and compares all three files. It prints the report and publishes no camera file.

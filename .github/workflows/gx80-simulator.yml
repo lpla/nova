@@ -44,9 +44,15 @@ jobs:
       - name: Verify the public 1.3 build twice
         if: matrix.target == 'fw13'
         run: |
+          python3 tools/check_gx80_docs.py
           python3 tools/port13/test_gx80_lab.py
           python3 -I tools/port13/gx80_lab.py fetch
           python3 -I tools/port13/gx80_lab.py build first
           python3 -I tools/port13/gx80_lab.py build second
-          cmp out/gx80-fw13/{first,second}/payload.arm
+          cat out/gx80-fw13/first/report.json
+          for file in payload.arm V13_REWRITE.tsv report.json; do
+            cmp "out/gx80-fw13/first/$file" "out/gx80-fw13/second/$file"
+          done
           git diff --exit-code HEAD
+          git status --short
+          test -z "$(git status --porcelain)"
