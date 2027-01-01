@@ -37,6 +37,26 @@ class Shooting(unittest.TestCase):
             self.assertFalse(state["preview"] or state["pending"] or state["errors"])
         self.assertEqual(idle["writes"], saved["writes"])
 
+    def test_two_cancelled_previews_keep_independent_strength_and_opacity_after_boot(self):
+        film, saved, trial, original, cancel, preview, restored = boot(
+            self.card, ":off " + SHELF + " =Portra_400" + STAR + " S b44 " + TUNE + " =Strength L L b26",
+            LUT + " =Sepia" + STAR + " S b28 =Opacity L L b26" + SAVE,
+            LUT + " =Bleach_bypass P b28", "K400 b22", ":half H b28 :up b145",
+            ":home b18 S b26 =Classic_Chrome P b28", ":half H b28 :up b145")
+        cold, = boot(self.card, "b12")
+        self.assertEqual((trial["live_name"], preview["film"]), ("Bleach bypass", CHROME))
+        self.assertTrue(trial["preview"] and original["original"] and preview["preview"])
+        self.assertEqual(len({s["table_sum"] for s in (film, saved, trial, preview)}), 4)
+        self.assertEqual(original["table_sum"], saved["table_sum"])
+        self.assertEqual(restored["writes"], saved["writes"])
+        for state in (saved, cancel, restored, cold):
+            self.assertEqual((state["film"], state["strength"]), (PORTRA, 60))
+            self.assertEqual((state["live_name"], state["opacity"]), ("Sepia", 80))
+            self.assertEqual(state["table_sum"], saved["table_sum"])
+            self.assertEqual((state["films"], state["recent"]), ([PORTRA], [PORTRA]))
+            self.assertEqual((state["luts"], state["lut_recent"]), (["Sepia"], ["Sepia"]))
+            self.assertFalse(state["preview"] or state["pending"] or state["errors"])
+
     def test_compact_shelf_shutter_cancels_the_tuned_film_preview(self):
         tuned, preview, half, idle = boot(
             self.card, ":off " + SHELF + " =Portra_400 S b44 " + TUNE +
@@ -85,6 +105,33 @@ class Shooting(unittest.TestCase):
         self.assertEqual([s["film"] for s in seq], [CHROME] * 5 + [PORTRA])
         self.assertEqual([s["writes"] for s in seq], [1] * 5 + [2])
         self.assertFalse(any(s["errors"] for s in seq))
+
+    def test_demo_lens_removal_unknown_and_custom_dial_do_not_select_a_film(self):
+        states = boot(self.card, ":close :modeP :lens1 :zoom25 b155", ":lens0 b80",
+                      ":lens3 b95", ":modeC :lens2 b95", ":modeA b155", ":zoom25 b155")
+        self.assertEqual([s["lens"] for s in states], [1, 0, 3, 2, 2, 2])
+        self.assertEqual([s["status"] for s in states[1:3]], ["No lens", "Unassigned"])
+        self.assertEqual([s["film"] for s in states], [CHROME] * 4 + [PORTRA] * 2)
+        self.assertEqual([s["writes"] for s in states], [1] * 4 + [2] * 2)
+        self.assertFalse(any(s["errors"] for s in states))
+
+    def test_grain_stages_during_held_shutter_and_card_activity(self):
+        for choice, steps, expected in (
+                ("off", "", (1, 0, 0, 0)),
+                ("Lumix", " =Grain_(photos) R b14", (2, 0, 1, 1)),
+                ("Rough", " =Grain_type R =Grain_(photos) R b14", (2, 1, 1, 0))):
+            with self.subTest(choice=choice), tempfile.TemporaryDirectory() as tmp:
+                card = Path(tmp)
+                states = boot(card, ":off " + SHELF + " =Portra_400 S b44 " + TUNE + steps + SAVE,
+                              ":half :busy b20", ":full b156", ":up b146", ":free b165")
+                for state in states:
+                    self.assertEqual((state["grain"], state["grain_type"],
+                                      state["grain_stage"], state["lumix_stage"]), expected)
+                    self.assertEqual(state["writes"], states[0]["writes"])
+                    self.assertFalse(state["pending"] or state["errors"])
+                cold, = boot(card, "b12")
+                self.assertEqual((cold["grain"], cold["grain_type"]), expected[:2])
+                self.assertEqual((cold["grain_stage"], cold["lumix_stage"]), (0, 0))
 
     def test_grain_is_opt_in_each_session_and_can_be_removed(self):
         fine, rough, saved = boot(

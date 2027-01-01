@@ -39,7 +39,13 @@ NOVA_TEST_ARM=1 python3 host/test_shooting.py
 LAB_BIN=out/ram-sim python3 host/test_shooting.py
 ```
 
-Los [siete casos](../../developer/host/test_shooting.py) también forman parte de `make test`, `make unicorn` y `make sanitize`. `H` entrega un evento al menú. `:half`, `:full` y `:up` simulan contactos mantenidos y su liberación. `r1` y `r0` cambian el estado de grabación. Las pruebas no accionan un obturador ni generan fotos. El catálogo sintético permite probar la lógica sin distribuir tablas de NOVA.
+Los [diez casos](../../developer/host/test_shooting.py) también forman parte de `make test`, `make unicorn` y `make sanitize`. `H` entrega un evento al menú. `:half`, `:full` y `:up` simulan contactos mantenidos y su liberación. `r1` y `r0` cambian el estado de grabación. Las pruebas no accionan un obturador ni generan fotos. El catálogo sintético permite probar la lógica sin distribuir tablas de NOVA.
+
+### Cómo contrastar los ensayos del simulador
+
+- **Color guardado.** Con una escena fija, marca con estrella y aplica Portra 400 al 60 % de intensidad y Sepia al 80 % de opacidad. Anota el orden de los dos historiales y toma una foto de referencia. Previsualiza Bleach bypass con DISP, pasa a Ver A y cancela con medio disparo. Suelta el disparador. Previsualiza Classic Chrome y cancela igual. Cierra NOVA, espera al fin de las escrituras y apaga normalmente. Al encender, toma la primera foto antes de abrir NOVA. Compara los JPEG y revisa ambas estrellas, los dos historiales y los porcentajes. Una previsualización no debe añadir ni reordenar entradas. El simulador comprueba la tabla de color compuesta. El JPEG requiere una cámara.
+- **Grano.** Con textura de vídeo desactivada, el simulador mantiene el disparador pulsado con la tarjeta ocupada y el grano apagado, Lumix o Rough. Las etapas solicitadas se mantienen y no se inician nuevas escrituras de configuración. Tras reiniciar vuelve el valor guardado con las etapas inactivas. En la cámara conviene cronometrar el enfoque y examinar en especial el segundo JPEG de cada ráfaga corta. El contacto simulado no mide el AF ni reproduce el trabajo del sensor.
+- **Identidad del objetivo.** El zoom simulado a 25 mm, la retirada, una óptica sin asignar y el fijo en C conservan la película del zoom. Al pasar a A se aplica la receta del fijo. El lector de la GX80 1.3 sigue desactivado. En la cámara hay que identificar primero los objetivos y el modo efectivo sin cambiar el color automáticamente.
 
 ## Ensayo en una cámara de pruebas
 

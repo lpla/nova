@@ -39,7 +39,13 @@ NOVA_TEST_ARM=1 python3 host/test_shooting.py
 LAB_BIN=out/ram-sim python3 host/test_shooting.py
 ```
 
-The [seven cases](../../developer/host/test_shooting.py) also run in `make test`, `make unicorn` and `make sanitize`. `H` sends one menu event. `:half`, `:full` and `:up` model held contacts and release. `r1` and `r0` set the recording state. Tests never actuate a shutter or produce photographs. A generated catalogue supports logic tests without redistributing NOVA tables.
+The [ten cases](../../developer/host/test_shooting.py) also run in `make test`, `make unicorn` and `make sanitize`. `H` sends one menu event. `:half`, `:full` and `:up` model held contacts and release. `r1` and `r0` set the recording state. Tests never actuate a shutter or produce photographs. A generated catalogue supports logic tests without redistributing NOVA tables.
+
+### Match the simulated checks to a real shoot
+
+- **Saved colour.** On a fixed scene, star and apply Portra 400 at 60% strength and Sepia at 80% opacity. Note the order of both histories and take a reference photo. Preview Bleach bypass with DISP, view A and cancel with a half-press. Release it. Preview Classic Chrome and cancel the same way. Close NOVA, wait for writes to finish and power down normally. On the next boot take the first photo before opening NOVA. Compare the JPEGs and check both stars, both lists and both percentages. A preview must neither add an item nor reorder an old one. The simulator checks the composed colour table. Only the camera can verify the JPEG.
+- **Grain.** With video texture off, the simulator holds the shutter through a busy-card interval with grain off, Lumix or Rough. The requested stages remain stable and it issues no further configuration writes. On reboot the saved value returns but neither stage is active. On hardware, check focus delay and the second JPEG of each short burst in particular. A held simulated contact cannot measure autofocus or reproduce a sensor burst.
+- **Lens identity.** The simulated zoom at 25 mm, removal, an unassigned lens and the prime in C all leave the zoom's film in place. Switching to A applies the prime's recipe. The GX80 1.3 reader remains disabled. On the camera, identify the lenses and effective mode first, without automatic colour changes.
 
 ## Rehearsal on a development camera
 
