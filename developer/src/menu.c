@@ -239,17 +239,31 @@ int menu_is_open(void) { return g_open || s9_is_open(); }   /* S9: */
 int menu_compact(void) { return g_open && compact && !picker && !confirm && !adj; }
 static void enter(int fresh);
 static void (*s9_ret)(int);                         /* S9: set while a NOVA screen runs on behalf of the S9 menu */
-static void s9_return(int closed) { void (*r)(int) = s9_ret; s9_ret = 0; g_open = 0; app_draw = 0; picker = confirm = 0; adj = 0; sp = 0; if (r) r(closed); }   /* S9: */
+#ifdef NOVA_RAM
+#include "ramdiag.h"
+static void ram_abort(u32 why);
+#endif
+static void drop_app(void)
+{
+#ifdef NOVA_RAM
+    ram_abort(RAM_CANCEL);
+#endif
+    app_draw = 0;
+}
+static void s9_return(int closed) { void (*r)(int) = s9_ret; s9_ret = 0; g_open = 0; drop_app(); picker = confirm = 0; adj = 0; sp = 0; if (r) r(closed); }   /* S9: */
 static int force_classic;                           /* S9 (build 3): held MENU opens this menu even in the S9 style */
 void menu_open_classic(void) { force_classic = 1; menu_open(); force_classic = 0; }
 void menu_open(void)
 {
+#ifdef NOVA_RAM
+    ram_abort(RAM_CANCEL);
+#endif
     feat_end_preview(0);
     if (s9_enabled && !s9_ret && !force_classic) { s9_open(); return; }   /* S9: the S9-style menu replaces this one */
     g_open = 1; opened_at = now; picker = confirm = 0; adj = 0; compact = 0; tc.down = 0;
     sheet.x = sheet.v = 0; enter(0); home_spin.x = -Q16(1) / 4;
 }
-void menu_close(void) { feat_end_preview(0); g_open = 0; picker = confirm = 0; adj = 0; app_draw = 0; if (stk[sp].scr == SC_APP) sp--;
+void menu_close(void) { feat_end_preview(0); g_open = 0; picker = confirm = 0; adj = 0; drop_app(); if (stk[sp].scr == SC_APP) sp--;
     if (s9_ret) s9_return(1); else if (s9_is_open()) s9_close(); }   /* S9: */
 void menu_run_app(void (*draw)(int, int, int, int, u32), int (*key)(u32))
 {
@@ -476,8 +490,8 @@ static void push(int scr, int sect, const page *pg)
     stk[sp].scr = scr; stk[sp].sect = sect; stk[sp].pg = pg; stk[sp].sel = 0; stk[sp].scroll = 0;
     enter(1); go_transition();
 }
-static void pop(void) { if (stk[sp].scr == SC_APP) app_draw = 0; if (s9_ret && sp <= 1) { s9_return(0); return; } if (sp == 0) { menu_close(); return; } sp--; enter(0); go_transition(); }   /* S9: */
-static void home(void) { if (s9_ret) { s9_return(0); return; } app_draw = 0; sp = 0; enter(0); go_transition(); }   /* S9: */
+static void pop(void) { if (stk[sp].scr == SC_APP) drop_app(); if (s9_ret && sp <= 1) { s9_return(0); return; } if (sp == 0) { menu_close(); return; } sp--; enter(0); go_transition(); }   /* S9: */
+static void home(void) { if (s9_ret) { s9_return(0); return; } drop_app(); sp = 0; enter(0); go_transition(); }   /* S9: */
 static void open_section(int i)
 {
     if (i < 0 || i >= nsects) return;
@@ -487,7 +501,7 @@ static void open_section(int i)
 const page *const *menu_pages(int *n) { *n = g_ntabs; return g_tabs; }
 void menu_delegate(int what, const page *pg, void (*ret)(int))
 {
-    g_open = 1; opened_at = now - 1000; picker = confirm = 0; adj = 0; compact = 0; tc.down = 0; sheet.x = sheet.v = 0; app_draw = 0;
+    g_open = 1; opened_at = now - 1000; picker = confirm = 0; adj = 0; compact = 0; tc.down = 0; sheet.x = sheet.v = 0; drop_app();
     sp = 0; stk[0].scr = SC_HOME; stk[0].sel = 0; stk[0].scroll = 0; s9_ret = ret;
     int k = what == 0 ? SK_SHELF : SK_LUT;
     if (what == 2) { push(SC_PAGE, -1, pg); return; }
@@ -944,6 +958,9 @@ static u32 lut_rgb(const u8 *t, int R, int G, int B, int s)
  * curve and the colour chart on the detail screen are computed from it (what the camera will do) */
 static u8 dt_tab[2187] FAR; static int dt_tab_key = -1, dt_tab_want = -1, dt_tab_ok; static u32 dt_tab_t;
 static u32 dt_orig[24], dt_patch[24];
+#ifdef NOVA_RAM
+#include "ramdiag.inc"
+#endif
 /* DISP occupies the whole view. Pause chart updates and reuse both buffers
  * until SET commits or cancellation restores the original tables. */
 static int preview_selected(void)

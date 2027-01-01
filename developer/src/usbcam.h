@@ -167,8 +167,22 @@ typedef struct {
     u32 tvosd_slot0;                                  /* 0x160 b38: the TV OSD record's +0x10 buffer (CPU address), the only
                                                          one the PC may read: E2 reads of the +0x14 buffer stalled the
                                                          encoder feed after ~20 s (exp. 2: +0x10 3 min clean); 0 = none */
+#ifdef NOVA_RAM
+    u32 ram[32];                                      /* 0x164 diagnostic profile only, see ramdiag.h */
+    u32 pad[(UCAM_HDR_SIZE - 0x164) / 4 - 32];
+#else
     u32 pad[(UCAM_HDR_SIZE - 0x164) / 4];
+#endif
 } ucam_hdr;
+
+#ifdef NOVA_RAM
+#include "ramdiag.h"
+#define UCAM_CAP_RAM 64u
+_Static_assert(sizeof(ucam_hdr) == UCAM_HDR_SIZE, "GXCM size");
+_Static_assert(__builtin_offsetof(ucam_hdr, ram) == 0x164, "GXCM RAM offset");
+_Static_assert(sizeof(ram_sample) == sizeof(((ucam_hdr *)0)->ram), "GXCM RAM size");
+volatile ucam_hdr *ucam_ram_header(void);
+#endif
 
 /* ---- API (NOVA task context unless stated) ---- */
 int  ucam_init(void);                         /* once; builds the header (state OFF). 0 = ok                       */

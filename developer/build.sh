@@ -35,6 +35,11 @@ if [ -z "$NOVA_GEN13" ] && [ -f "${GX80_ROOT:-..}/decrypted_v12/program.plaintex
   $PY tools/mksites.py . > src/unhook_tab.inc.new 2>/dev/null || { echo "mksites refused: see $PY tools/mksites.py ."; rm -f src/unhook_tab.inc.new; exit 2; }
   mv src/unhook_tab.inc.new src/unhook_tab.inc; fi
 FWDEF="-DNOVA_FW=$FW"; mkdir -p out out/test
+# Deliberate opt-in. The normal camera build never polls RAM or runs a colour test.
+if [ "$RAM_DIAG" = 1 ]; then
+  [ "$FW" = 13 ] && [ -z "$CARD" ] || { echo "RAM_DIAG requires an isolated 1.3 build"; exit 2; }
+  FWDEF="$FWDEF -DNOVA_RAM"
+fi
 CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-pic -mno-unaligned-access -ffunction-sections -fdata-sections -I$SDK -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function $FWDEF"
 # S9 (build 3): the S9-style menu (s9menu + natmenu, built -Os) is always in; theme2 keeps its full 120 KiB pool in FAR.
 # S9=0 builds without it (+ -DNOVA_NO_S9 no-op stubs), for comparison only.
@@ -48,6 +53,7 @@ one() {   # $1 = flavour (release|test), $2 = output dir
   for f in $LIST; do X=""; if [ "$S9" = 1 ]; then case $f in s9menu|natmenu) X="-Os";; esac; else case $f in fw|menu|pages|feat) X="-DNOVA_NO_S9";; esac; fi
     # Limit code growth on the cold path. Retain the original linker bounds.
     case $f in rolls|library|pages|menu) X="$X -Os";; esac
+    if [ "$RAM_DIAG" = 1 ] && [ "$f" = feat ]; then X="$X -Os"; fi
     [ -f src/$f.c ] && clang $CF $FX $X -c src/$f.c -o $T/$f.o & done; wait
   clang $CF $FX -c src/tramp.S -o $T/tramp.o
   ld.lld -T nova.ld --defsym=NOVA_BASE=$BASE --gc-sections $LU $T/*.o -o $T/nova.elf

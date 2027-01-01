@@ -149,20 +149,11 @@ int p_fsize(void)
 /* firmware variable pool 3 (map/system-api.md 2.2; owner: postboot2's movie/playback engine, 0x48400 bytes, about
  * 0x47d50 free in live view): ref_mpl 0x33c68 {wtskid, fmplsz, fblksz}, pget_mpl 0x2ea1c (never blocks), rel_mpl
  * 0x2f244. NOVA leases only while its menu is open, never while recording, and only if 128 KiB stay free after it. */
-static void *lease_p; static u32 lease_n;
-volatile u32 nova_lease_stats[4];                                         /* granted, refused, released, last fblksz */
-void *p_lease(u32 size)
-{
-    u32 r[3] = {0, 0, 0}; void *p = 0;
-    if (lease_p || st_recording()) { nova_lease_stats[1]++; return 0; }
-    if (p_call(0x33c68u | 1, 3, (u32)r, 0, 0) != 0) { nova_lease_stats[1]++; return 0; }
-    nova_lease_stats[3] = r[2];
-    if (r[2] < size + 0x20000u) { nova_lease_stats[1]++; return 0; }
-    if (p_call(0x2ea1cu | 1, 3, size, (u32)&p, 0) != 0 || !p) { nova_lease_stats[1]++; return 0; }
-    lease_p = p; lease_n = size; nova_lease_stats[0]++; return p;
-}
-void p_unlease(void *p) { if (p && p == lease_p) { p_call(0x2f244u | 1, 3, (u32)p, 0, 0); lease_p = 0; lease_n = 0; nova_lease_stats[2]++; } }
-static void lease_forget(void) { lease_p = 0; lease_n = 0; }     /* warm restart: the kernel re-created the pools */
+#include "ramdiag.h"
+int p_pool3(u32 info[3]) { return (int)p_call(0x33c68u | 1, 3, (u32)info, 0, 0); }
+static int pool3_get(u32 size, void **p) { return (int)p_call(0x2ea1cu | 1, 3, size, (u32)p, 0); }
+static int pool3_release(void *p) { return (int)p_call(0x2f244u | 1, 3, (u32)p, 0, 0); }
+#include "lease.inc"
 #ifdef NOVA_TEST
 int p_screenshot(void)                       /* slim: developer tool, TEST build only */
 {
@@ -455,6 +446,9 @@ static void nova_bringup(int first)
     nova_block_flip = 0; inject_mask = 0; wait_release = 0; hold_scans = 0; replay_scans = 0; combo_fired = 0;   /* nothing stale after a warm restart */
     hud_suspend(0); hud_recheck(); disp_reset();                        /* night 4: a warm restart never leaves the screen frozen */
     if (!first) { extern void can_lease_forget(void); lease_forget(); can_lease_forget(); }
+#ifdef NOVA_RAM
+    ram_reset();
+#endif
     if (key_hook_site_ok()) S.hook_ok = (u32)install_key_hook();        /* original bytes checked (also after a warm restart) */
     else if (!first && (p_peek16(KEY_SITE) & 0xf800) == 0xf000) S.hook_ok = 1;   /* our own bl survived a warm restart */
     boot_progress(2); boot_pump();
@@ -534,6 +528,9 @@ static void nova_task(u32 exinf)
             if (!ho && disp_owned()) p_ui_call(FW_REDRAW | 1, 0, 0, 0, 0);   /* the firmware repaints its whole screen: its next present is complete */
             ovl_menu(0); can_lease(0); hash_valid = 0; diag(EV_CLEARED, ho);
         }
+#ifdef NOVA_RAM
+        ram_poll(now);
+#endif
         disp_poll(now);
         if (menu_is_open()) {
             static int first_done;

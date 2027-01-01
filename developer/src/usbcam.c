@@ -151,11 +151,17 @@ int ucam_init(void)
     for (u32 i = 0; i < UCAM_HDR_SIZE / 4; i++) w[i] = 0;
     H->version = UCAM_VERSION; H->hdr_size = UCAM_HDR_SIZE; H->state = UCAM_ST_OFF; H->latest = NONE;
     H->caps = UCAM_CAP_HD | UCAM_CAP_DIAG | UCAM_CAP_V3 | UCAM_CAP_V4 | UCAM_CAP_V6 | UCAM_CAP_SLOT0;
+#ifdef NOVA_RAM
+    H->caps |= UCAM_CAP_RAM;
+#endif
     dmb(); H->magic = UCAM_MAGIC;                  /* magic last: the host may scan for it */
     inited = 1;
     return 0;
 }
 u32 ucam_hdr_addr(void) { return (u32)&hdr_mem; }
+#ifdef NOVA_RAM
+volatile ucam_hdr *ucam_ram_header(void) { return inited ? H : 0; }
+#endif
 int ucam_state(void) { return inited ? (int)H->state : UCAM_ST_OFF; }
 
 /* ------------------------------------------------------------------ MJPEG source: the firmware's Wi-Fi LV encoder */

@@ -58,6 +58,9 @@ int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187]);
 void feat_end_preview(int keep);
 int feat_preview_active(void);
 int feat_preview_original(void);
+#ifdef NOVA_RAM
+int feat_ram_lut(void);
+#endif
 void feat_compare_preview(void);
 int feat_prepare_film(int id, int var);
 void feat_film_loading(void);

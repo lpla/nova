@@ -44,6 +44,10 @@ const char *tr(const char *en)
     /* Lab-only strings absent from the stock NOVALANG.BIN. */
     if (loaded == 5) {
         static const char *const es[][2] = {
+#ifdef NOVA_RAM
+            {"RAM monitor", "Monitor de RAM"},
+            {"Pool 3 and optional USB preview test", "Grupo 3 y prueba de color opcional por USB"},
+#endif
             {"Redundant saves", "Guardado doble"},
             {"Retry save", "Reintentar guardado"},
             {"Last verified save in this session", "Último guardado verificado de la sesión"},

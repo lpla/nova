@@ -157,7 +157,7 @@ def check_link(build):
     return payload, margins
 
 
-def build(name):
+def build(name, *, ram=False):
     require(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name) and name != "inputs", "Invalid output name")
     dest = OUT / name
     require(not dest.exists(), f"{dest} already exists. Choose a new build name.")
@@ -182,9 +182,14 @@ def build(name):
         check_rewrites(tree)
         order = order_objects(tree / "build.sh")
         env.update(FW="13", NOVA_GEN13="1", SDK="sdk13", FLAVOUR="release", KEEP="1", S9="1")
+        if ram:
+            env["RAM_DIAG"] = "1"
         subprocess.run(["/bin/sh", "build.sh"], cwd=tree, env=env, check=True)
         payload, margins = check_link(tree / "out")
-        report = dict(commit=rev, tools=tools, python=sys.version.split()[0], firmware="1.3",
+        for table in ("nova.sym", "nova_payload.sym"):
+            symbols = (tree / "out" / table).read_text()
+            require((" ram_poll\n" in symbols) == ram, "Unexpected RAM monitor profile")
+        report = dict(commit=rev, ram_diagnostics=ram, tools=tools, python=sys.version.split()[0], firmware="1.3",
                       bytes=len(payload), sha256=digest(payload), headroom_bytes=margins,
                       inputs_sha256={k: digest(v) for k, v in files.items()},
                       classifier_sha256=CLASSIFIER, restoration_sha256=BASE[RESTORE],
@@ -205,11 +210,12 @@ def main():
     commands.add_parser("fetch", help="Download and check the six pinned public inputs")
     offline = commands.add_parser("build", help="Build committed camera sources offline")
     offline.add_argument("name", help="New directory name under developer/out/gx80-fw13/")
+    offline.add_argument("--ram", action="store_true", help="Build the optional GX80 pool monitor profile")
     args = parser.parse_args()
     if args.action == "fetch":
         inputs(fetch=True)
     else:
-        build(args.name)
+        build(args.name, ram=args.ram)
 
 
 if __name__ == "__main__":

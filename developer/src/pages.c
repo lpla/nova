@@ -225,7 +225,14 @@ static void act_webcam(item *it)       /* plain On/Off: On starts the basic stre
     *it->val = feat_webcam_running();
     if (want && !*it->val) menu_toast(feat_status(), 2200);   /* only a refusal is reported */
 }
+#ifdef NOVA_RAM
+#include "ramdiag.h"
+static void act_ram(item *it) { (void)it; ram_open(); }
+#endif
 static item it_tools[] = {
+#ifdef NOVA_RAM
+ {"RAM monitor", IT_ACTION, FL_EXP, IC_MEMORY, 0, 0,0, 0,0,0,0, act_ram, 0, "Pool 3 and optional USB preview test", 0},
+#endif
 #ifdef NOVA_TEST
  {"Screenshot", IT_ACTION, FL_EXP, IC_SCREENSHOT_MONITOR, 0, 0,0, 0,0,0,0, act_shot, 0, "Save the screen overlay to the card as a BMP", 0},
 #endif

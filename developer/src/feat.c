@@ -607,6 +607,9 @@ static u8 lut_tab[2187] FAR; static int lut_loaded = -1;            /* FAR: outs
 static char cube_names[MAXCUBE][CUBE_NAME_LEN]; static int n_cubes, first_cube;   /* standard .cube files in a:\\LUTS (8.3 names) */
 static int n_pack_luts; static u8 user_lut_no[16];         /* LUTs after the pack: the built-in V-Log tables, then a:\\LUTnn.GX3 (tools/cube2gx3.py) */
 static int first_gx3;                                       /* index of the first .GX3 file (= n_pack_luts + N_VLOG_LUTS) */
+#ifdef NOVA_RAM
+int feat_ram_lut(void) { return n_pack_luts + 1; }  /* first resident table, one-based */
+#endif
 static char folders[CUBE_FOLDERS][9];
 static int n_folders;
 static short card_order[16 + MAXCUBE];
