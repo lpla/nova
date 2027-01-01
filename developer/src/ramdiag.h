@@ -28,3 +28,4 @@ void ram_release(int failed);
 void ram_reset(void);
 void ram_poll(u32 now);
 void ram_open(void);
+void lens_diag_open(void);

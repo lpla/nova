@@ -223,6 +223,8 @@ void ram_poll(u32 now)
     R.battery = (u32)p_battery_bars();
     int rec = p_recording();
     int live = !rec && p_plain_shooting() && p_arena_free();
+    if (g_open && stk[sp].scr == SC_APP && app_draw == lens_draw)
+        lens_sample(now, live && h->state == UCAM_ST_OFF);
     u32 r[3] = {0, 0, 0};
     int valid = 0;
     if (!live) ram_abort(RAM_MODE);

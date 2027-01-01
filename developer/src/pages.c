@@ -233,11 +233,13 @@ static void act_webcam(item *it)       /* plain On/Off: On starts the basic stre
 #include "graindiag.h"
 static void act_ram(item *it) { (void)it; ram_open(); }
 static void act_grain_diag(item *it) { (void)it; grain_diag_open(); }
+static void act_lens_diag(item *it) { (void)it; lens_diag_open(); }
 #endif
 static item it_tools[] = {
 #ifdef NOVA_RAM
  {"RAM monitor", IT_ACTION, FL_EXP, IC_MEMORY, 0, 0,0, 0,0,0,0, act_ram, 0, "Pool 3 and optional USB preview test", 0},
  {"Grain timing", IT_ACTION, FL_EXP, IC_TEXTURE, 0, 0,0, 0,0,0,0, act_grain_diag, 0, "Last 16 processing passes with Lumix grain requested", 0},
+ {"Lens D13", IT_ACTION, FL_EXP, IC_INFO, 0, 0,0, 0,0,0,0, act_lens_diag, 0, "Read lens and mode without changing settings", 0},
 #endif
 #ifdef NOVA_TEST
  {"Screenshot", IT_ACTION, FL_EXP, IC_SCREENSHOT_MONITOR, 0, 0,0, 0,0,0,0, act_shot, 0, "Save the screen overlay to the card as a BMP", 0},

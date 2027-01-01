@@ -969,6 +969,7 @@ static u8 dt_tab[2187] FAR; static int dt_tab_key = -1, dt_tab_want = -1, dt_tab
 static u32 dt_orig[24], dt_patch[24];
 #ifdef NOVA_RAM
 #include "graindiag.inc"
+#include "lensdiag.inc"
 #include "ramdiag.inc"
 #endif
 /* DISP occupies the whole view. Pause chart updates and reuse both buffers
@@ -1206,6 +1207,7 @@ void menu_tick(u32 now_ms)
 #ifdef NOVA_RAM
     if (ram_page()) ram_redraw = 0;
     if (app_draw == grain_draw) grain_refresh();
+    if (app_draw == lens_draw) lens_redraw = 0;
 #endif
     if (toast_pending) { menu_toast(toast_pending, 1500); toast_pending = 0; }
     int s = stk[sp].scr;
@@ -1246,7 +1248,10 @@ int menu_animating(void)
     if (s == SC_DETAIL) m |= dt_spin.x != 0;
     if (s == SC_APP) {
 #ifdef NOVA_RAM
-        m = ram_page() ? ram_redraw : app_draw == grain_draw ? grain_dirty() : 1;
+        if (ram_page()) m = ram_redraw;
+        else if (app_draw == grain_draw) m = grain_dirty();
+        else if (app_draw == lens_draw) m = lens_redraw;
+        else m = 1;
 #else
         m = 1;
 #endif
