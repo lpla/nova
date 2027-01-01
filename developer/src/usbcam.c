@@ -684,7 +684,7 @@ __attribute__((noinline, minsize)) static void sl_flush(void)
         for (u32 i = h + 1; i < sl_len; i++) sl_buf[i - h - 1] = sl_buf[i];
         sl_len -= h + 1;
     }
-#ifndef UCAM_HOST
+#if !defined(UCAM_HOST) && !defined(NOVA_RAM)
     p_file_write("a:\\UCAMSTAL.TXT", sl_buf, sl_len);
 #endif
 }

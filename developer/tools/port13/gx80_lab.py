@@ -189,6 +189,11 @@ def build(name, *, ram=False):
         for table in ("nova.sym", "nova_payload.sym"):
             symbols = (tree / "out" / table).read_text()
             require((" ram_poll\n" in symbols) == ram, "Unexpected RAM monitor profile")
+        # A diagnostic SD must leave space for the measured Spanish block in
+        # both link layouts, including the tighter NOVA.BIN layout.
+        if ram:
+            require(min(margins["_end"], margins["nova_bin_end"]) >= 26100,
+                    "RAM profile crowds out the Spanish language block")
         report = dict(commit=rev, ram_diagnostics=ram, tools=tools, python=sys.version.split()[0], firmware="1.3",
                       bytes=len(payload), sha256=digest(payload), headroom_bytes=margins,
                       inputs_sha256={k: digest(v) for k, v in files.items()},
@@ -196,6 +201,10 @@ def build(name, *, ram=False):
                       rewrite_sha256=REWRITES, object_order=order, hardware_tested=False)
         dest.mkdir()
         (dest / "payload.arm").write_bytes(payload)
+        if ram:
+            # Local use only, so the exact linked image can also be exercised
+            # in an isolated emulator without exposing symbols on the card.
+            shutil.copyfile(tree / "out/nova_payload.sym", dest / "payload.sym")
         shutil.copyfile(tree / "V13_REWRITE.tsv", dest / "V13_REWRITE.tsv")
         (dest / "report.json").write_text(json.dumps(report, indent=2) + "\n")
         print(f"{len(payload)} bytes  SHA-256 {digest(payload)}")

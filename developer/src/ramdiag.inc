@@ -10,6 +10,8 @@ static int owns_preview;
 
 void ram_reset(void)
 {
+    volatile ucam_hdr *h = ucam_ram_header();
+    if (h) h->ram[31] = 0;
     u32 epoch = R.epoch + 1;
     p_memset(&monitor, 0, sizeof monitor);
     R.epoch = epoch;
@@ -65,7 +67,7 @@ static int ram_key(u32 k)
         return 1;
     }
     if (!(R.flags & RAM_VALID) || p_battery_bars() < 2 || R.release_errors) {
-        R.reason = RAM_MODE;
+        R.reason = p_battery_bars() < 2 ? RAM_POWER : RAM_MODE;
         return 1;
     }
     R.reason = 0;
@@ -93,12 +95,18 @@ static void ram_draw(int x, int y, int w, int h, u32 t)
     ram_row(x, y+128, es ? "Bloque mínimo" : "Minimum largest block", R.min_largest, R.samples);
     ram_row(x, y+168, es ? "Reserva de NOVA" : "NOVA lease", R.leased, 1);
     ram_row(x, y+208, es ? "Rechazos" : "Refused", R.refused, 1);
-    const char *msg = R.reason == RAM_COLOUR ? (es ? "Desactiva película, LUT y webcam" : "Turn off film, LUT and webcam")
+    const char *msg = R.reason == RAM_COLOUR ? (es ? "Revisa película, LUT y webcam" : "Check film, LUT and webcam")
+        : R.reason == RAM_POWER ? (es ? "Batería insuficiente" : "Insufficient battery")
         : R.reason ? (es ? "Prueba cancelada. Revisa el informe" : "Test cancelled. Check report")
         : R.phase == RAM_ARMED ? (es ? "Esperando al Mac  /  Fn2 cancela" : "Waiting for host  /  Fn2 cancels")
-        : measuring() ? (es ? "Prueba en curso  /  Fn2 cancela" : "Test running  /  Fn2 cancels")
+        : R.phase == RAM_STOP ? (es ? "Esperando parada USB" : "Waiting for USB stop")
+        : measuring() ? (R.phase < RAM_STOP ? "USB ON   /   Fn2" : "USB OFF   /   Fn2")
         : (es ? "SET   Preparar prueba USB de color" : "SET   Arm USB colour test");
     g_textb_fit(&F_SM, x, y+270, msg, C_ACCENT, 0, w-76);
+    if (measuring() && R.phase != RAM_ARMED && R.phase != RAM_STOP) {
+        const char *colour = feat_preview_original() ? "A" : cfg.lut ? "Vivid + LUT" : cfg.look ? "Vivid" : "Base";
+        g_textb_r(&F_MDB, x + 554, y+270, colour, C_TEXT, 0);
+    }
 }
 
 void ram_open(void)
