@@ -72,6 +72,22 @@ With [9fc11a2](https://github.com/lpla/nova/commit/9fc11a2b1d1c00075b4e122007e32
 
 The first exposure accumulated **2,735 ms of Work**, including **2,351 ms of Extra** (86%). The inter-pass gap and time to the next shot remain unknown. The two sizes cannot identify a destination file or preview. Repeat the reference whenever settings change. Confirming the saved grain level after restart still needs a dedicated hardware check.
 
+### Three-shot burst and subsequent single exposure
+
+The operator confirmed three burst exposures and one separate shot afterwards. The L/M/H drive speed is unknown. A second USB read retained all 12 passes, including both passes of the first exposure, with no gaps or overwrites. Each of the six exposures followed the same 15.8 MP then 2.8 MP pattern with two bands per pass. The report used passes 3 and 4 as the reference and the operator's burst count.
+
+| Exposure | Passes | Result on both passes | Work (ms) | Extra (ms) |
+| --- | --- | --- | ---: | ---: |
+| Second reference | 3–4 | Lumix Low | 2737 | 2353 |
+| Burst 1 | 5–6 | Lumix Low | 2730 | 2351 |
+| Burst 2 | 7–8 | Lumix Low | 2736 | 2351 |
+| Burst 3 | 9–10 | Lumix Low | 2737 | 2352 |
+| Subsequent single | 11–12 | Lumix Low | 2737 | 2352 |
+
+**No Rough substitution occurred in this series.** Recovery from Rough to Lumix remains untested on the camera. The burst accumulated 8,203 ms of Work, including 7,054 ms of Extra. These values do not measure burst duration or buffer drain time.
+
+In an [ARM test](../../developer/host/test_grain_timing.py) with six two-band passes, the worker kept Lumix when all three simulated requests were visible at the first decision after an idle interval. When the worker saw one request at first and two more before the second pass, it switched to Rough on that second pass. The physical log does not include request counts. The test illustrates why burst length alone cannot predict a substitution.
+
 ## Optional Mac readout
 
 Keep the camera powered on. Wait for writes to finish and close the menus. Plug the data cable directly into the Mac. Leave the webcam off. From `developer/`, with [libusb](ram.md#host-operation) available, use the exact output folder of the installed build. The example uses the folder from the commands below. Choose a fresh file for each series.
@@ -82,10 +98,10 @@ python3 host/grain_monitor.py --usb out/gx80-fw13/grain-ram > grain-run.json
 
 The [reader](../../developer/host/grain_monitor.py) requests only the 512-byte header. It does not scan for addresses, start video, read images, write to the card or reset the port. It refuses changing or incomplete windows. The compatibility key `shots` contains **passes** with `mp`, `bands`, `span_ms`, `work_ms` and `extra_ms`. On the first diagnostic `mp` is null. `overwritten` counts displaced records and `incomplete` flags discarded measurements.
 
-The [offline report](../../developer/host/grain_report.py) takes the first and last pass IDs of a confirmed single reference exposure. Use this example only if the reference produced passes 1 and 2, followed by three burst exposures and one recovery exposure.
+The [offline report](../../developer/host/grain_report.py) takes the first and last pass IDs of a confirmed single reference exposure. In the series above the second reference produced passes 3 and 4, followed by three burst exposures and one recovery exposure.
 
 ```sh
-python3 host/grain_report.py grain-run.json --reference 1 2 --burst 3
+python3 host/grain_report.py grain-run.json --reference 3 4 --burst 3
 ```
 
 Substitute the observed IDs and counts. Use the same ID twice for a one-pass reference. Omit `--burst` if the log ends at the reference. A burst requires the revision with MP. The report requires consistent strength, the same ordered sizes and band counts, and a count consistent with playback. If a check fails, keep the ungrouped rows. `first_rough` identifies the first substitution within the inferred burst. Inspect the individual passes for mixed results within an exposure. This grouping cannot identify files.

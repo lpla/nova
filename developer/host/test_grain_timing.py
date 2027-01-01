@@ -75,6 +75,26 @@ class GrainTiming(GrainBench):
                           for r in history["shots"]],
                          [(1, "lumix", 2, 2396, 2320, 2000), (2, "lumix", 2, 425, 410, 352)])
 
+    def test_six_passes_depend_on_when_the_counter_advances(self):
+        # A GX80 burst produced six two-band passes. The log does not
+        # contain request counters. Compare two hypothetical schedules
+        # with three new requests each and no idle gap within the series.
+        lumix = ("lumix",) * 6
+        fallback = ("lumix", "rough_queue") + ("rough_hold",) * 4
+        for counts, expected in (
+                ((3, 3, 3, 3, 3, 3), lumix),       # all visible at the first decision
+                ((4, 6, 6, 6, 6, 6), fallback)):    # two more before the second
+            self.now += 1500
+            for n, result in zip(counts, expected):
+                for _ in range(2):
+                    chroma = self.band(n, bands=2)[1]
+                    self.assertEqual(chroma, self.chroma if result == "lumix" else self.rough)
+            history = self.history()
+            self.assertFalse(history["incomplete"])
+            rows = history["shots"][-6:]
+            self.assertEqual(tuple(r["result"] for r in rows), expected)
+            self.assertTrue(all(r["bands"] == 2 for r in rows))
+
     def test_actual_decisions_two_bands_and_recovery(self):
         self.native_ms = 0  # exact time since last band at the decision point
         for level in (1, 2, 3):

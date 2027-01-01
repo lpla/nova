@@ -72,6 +72,22 @@ Con [9fc11a2](https://github.com/lpla/nova/commit/9fc11a2b1d1c00075b4e122007e325
 
 La primera foto acumuló **2735 ms de trabajo**, incluidos **2351 ms de Extra** (86 %). Se desconocen el intervalo entre pases y la espera hasta el siguiente disparo. Los dos tamaños no permiten saber qué archivo o vista previa recibe cada pase. Repite la referencia si cambia la configuración. La confirmación del grano guardado tras reiniciar aún requiere una prueba específica en la cámara.
 
+### Ráfaga de tres fotos y disparo posterior
+
+El operador confirmó tres fotos en ráfaga y una foto suelta posterior. La velocidad L/M/H se desconoce. La segunda lectura USB conservó los 12 pases completos, incluidos los dos de la primera foto, sin pérdidas ni sobrescritura. En los seis disparos se repitió el orden 15,8 MP y 2,8 MP, con dos bandas en cada pase. El informe usó los pases 3 y 4 como referencia y el recuento del operador.
+
+| Exposición | Pases | Resultado de ambos pases | Trabajo (ms) | Extra (ms) |
+| --- | --- | --- | ---: | ---: |
+| Segunda referencia | 3–4 | Lumix Bajo | 2737 | 2353 |
+| Ráfaga 1 | 5–6 | Lumix Bajo | 2730 | 2351 |
+| Ráfaga 2 | 7–8 | Lumix Bajo | 2736 | 2351 |
+| Ráfaga 3 | 9–10 | Lumix Bajo | 2737 | 2352 |
+| Foto posterior | 11–12 | Lumix Bajo | 2737 | 2352 |
+
+**No se observó ningún cambio a Rough en esta serie.** No se pudo comprobar la vuelta de Rough a Lumix en la cámara. El trabajo acumulado de las tres fotos fue de 8203 ms, incluidos 7054 ms de Extra. Estos valores no miden la duración de la ráfaga o el vaciado del búfer.
+
+En un [ensayo ARM](../../developer/host/test_grain_timing.py) con seis pases de dos bandas, la rutina mantuvo Lumix si las tres peticiones simuladas ya estaban presentes en la primera decisión tras una pausa. Cuando vio una petición al principio y dos más antes del segundo pase, pasó a Rough en ese segundo pase. El registro físico no incluye el contador de peticiones. El ensayo muestra por qué el número de fotos por sí solo no predice la sustitución.
+
 ## Lectura opcional en el Mac
 
 Sin apagar la cámara, espera al final de las escrituras y cierra los menús. Conecta el USB de datos directamente al Mac con la webcam apagada. Desde `developer/`, con [libusb](ram.md#host-operation) accesible, indica la carpeta exacta de la compilación instalada. El nombre del ejemplo corresponde a la compilación de abajo. Usa un archivo nuevo para cada serie.
@@ -82,10 +98,10 @@ python3 host/grain_monitor.py --usb out/gx80-fw13/grain-ram > grain-run.json
 
 El [lector](../../developer/host/grain_monitor.py) solo solicita la cabecera de 512 bytes. No busca direcciones, activa vídeo, lee imágenes, escribe en la SD ni reinicia el puerto. Rechaza cambios durante la lectura y ventanas incompletas. Por compatibilidad, la lista `shots` contiene **pases**, con `mp`, `bands`, `span_ms`, `work_ms` y `extra_ms`. En el primer diagnóstico `mp` será nulo. `overwritten` cuenta las filas sobrescritas e `incomplete` indica mediciones descartadas.
 
-El [informe sin conexión](../../developer/host/grain_report.py) necesita el primer y último pase de una foto de referencia confirmada. Si la referencia produjo los pases 1 y 2, seguidos de tres exposiciones en ráfaga y una de recuperación, usa este ejemplo.
+El [informe sin conexión](../../developer/host/grain_report.py) necesita el primer y último pase de una foto de referencia confirmada. En la serie anterior, la segunda referencia produjo los pases 3 y 4, seguidos de tres exposiciones en ráfaga y una de recuperación.
 
 ```sh
-python3 host/grain_report.py grain-run.json --reference 1 2 --burst 3
+python3 host/grain_report.py grain-run.json --reference 3 4 --burst 3
 ```
 
 Sustituye los números por los observados. Una referencia de un solo pase usa el mismo número dos veces. Omite `--burst` si el historial termina justo en la referencia. Para una serie se necesita la versión con MP. El informe exige el mismo nivel, patrón de tamaños y bandas en el mismo orden y un recuento compatible con reproducción. Si falla una condición, conserva las filas originales sin agrupar. `first_rough` identifica la primera sustitución dentro de la serie inferida. Comprueba también los pases de cada exposición por si difieren. Esta agrupación no identifica archivos.
