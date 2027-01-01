@@ -959,6 +959,7 @@ static u32 lut_rgb(const u8 *t, int R, int G, int B, int s)
 static u8 dt_tab[2187] FAR; static int dt_tab_key = -1, dt_tab_want = -1, dt_tab_ok; static u32 dt_tab_t;
 static u32 dt_orig[24], dt_patch[24];
 #ifdef NOVA_RAM
+#include "graindiag.inc"
 #include "ramdiag.inc"
 #endif
 /* DISP occupies the whole view. Pause chart updates and reuse both buffers
@@ -1195,6 +1196,7 @@ void menu_tick(u32 now_ms)
     if (!g_open) return;
 #ifdef NOVA_RAM
     if (ram_page()) ram_redraw = 0;
+    if (app_draw == grain_draw) grain_refresh();
 #endif
     if (toast_pending) { menu_toast(toast_pending, 1500); toast_pending = 0; }
     int s = stk[sp].scr;
@@ -1235,7 +1237,7 @@ int menu_animating(void)
     if (s == SC_DETAIL) m |= dt_spin.x != 0;
     if (s == SC_APP) {
 #ifdef NOVA_RAM
-        m = ram_page() ? ram_redraw : 1;
+        m = ram_page() ? ram_redraw : app_draw == grain_draw ? grain_dirty() : 1;
 #else
         m = 1;
 #endif

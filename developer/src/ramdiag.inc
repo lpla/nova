@@ -14,7 +14,8 @@ static int ram_redraw;
 void ram_reset(void)
 {
     volatile ucam_hdr *h = ucam_ram_header();
-    if (h) h->ram[31] = 0;
+    if (h) { h->ram[31] = 0; h->grain[6] = 0; }
+    grain_reset();
     u32 epoch = R.epoch + 1;
     p_memset(&monitor, 0, sizeof monitor);
     R.epoch = epoch;
@@ -204,9 +205,11 @@ static void ram_publish(volatile ucam_hdr *h)
      * publication must not accept a mixture of two observations. */
     if (!++R.seq) R.seq = 1;
     h->ram[31] = 0;
+    h->grain[6] = 0;
     barrier();
     h->ram[0] = R.seq;
     for (unsigned i = 1; i < 31; i++) h->ram[i] = monitor.words[i];
+    grain_publish(h->grain, R.seq);
     barrier();
     h->ram[31] = R.seq;
 }

@@ -114,6 +114,9 @@ int g9g_band(const u8 *src, u8 *dst, u32 w, u32 h, u32 stride, int level, int cl
  * Band fields: [0] fmt (0: C rows = h, 1: C rows = (h+1)/2), [1] w, [2] h, [5] A (original Y), [6] A C, [10] stride,
  * [12] D (output Y), [13] D C, [19] 0 = still (1 = playback twin: left alone). The RAW is never addressed. */
 #include "grain.h"
+#ifdef NOVA_RAM
+#include "graindiag.h"
+#endif
 typedef int  (*fw_blend_t)(u32 *rq);
 typedef void (*fw_flush_t)(void *a, u32 len);
 typedef int  (*fw_chgpri_t)(int tid, int pri);
@@ -147,6 +150,9 @@ static void cpy(u8 *d, const u8 *s, u32 n)
 
 int nova_g9_blend(u32 *rq)
 {
+#ifdef NOVA_RAM
+    u32 entered = FW_TICKS(), path = GRAIN_CONTINUE;
+#endif
     int r = FW_BLEND(rq);                       /* native first: Rough result in D (= fallback), side effects, caches */
     u32 cfg = nova_g9_cfg, w, h, st, hc, W, H, src, now, t0;
     const u32 *full;
@@ -155,8 +161,16 @@ int nova_g9_blend(u32 *rq)
     if (!(cfg & 0x80000000u) || rq[19] != 0) return r;
     lvl = (int)(cfg & 3u);
     w = rq[1]; h = rq[2]; st = rq[10];
-    if (lvl < G9G_LOW || !w || !h || w > G9G_MAXW || st < w || (rq[0] != 0 && rq[0] != 1)) { nova_g9_stats[4]++; return r; }
+    if (lvl < G9G_LOW || !w || !h || w > G9G_MAXW || st < w || (rq[0] != 0 && rq[0] != 1)) {
+#ifdef NOVA_RAM
+        grain_diag_reject();
+#endif
+        nova_g9_stats[4]++; return r;
+    }
     full = rq - (0x13c / 4); W = full[1]; H = full[2]; src = full[5];
+#ifdef NOVA_RAM
+    int known = W == w && H >= h && H <= 0x4000u;
+#endif
     if (W != w || H < h || H > 0x4000u) H = h;  /* not the layout we know: treat the band as its own shot */
     t0 = now = FW_TICKS();
     if (!s_rows || W != s_W || H != s_H || src != s_src) {                 /* first band of a shot: decide once */
@@ -168,9 +182,17 @@ int nova_g9_blend(u32 *rq)
         if (!(q & 1u)) { s_mode = 0; nova_g9_stats[3]++; }                 /* native effect shot: leave it alone      */
         else if (s_hold) { s_mode = 0; nova_g9_stats[2]++; }               /* burst / backlog: keep Rough             */
         else s_mode = 1;
+#ifdef NOVA_RAM
+        path = s_mode ? GRAIN_LUMIX : !(q & 1u) ? GRAIN_NATIVE :
+               (int)(n - s_started) > 0 ? GRAIN_QUEUE : GRAIN_HOLD;
+#endif
         s_cls = W * H >= 12000000u ? 3 : W * H >= 6000000u ? 2 : 1;        /* GX80 L 16 MP / M 8 MP / S 4 MP */
         s_seed = fmix(now ^ (n * 0x9e3779b9u) ^ 0x6a09e667u);
     }
+#ifdef NOVA_RAM
+    /* A band-sized processing fallback is not evidence of a complete photo. */
+    if (s_rows + h > H) known = 0;
+#endif
     s_rows += h; if (s_rows >= H) s_rows = 0;
     if (s_mode) {
         u8 *A = cpu_ptr(rq[5]), *Ac = cpu_ptr(rq[6]), *D = cpu_ptr(rq[12]), *Dc = cpu_ptr(rq[13]);
@@ -186,6 +208,10 @@ int nova_g9_blend(u32 *rq)
         nova_g9_stats[1]++;
         s_tend = FW_TICKS(); nova_g9_stats[5] = s_tend - t0; nova_g9_stats[7] = s_cls | (u32)lvl << 8;
     } else s_tend = FW_TICKS();
+#ifdef NOVA_RAM
+    if (known) grain_diag_band(path, lvl, !s_rows, entered, t0, s_tend);
+    else grain_diag_reject();
+#endif
     return r;
 }
 

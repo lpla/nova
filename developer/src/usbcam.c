@@ -152,7 +152,7 @@ int ucam_init(void)
     H->version = UCAM_VERSION; H->hdr_size = UCAM_HDR_SIZE; H->state = UCAM_ST_OFF; H->latest = NONE;
     H->caps = UCAM_CAP_HD | UCAM_CAP_DIAG | UCAM_CAP_V3 | UCAM_CAP_V4 | UCAM_CAP_V6 | UCAM_CAP_SLOT0;
 #ifdef NOVA_RAM
-    H->caps |= UCAM_CAP_RAM;
+    H->caps |= UCAM_CAP_RAM | UCAM_CAP_GRAIN;
 #endif
     dmb(); H->magic = UCAM_MAGIC;                  /* magic last: the host may scan for it */
     inited = 1;
