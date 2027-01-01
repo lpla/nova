@@ -87,8 +87,9 @@ static void grain_publish(volatile u32 *dst, u32 seq)
     u32 latest = __atomic_load_n(&grain_latest, __ATOMIC_ACQUIRE);
     if (!grain_cursor || grain_cursor > latest || latest - grain_cursor >= GRAIN_KEEP ||
         grain_sent != latest) grain_cursor = latest;
-    grain_shot s = {0};
-    if (grain_cursor && !grain_read(grain_cursor, &s)) return;
+    grain_shot s;
+    if (!grain_cursor) p_memset(&s, 0, sizeof s);
+    else if (!grain_read(grain_cursor, &s)) return;
     dst[0] = latest;
     dst[1] = s.id;
     dst[2] = s.info | grain_load(&grain_flags);
