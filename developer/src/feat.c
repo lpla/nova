@@ -604,10 +604,21 @@ void feat_ip_edit(u8 *image, u32 type)
 }
 #define LUT_REC 2212
 static const char LUT_PATH[] = "a:\\NOVALUTS.BIN";
+/* GX3L v1, as produced by tools/cube2gx3.py. Validate on selection too:
+ * the file may have changed since we populated the list. */
+static int gx3_header(u8 header[16])
+{
+    int size = p_fsize();
+    if (size >= 0 && size != 16 + CUBE_TABLE_BYTES) return 0;
+    return p_fread(header, 16) == 16 &&
+           header[0] == 'G' && header[1] == 'X' && header[2] == '3' && header[3] == 'L' &&
+           header[4] == 1 && header[5] == 0;
+}
+
 static void luts_scan_card(void); static void cube_cache_reset(void);
 static void luts_scan(void)                       /* names and groups of every LUT in the pack */
 {
-    static u8 rec[LUT_REC] FAR; u8 hd[8]; n_luts = 0;
+    static u8 rec[LUT_REC] FAR; u8 hd[16]; n_luts = 0;
     if (p_fopen(LUT_PATH) == 0) {                                     /* b21: card LUTs are listed also without the pack */
     if (p_fread(hd, 8) == 8 && hd[0] == 'N' && hd[1] == 'L' && hd[2] == 'U' && hd[3] == 'T' && (hd[6] | hd[7] << 8) == LUT_REC) {
         int n = hd[4] | hd[5] << 8; if (n > MAXLUT) n = MAXLUT;
@@ -629,7 +640,7 @@ static void luts_scan_card(void)
     for (int i = 1; i <= 16 && n_luts < MAXLUT; i++) {
         path[6] = (char)('0' + i / 10); path[7] = (char)('0' + i % 10);
         if (p_fopen(path)) continue;
-        if (p_fread(hd2, 16) == 16 && hd2[0] == 'G' && hd2[1] == 'X' && hd2[2] == '3' && hd2[3] == 'L') {
+        if (gx3_header(hd2)) {
             for (int k = 0; k < 10; k++) lut_name[n_luts][k] = (char)hd2[6 + k]; lut_name[n_luts][10] = 0; if (!lut_name[n_luts][0]) { lut_name[n_luts][0] = 'L'; lut_name[n_luts][1] = 'U'; lut_name[n_luts][2] = 'T'; lut_name[n_luts][3] = 0; }
             lut_group[n_luts] = LUT_GROUP_CARD; user_lut_no[n_luts - first_gx3] = (u8)i; n_luts++; }
         p_fclose();
@@ -671,7 +682,7 @@ static void cube_cache_step(void)                 /* converts at most one pendin
 /* any LUT as a 9x9x9 table: pack, built-in, .GX3 file or .cube file (also used by the menu's preview) */
 int feat_lut_table(int idx, u8 *dst)
 {
-    static u8 rec[LUT_REC] FAR; u8 hd[8]; int ok = 0;
+    static u8 rec[LUT_REC] FAR; u8 hd[16]; int ok = 0;
     if (idx < 0 || idx >= n_luts) return 0;
     if (idx >= first_cube && idx - first_cube < n_cubes) {              /* a .cube file: from the cache (b24), else parsed here */
         int c = idx - first_cube;
@@ -685,7 +696,9 @@ int feat_lut_table(int idx, u8 *dst)
     if (idx >= first_gx3) {                                              /* a single .GX3 file */
         static char path[] = "a:\\LUT00.GX3"; int no = user_lut_no[idx - first_gx3]; path[6] = (char)('0' + no / 10); path[7] = (char)('0' + no % 10);
         if (p_fopen(path)) return 0;
-        ok = p_fread(hd, 8) == 8 && p_fread(hd, 8) == 8 && p_fread(dst, 2187) == 2187; p_fclose();
+        ok = gx3_header(hd) && p_fread(dst, CUBE_TABLE_BYTES) == CUBE_TABLE_BYTES;
+        p_fclose();
+        if (ok) for (unsigned j = 0; j < CUBE_TABLE_BYTES; ++j) if (dst[j] > 63) return 0;
         return ok;
     }
     if (p_fopen(LUT_PATH)) return 0;
