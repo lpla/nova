@@ -28,6 +28,16 @@ The same operator repeated the saved colour test below with Portra 400 at 60% an
 
 For individual shots with Portra at 60%, Live LUT and video texture off, the operator reported normal focusing, visible grain on Lumix Low and a longer wait after shutter release. These were visual observations without a stopwatch.
 
+The operator also reported that a short burst appeared to work. This is a visual check. The individual JPEGs, capture times and frame count have not been independently checked. The [upstream grain report](https://github.com/frxncyyy/nova/issues/77) warrants a separate comparison at Standard strength before relying on bursts.
+
+### Why a grain change could show “29:59 limit restored”
+
+On df9cc3b the operator saw the message repeatedly while adjusting grain. The [upstream callback](https://github.com/frxncyyy/nova/blob/a9cc1b0e83dbb9e46ed2e8461c1ce703b6fa3fb1/developer/src/pages.c) always displayed the most recent shared status. Applying the recording limit at startup could leave this text there. A successful grain change wrote no message, so the callback replayed the old one. A stale warning about a failed grain setting could also reappear after a successful retry.
+
+[8554119](https://github.com/lpla/nova/commit/8554119e813dd8fd2f625f4ca28ed5cd9daf5ef5) displays a message only when the current change raises a warning. A failed grain stage still reports that grain was left off. A failed Lumix stage still warns that Rough is being used. The recording limit and image processing paths are unchanged. There is no need to change a video setting to check this fix.
+
+Three additional linked tests observe the messages sent by the menu, including their duration. They reproduce the startup message, exercise both recording limit settings and verify error and retry behavior. All three failed on both earlier 1.3 images and passed on both corrected images. The tests use simulated firmware functions and check the recording limit flag and write count separately. On a camera, leave the video settings alone, switch grain type and level, then return to Off. A normal adjustment should only change the selected row.
+
 ### Three grain caveats
 
 1. **A saved level can be inactive.** By design, [the colour code](../../developer/src/feat.c) leaves still grain disabled after a cold start until a film is loaded or the grain control is changed in that session. Inspect an enlarged JPEG. Live view cannot show this effect.
@@ -35,7 +45,7 @@ For individual shots with Portra at 60%, Live LUT and video texture off, the ope
 
 3. **A queue can change the grain within a series.** [The worker](../../developer/src/g9grain.c) decides on the first band of each shot. When requests are ahead of the worker it can keep the native Rough result until there is an idle interval of at least 1,500 ms since the last band. Two close shots without a backlog can both use Lumix. This interval is internal and cannot be timed exactly from the shutter button. Check each JPEG when consistent grain matters.
 
-The [five ARM checks](../../developer/host/test_grain_payload.py) use 32 × 4 synthetic bands. They verify luma and chroma writes, the worker priority requests, the decision across two bands of one picture, queued requests, 1,499 vs 1,500 ms idle and pass-through cases. A sentinel stands in for the camera's native effect. These tests cannot measure focus speed, write time or actual image appearance. From `developer/`, using the two output names in the [1.3 recovery guide](restoration.md), run the following checks.
+Five of the [eight ARM checks](../../developer/host/test_grain_payload.py) use 32 × 4 synthetic bands. They verify luma and chroma writes, the worker priority requests, the decision across two bands of one picture, queued requests, 1,499 vs 1,500 ms idle and pass-through cases. A sentinel stands in for the camera's native effect. These tests cannot measure focus speed, write time or actual image appearance. From `developer/`, using the two output names in the [1.3 recovery guide](restoration.md), run the following checks.
 
 ```sh
 python3 host/test_grain_payload.py out/gx80-fw13/restore-normal

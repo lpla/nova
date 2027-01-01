@@ -171,6 +171,7 @@ Each branch starts at upstream `a9cc1b0`. Run the listed command from `developer
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Retain a verified NEW after a failed CFG write, back off and stop retrying until the user intervenes. | `python3 host/test_config_retries.py` |
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Keep the lease outstanding if the pool refuses its return. Exercise the standard policy with a simulated failure. | `python3 host/test_pool_release.py` |
 | [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Allow one restart after the full recovery pause. Check slow acknowledgement and unexpected stops with LLVM, LLD and Unicorn. | `python3 test/video/test_encoder_restart.py` |
+| [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Changing grain level or type stays quiet on success. Exercise both video limit states, real rejection messages and a retry. | `python3 test/grain/test_grain_status.py` |
 
 The standalone host harnesses use synthetic inputs. The Python harnesses that compile the upstream simulator substitute host fences for ARM fences only in temporary sources. When testing several branches together, use GX3L version 1 in the older rescan and base fixtures. The pre-validation fixtures put zero in the version byte.
 

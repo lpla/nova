@@ -291,7 +291,7 @@ Para los menús internos en español instala las dependencias del simulador ARM 
 
 ## Correcciones y contribuciones
 
-Las [doce correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
+Las [trece correcciones independientes](../../GX80-LAB.md#standalone-fixes) parten de la base original. Las primeras tres cubren la lectura fallida de otra LUT, la identificación de archivos al volver a leer la tarjeta y el salto al grupo anterior. Para comprobar las siguientes, ejecuta la prueba desde `developer/` en la rama indicada. Las pruebas usan datos sintéticos. Los programas Python que compilan el simulador sustituyen las barreras ARM y los periféricos en una copia temporal.
 
 | Rama | Qué comprobar | Prueba |
 | --- | --- | --- |
@@ -304,6 +304,7 @@ Las [doce correcciones independientes](../../GX80-LAB.md#standalone-fixes) parte
 | [fix/config-retries](https://github.com/lpla/nova/tree/fix/config-retries) | Una copia NEW verificada se conserva si falla CFG. Se limitan los reintentos. | `python3 host/test_config_retries.py` |
 | [fix/pool-release](https://github.com/lpla/nova/tree/fix/pool-release) | Mantiene pendiente la reserva cuando falla la devolución. La prueba simula el fallo en la política normal. | `python3 host/test_pool_release.py` |
 | [fix/webcam-encoder-restart](https://github.com/lpla/nova/tree/fix/webcam-encoder-restart) | Respeta la pausa de recuperación y ordena un solo reinicio. Prueba respuesta tardía y paradas imprevistas con LLVM, LLD y Unicorn. | `python3 test/video/test_encoder_restart.py` |
+| [fix/grain-status](https://github.com/lpla/nova/tree/fix/grain-status) | Cambiar el nivel o tipo de grano no repite mensajes anteriores. Se prueban los dos estados del límite de vídeo, los avisos de error y un reintento. | `python3 test/grain/test_grain_status.py` |
 
 Si combinas las ramas antiguas de relectura y base con la de validación GX3, pon un 1 en el byte de versión de sus datos de prueba. En el laboratorio ya se usa la versión correcta.
 

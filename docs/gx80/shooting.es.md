@@ -28,13 +28,23 @@ El mismo operador repitió la prueba de color guardado descrita más abajo con P
 
 En las tomas sueltas con Portra al 60 %, sin Live LUT ni textura de vídeo, el operador observó enfoque normal, grano visible en Lumix Bajo y más espera después del disparo. Se trata de observaciones visuales sin cronómetro.
 
+El operador también informó de que la ráfaga corta parecía funcionar. Es una comprobación visual. No se han revisado de forma independiente los JPEG, los tiempos ni el número de archivos. A raíz de la [incidencia de grano de upstream](https://github.com/frxncyyy/nova/issues/77), falta una comparación específica a intensidad Estándar antes de depender de la ráfaga.
+
+### Por qué al cambiar el grano aparecía «29:59 limit restored»
+
+En df9cc3b el operador vio el aviso repetidamente al ajustar el grano. La [función original del menú](https://github.com/frxncyyy/nova/blob/a9cc1b0e83dbb9e46ed2e8461c1ce703b6fa3fb1/developer/src/pages.c) mostraba siempre el último mensaje de estado compartido. Al aplicar el límite de vídeo durante el arranque podía quedar ese texto. Un cambio correcto de grano no generaba mensaje y el menú repetía el anterior. También podía repetir un aviso de grano al reintentar con éxito.
+
+[8554119](https://github.com/lpla/nova/commit/8554119e813dd8fd2f625f4ca28ed5cd9daf5ef5) solo muestra un mensaje si el cambio actual genera un aviso. Siguen apareciendo los avisos si el grano queda desactivado o si falla Lumix y se usa Rough. Se conservan el funcionamiento del límite de grabación y el procesado de la imagen. Puedes comprobarlo sin tocar ningún ajuste de vídeo.
+
+Tres pruebas adicionales del componente enlazado observan los mensajes enviados por el menú y su duración. Reproducen el mensaje del arranque, prueban ambos estados del límite de vídeo y comprueban los errores y el reintento. Las tres fallaban en las dos imágenes anteriores de 1.3 y pasan en ambas imágenes corregidas. Las funciones de firmware son simuladas. El estado del límite y el número de escrituras se comprueban por separado. En la cámara, deja el vídeo como está, cambia tipo y nivel de grano y vuelve a Off. Un ajuste correcto solo debe cambiar la fila seleccionada.
+
 ### Tres precauciones con el grano
 
 1. **El ajuste puede estar guardado y el efecto inactivo.** Por diseño, al arrancar [el código de color](../../developer/src/feat.c) deja desactivado el grano de foto hasta que se carga una película o se cambia el ajuste de grano en esa sesión. Comprueba el JPEG ampliado. El directo no sirve para ver este efecto.
 2. Si el firmware rechaza el primer paso se desactiva el grano. Si rechaza solo el paso Lumix puede quedar **Rough**. Se prueban ambos avisos con errores simulados. Ante cualquier aviso de incompatibilidad desactiva el efecto y revisa una toma. No hemos observado esos rechazos en una GX80 física durante estas pruebas.
 3. **Una cola de fotos puede cambiar el grano dentro de una serie.** [La rutina](../../developer/src/g9grain.c) decide en la primera banda de cada foto. Al acumularse peticiones puede conservar el resultado Rough hasta que transcurran al menos 1.500 ms de inactividad desde la última banda. Dos disparos próximos sin cola pueden usar Lumix. Es un tiempo interno que no puede medirse exactamente desde el disparador. Si la uniformidad importa, revisa cada JPEG.
 
-Las [cinco pruebas ARM](../../developer/host/test_grain_payload.py) usan bandas sintéticas de 32 × 4. Verifican las escrituras de luminancia y crominancia, las solicitudes de prioridad, la decisión en dos bandas de una misma foto, las peticiones en cola, el límite de 1.499 y 1.500 ms y los casos que conservan el resultado original. Se sustituye el efecto nativo por datos de control. Quedan fuera la velocidad de enfoque, el tiempo de guardado y el aspecto real. Desde `developer/`, con los nombres de salida de la [guía de recuperación para 1.3](restoration.es.md), ejecuta estas comprobaciones.
+Cinco de las [ocho pruebas ARM](../../developer/host/test_grain_payload.py) usan bandas sintéticas de 32 × 4. Verifican las escrituras de luminancia y crominancia, las solicitudes de prioridad, la decisión en dos bandas de una misma foto, las peticiones en cola, el límite de 1.499 y 1.500 ms y los casos que conservan el resultado original. Se sustituye el efecto nativo por datos de control. Quedan fuera la velocidad de enfoque, el tiempo de guardado y el aspecto real. Desde `developer/`, con los nombres de salida de la [guía de recuperación para 1.3](restoration.es.md), ejecuta estas comprobaciones.
 
 ```sh
 python3 host/test_grain_payload.py out/gx80-fw13/restore-normal
