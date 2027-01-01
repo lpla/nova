@@ -5,14 +5,16 @@ static int lab_gx3_mask;
 
 static u8 *lab_gx3_file(const char *path)
 {
-    static u8 bytes[LAB_GX3_BYTES] = {'G','X','3','L',0,0,'T','w','i','n'};
+    static u8 bytes[LAB_GX3_BYTES] = {'G','X','3','L',1,0,'T','w','i','n'};
     static const char *const paths[] = { "a:\\LUT01.GX3", "a:\\LUT02.GX3" };
     for (int i = 0; i < 2; ++i) {
         if (!(lab_gx3_mask & (1 << i))) continue;
         const char *a = path, *b = paths[i];
         while (*a && *a == *b) ++a, ++b;
         if (*a || *b) continue;
-        for (int j = 16; j < LAB_GX3_BYTES; ++j) bytes[j] = i ? 41 : 17;
+        bytes[4] = lab_gx3_mask & 8 ? 2 : 1;
+        for (int j = 16; j < LAB_GX3_BYTES; ++j) bytes[j] = i ? 41 : lab_gx3_mask & 4 ? 29 : 17;
+        if (lab_gx3_mask & 16) bytes[LAB_GX3_BYTES - 1] = 64;
         return bytes;
     }
     return 0;

@@ -619,6 +619,17 @@ void feat_ip_edit(u8 *image, u32 type)
 }
 #define LUT_REC 2212
 static const char LUT_PATH[] = "a:\\NOVALUTS.BIN";
+/* GX3L v1, as produced by tools/cube2gx3.py. Validate on selection too:
+ * the file may have changed since we populated the list. */
+static int gx3_header(u8 header[16])
+{
+    int size = p_fsize();
+    if (size >= 0 && size != 16 + CUBE_TABLE_BYTES) return 0;
+    return p_fread(header, 16) == 16 &&
+           header[0] == 'G' && header[1] == 'X' && header[2] == '3' && header[3] == 'L' &&
+           header[4] == 1 && header[5] == 0;
+}
+
 static void luts_scan_card(void); static void cube_cache_reset(void);
 static u8 lut_work[LUT_REC] FAR;
 static void luts_scan(void)                       /* names and groups of every LUT in the pack */
@@ -645,7 +656,7 @@ static void luts_scan_card(void)
     for (int i = 1; i <= 16 && n_luts < MAXLUT; i++) {
         path[6] = (char)('0' + i / 10); path[7] = (char)('0' + i % 10);
         if (p_fopen(path)) continue;
-        if (p_fread(hd2, 16) == 16 && hd2[0] == 'G' && hd2[1] == 'X' && hd2[2] == '3' && hd2[3] == 'L') {
+        if (gx3_header(hd2)) {
             for (int k = 0; k < 10; k++) lut_name[n_luts][k] = (char)hd2[6 + k]; lut_name[n_luts][10] = 0; if (!lut_name[n_luts][0]) { lut_name[n_luts][0] = 'L'; lut_name[n_luts][1] = 'U'; lut_name[n_luts][2] = 'T'; lut_name[n_luts][3] = 0; }
             lut_group[n_luts] = LUT_GROUP_CARD; user_lut_no[n_luts - first_gx3] = (u8)i; n_luts++; }
         p_fclose();
@@ -679,7 +690,7 @@ static void cube_cache_step(void)                 /* converts at most one pendin
 /* any LUT as a 9x9x9 table: pack, built-in, .GX3 file or .cube file (also used by the menu's preview) */
 int feat_lut_table(int idx, u8 *dst)
 {
-    static u8 rec[LUT_REC] FAR; u8 hd[8]; int ok = 0;
+    static u8 rec[LUT_REC] FAR; u8 hd[16]; int ok = 0;
     if (idx < 0 || idx >= n_luts) return 0;
     if (idx >= first_cube && idx - first_cube < n_cubes) {              /* a .cube file: from the cache (b24), else parsed here */
         int c = idx - first_cube;
@@ -693,7 +704,9 @@ int feat_lut_table(int idx, u8 *dst)
     if (idx >= first_gx3) {                                              /* a single .GX3 file */
         static char path[] = "a:\\LUT00.GX3"; int no = user_lut_no[idx - first_gx3]; path[6] = (char)('0' + no / 10); path[7] = (char)('0' + no % 10);
         if (p_fopen(path)) return 0;
-        ok = p_fread(hd, 8) == 8 && p_fread(hd, 8) == 8 && p_fread(dst, 2187) == 2187; p_fclose();
+        ok = gx3_header(hd) && p_fread(dst, CUBE_TABLE_BYTES) == CUBE_TABLE_BYTES;
+        p_fclose();
+        if (ok) for (unsigned j = 0; j < CUBE_TABLE_BYTES; ++j) if (dst[j] > 63) return 0;
         return ok;
     }
     if (p_fopen(LUT_PATH)) return 0;
@@ -1017,11 +1030,32 @@ static int auto_look, auto_lut, lut_before;
 /* A different file can reuse the same numeric slot or display label.
  * Capture the old base before rebuilding the catalog so that a missing
  * V-Log LUT also restores the film it replaced. */
+/* Bookmarks follow paths. Automatic application additionally requires the
+ * same unblended camera table. Exclude opacity, which is an independent edit.
+ * The decimal settings parser accepts at most nine digits. */
+static u32 fnv(const char *b, int n);
+static int table_stamp(int id)
+{
+    if (!feat_lut_is_card(id - 1) || lut_loaded != id - 1) return 0;
+    return 1 + (int)(fnv((const char *)lut_tab, sizeof lut_tab) & 0x1fffffffu);
+}
+
+static int restore_card_lut(int id, int expected)
+{
+    if (!id || !prepare_lut(id)) return 0;
+    if (expected && table_stamp(id) != expected) {
+        lut_loaded = -1;
+        return 0;
+    }
+    return id;
+}
+
 static void luts_rescan_card(void)
 {
     int active = feat_lut_is_card(cfg.lut - 1);
     int stashed = auto_look && feat_lut_is_card(lut_before - 1);
     u32 current_key = active ? feat_lut_key(cfg.lut) : 0;
+    int stamp = active ? table_stamp(cfg.lut) : 0;
     u32 previous_key = stashed ? feat_lut_key(lut_before) : 0;
     int was = lut_vbase();
 
@@ -1031,7 +1065,7 @@ static void luts_rescan_card(void)
     if (stashed) lut_before = library_resolve_lut(previous_key);
     if (active) {
         int id = library_resolve_lut(current_key);
-        apply_lut(prepare_lut(id) ? id : 0, was);
+        apply_lut(restore_card_lut(id, stamp), was);
     }
 }
 
@@ -1448,6 +1482,8 @@ static int cfg_serialize(char *buf)
     p = roll_save(p, limit);
     if (p) p = library_save(p, limit, cfg.lut);
     if(!p) return 0;
+    int stamp = table_stamp(cfg.lut);
+    if (stamp) p = put_kv(p, "lutstamp", stamp);
     if (cfg.lut > 0 && cfg.lut <= n_luts) { p = s_cat(p, "lutname="); p = s_cat(p, lut_name[cfg.lut - 1]); *p++ = '\n'; *p = 0; }   /* the LUT list depends on the card: found again by name */
     for (int i = 0; i < n_base; i++) { if(p>=buf+NOVA_SCRATCH-600) return 0; p = s_cat(p, "lutbase."); p = s_cat(p, base_name[i]); *p++ = '='; *p++ = (char)('0' + base_val[i]); *p++ = '\n'; *p = 0; }   /* card LUT bases */
     p = s9_cfg_save(p);                                                  /* S9: options + My Menu (< 256 bytes) */
@@ -1573,12 +1609,14 @@ static int cfg_valid(const char *buf, int n)                            /* v2: h
 }
 static void cfg_parse(char *buf)
 {
+    int stamp = 0;
     char lutname[24]; lutname[0] = 0;
     for (char *l = buf; *l;) {
         char *e = l; while (*e && *e != '=' && *e != '\n') e++;
         if (*e == '=' && *l != '#') { int v = 0, neg = 0, digits = 0; char *q = e + 1; if (*q == '-') { neg = 1; q++; } while (*q >= '0' && *q <= '9') { if (digits < 9) v = v * 10 + (*q - '0'); q++; digits++; } if (neg) v = -v;
             int kl = (int)(e - l), bad = !digits || digits > 9 || (*q && *q != '\n' && *q != '\r');
             roll_load(l,kl,e+1);
+            if (keyeq(l, "lutstamp", kl)) stamp = bad || v <= 0 ? -1 : v;
             s9_cfg_line(l, kl, e + 1);                                   /* S9: */
 #define X(nm, lo, hi) if (keyeq(l, #nm, kl)) cfg.nm = (bad || v < (lo) || v > (hi)) ? cfg_def.nm : v;
             CFG_ITEMS(X)
@@ -1599,6 +1637,7 @@ static void cfg_parse(char *buf)
         if (cfg.lut > n_luts || !name19(lut_name[cfg.lut - 1], lutname)) { int f = 0; for (int i = 0; i < n_luts && !f; i++) if (name19(lut_name[i], lutname)) f = i + 1; cfg.lut = f; }
     }
     if (cfg.lut > n_luts) cfg.lut = 0;
+    if (feat_lut_is_card(cfg.lut - 1)) cfg.lut = restore_card_lut(cfg.lut, stamp);
 }
 int cfg_load_result;                                                     /* 1 NOVA.CFG, 2 NOVA.NEW, 0 no file, -1 damaged (defaults) */
 static int cfg_header(const char *text, const char *header)

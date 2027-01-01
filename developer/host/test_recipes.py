@@ -23,9 +23,10 @@ MANUAL=":home b15 S b23 =Portra_400 S b44 K100 b34 D S b20 =Strength L L b14 B b
 FIELDS="film strength variant awb warm tint contrast grain texture".split()
 DETAIL="name film strength variant awb warm tint contrast grain texture status bound bound_strength differs loaded errors table_sum recent manual slots".split()
 
-def boot(card,*commands,pack=PACK):
+def boot(card,*commands,pack=PACK,gx3=0):
     env={k:v for k,v in os.environ.items() if not k.startswith("LAB_")}
     env.update(LAB_CARD=str(card),LAB_LUT=str(pack),NOVALANG=str(ROOT/"host/data/NOVALANG.BIN"),LAB_DEMO="1")
+    if gx3: env["LAB_GX3"] = str(gx3)
     cmd=([sys.executable,"host/unicorn_lab.py","--pipe",str(card)] if ARM else [str(BIN),str(card),"--pipe"])
     result=subprocess.run(cmd,cwd=ROOT,env=env,input="b3 "+"\n".join(commands)+"\n",
                           capture_output=True,text=True,timeout=60)

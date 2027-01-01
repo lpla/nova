@@ -44,6 +44,8 @@ class Simulator:
             self.prev[name]=(path.exists(),raw)
             self.vm.mem_write(self.symbols[name+"_exists"],struct.pack("<I",path.exists()))
             self.copy(name,raw,6143)
+        if os.getenv("LAB_GX3"):
+            self.vm.mem_write(self.symbols["lab_gx3_mask"], struct.pack("<I", int(os.environ["LAB_GX3"])))
         self.call("lab_start",int(low))
 
     def copy(self,name,payload,cap):

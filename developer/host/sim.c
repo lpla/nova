@@ -182,6 +182,7 @@ int main(int argc, char **argv)
 {
     if(argc==3 && !strcmp(argv[1],"--fixture")) return fixture(argv[2]);
     set_card(getenv("LAB_CARD"));
+    if (getenv("LAB_GX3")) lab_gx3_mask = atoi(getenv("LAB_GX3"));
     p_poke32(0x01d6dbd4,1); /* ordinary simulated card state */
     fwmem[0x428] = 0x02; fwmem[0x429] = 0x01;
     g_init(bb); feat_init();

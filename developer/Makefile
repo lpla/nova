@@ -17,7 +17,11 @@ check:
 	$(CC) -std=c99 -pedantic -Wall -Wextra -Werror -DCUBE_HOST -fsyntax-only src/rolls.c src/library.c
 	$(CC) -ffreestanding -DNOVA_FW=12 -Wno-int-to-pointer-cast -fsyntax-only src/rolls.c src/library.c
 	$(CC) -ffreestanding -DNOVA_FW=13 -fsyntax-only src/rolls.c src/library.c
-test: all check test-reader
+out/test-cube: host/test_cube.c src/cube.c $(HEADERS) | out
+	$(CC) $(COMMON) $(CFLAGS) $< -o $@
+test: all check test-reader out/test-cube
+	./out/test-cube
+	$(PYTHON) host/test_card.py
 	$(PYTHON) host/test_lab.py
 	$(PYTHON) host/test_desk.py
 	$(PYTHON) host/test_regressions.py
@@ -32,12 +36,16 @@ arm-test:
 run: all
 	$(PYTHON) host/desk.py
 sanitize: all
+	$(CC) $(COMMON) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all host/test_cube.c -o out/cube-asan
+	./out/cube-asan
 	$(CC) $(COMMON) -O1 -g -fsanitize=address -fno-omit-frame-pointer $(if $(filter Linux,$(shell uname)),-no-pie) $(SOURCES) -o out/sim-asan
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_lab.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_regressions.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_recipes.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_library.py
+	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
 clean:
+	rm -f out/test-cube out/cube-asan
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
 	rm -f out/sim out/sim-asan out/fixture.bin out/arm-lab.elf out/arm-lab.bin out/arm-lab.sym
 
@@ -50,6 +58,7 @@ out/arm-lab.bin: out/arm-lab.elf
 	llvm-objcopy -O binary $< $@
 	llvm-nm --defined-only $< >out/arm-lab.sym
 unicorn: out/arm-lab.bin out/fixture.bin
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_card.py
 	$(PYTHON) host/unicorn_lab.py --test
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_regressions.py
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_desk.py
