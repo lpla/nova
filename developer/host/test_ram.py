@@ -1,0 +1,357 @@
+"""Synthetic pool, real NOVA preview and USB report logic. Never opens a device."""
+import os
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+import ram_monitor as monitor
+
+ROOT = Path(__file__).resolve().parents[1]
+ARM = bool(os.environ.get("NOVA_TEST_ARM"))
+FIXTURE = ROOT / "out/fixture.bin"
+
+
+class Bench:
+    """The same step protocol on the native menu and the Cortex-A7 simulator."""
+    def __init__(self, card):
+        self.card = Path(card)
+        self.time = 0
+        self.running = False
+        self.starts = self.stops = 0
+        self.beat = False
+        if ARM:
+            from unicorn_lab import Simulator
+            self.sim = Simulator(self.card, FIXTURE, ram=True)
+        else:
+            exe = os.environ.get("LAB_RAM_BIN", ROOT / "out/ram-sim")
+            self.proc = subprocess.Popen([exe, self.card, "--ram"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         text=True, env=dict(os.environ, LAB_LUT=str(FIXTURE), LAB_CARD=card))
+
+    def close(self):
+        if not ARM:
+            self.proc.stdin.close()
+            self.proc.stdout.close()
+            if self.proc.wait(timeout=10):
+                raise AssertionError("Native simulation failed")
+
+    def raw(self, op=0, a=250, b=0):
+        if ARM:
+            if self.sim.call("lab_ram", op, a, b):
+                raise AssertionError("ARM simulation failed")
+            return bytes(self.sim.vm.mem_read(self.sim.symbols["lab_header"], 512))
+        print(op, a, b, file=self.proc.stdin, flush=True)
+        for line in self.proc.stdout:
+            if line.startswith("GXCM "):
+                return bytes.fromhex(line[5:])
+        raise AssertionError("No simulator output")
+
+    def step(self, op=0, a=250, b=0):
+        return monitor.decode(self.raw(op, a, b))
+
+    def arm(self):
+        self.raw(7)
+        self.raw()
+        self.raw(6, 4096)  # physical SET in the lab
+        return self.step()
+
+    def clock(self):
+        return self.time
+
+    def sleep(self, seconds):
+        self.time += seconds
+
+    def sample(self):
+        raw = self.raw(0, 100, int(self.running) | (2 if self.beat else 0))
+        self.beat = False
+        return monitor.decode(raw)
+
+    def start(self):
+        self.running = True
+        self.starts += 1
+
+    def heartbeat(self):
+        if int(self.time * 10) % 10 == 0:
+            self.beat = True
+
+    def stop(self):
+        self.stops += 1
+        self.running = False
+
+    def run(self, cycle=True):
+        rows = []
+        monitor.collect(self, rows, cycle, self.clock, self.sleep)
+        return rows
+
+
+class TestRAM(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.b = Bench(temp.name)
+        self.addCleanup(self.b.close)
+
+    def test_paired_cycle_and_restoration(self):
+        b = self.b
+        self.assertEqual(b.arm()["phase"], 1)
+        rows = b.run()
+        self.assertEqual((b.starts, b.stops), (1, 1))
+        self.assertEqual(set(r["phase"] for r in rows), set(range(1, 12)))
+        first, last = rows[0], rows[-1]
+        self.assertEqual((first["leased"], first["largest"], first["free_bytes"]), (96000, 160000, 184000))
+        self.assertEqual((last["leased"], last["largest"], last["free_bytes"]), (0, 256000, 280000))
+        self.assertEqual((last["film"], last["lut"], last["released"]), (0, 0, 1))
+        self.assertEqual([r["film"] for r in rows if r["phase"] == 4][0], 84)
+        self.assertFalse(list(b.card.iterdir()))
+        if ARM:
+            state = b.sim.advance("")
+            self.assertEqual(state["writes"], 0)
+        with self.assertRaisesRegex(monitor.MonitorError, "Incomplete coverage"):
+            monitor.validate([r for r in rows if r["phase"] != 4])
+        stale = [dict(r, produced=100) if r["phase"] == 4 else r for r in rows]
+        with self.assertRaisesRegex(monitor.MonitorError, "No camera output"):
+            monitor.validate(stale)
+
+    def test_observe_never_operates_webcam(self):
+        rows = self.b.run(cycle=False)
+        self.assertTrue(all(r["phase"] == 0 for r in rows))
+        self.assertEqual((self.b.starts, self.b.stops), (0, 0))
+
+    def test_cannot_start_without_local_arm(self):
+        with self.assertRaisesRegex(monitor.MonitorError, "locally"):
+            self.b.run()
+        self.assertEqual((self.b.starts, self.b.stops), (0, 0))
+
+    def test_arming_refuses_active_colour_and_preserves_it(self):
+        self.b.raw(10, 1, 0)
+        r = self.b.arm()
+        self.assertEqual((r["phase"], r["film"], r["reason"]), (0, 1, 5))
+
+    def test_minima_include_zero_and_invalid_is_not_zero(self):
+        b = self.b
+        b.raw(3, 0)
+        b.raw(1, 230000, 180000)
+        a = b.step()
+        self.assertEqual((a["largest"], a["min_largest"]), (180000, 180000))
+        b.raw(1, 100000, 170000)
+        r = b.step()
+        self.assertEqual((r["query_errors"], r["largest"], r["min_free"]), (1, None, 230000))
+        b.raw(1, 200000, 0)
+        b.raw()
+        b.raw(1, 250000, 190000)
+        r = b.step()
+        self.assertEqual((r["min_free"], r["min_largest"], r["largest"]), (200000, 0, 190000))
+
+    def test_fragmentation_and_exact_reserve(self):
+        b = self.b
+        b.raw(3, 0)
+        b.raw(1, 280000, 96000+131072-1)
+        b.raw(3, 1)
+        low = b.step()
+        self.assertTrue(low["flags"] & monitor.COMPACT)
+        self.assertEqual((low["lease_reason"], low["refused"], low["leased"]), (4, 1, 0))
+        b.raw(1, 280000, 96000+131072)
+        b.raw(3, 1)
+        enough = b.step()
+        self.assertEqual((enough["largest"], enough["leased"], enough["granted"]), (131072, 96000, 2))
+        self.assertFalse(enough["flags"] & monitor.COMPACT)
+
+    def test_busy_record_query_alloc_and_release_failures(self):
+        b = self.b
+        b.raw(11, 96000)
+        self.assertEqual(b.step()["lease_reason"], 1)
+        b.raw(3, 0)
+        b.raw(4, 1, 1)
+        b.raw(3, 1)
+        r = b.step()
+        self.assertEqual((r["lease_reason"], r["largest"], r["query_errors"]), (2, None, 0))
+        b.raw(4, 0, 1)
+        for fault, reason in ((1, 3), (2, 5)):
+            b.raw(2, fault)
+            b.raw(3, 1)
+            self.assertEqual(b.step()["lease_reason"], reason)
+        b.raw(2, 4)
+        b.raw(3, 1)
+        b.raw(3, 0)
+        r = b.step()
+        self.assertEqual((r["release_errors"], r["leased"], r["released"]), (1, 96000, 1))
+        b.raw(3, 1)
+        self.assertEqual(b.step()["lease_reason"], 1)
+
+    def test_clock_wrap_rate_limit_and_restart(self):
+        b = self.b
+        a = b.step()
+        self.assertEqual(b.step(0, 249)["seq"], a["seq"])
+        self.assertEqual(b.step(0, 1)["seq"], a["seq"]+1)
+        b.raw(0, (monitor.MASK - 40 - a["tick"] - 250) & monitor.MASK)
+        wrapped = b.step()
+        self.assertEqual(wrapped["tick"], 209)
+        b.raw(8)
+        r = b.step()
+        self.assertEqual((r["epoch"], r["seq"], r["leased"], r["samples"]), (2, 1, 0, 1))
+
+    def test_reject_legacy_stale_torn_and_malformed_headers(self):
+        raw = bytearray(self.b.raw())
+        for offset, value in ((0x164+31*4, 0), (0x164, 2), (0x114, 999999)):
+            broken = raw.copy()
+            struct.pack_into("<I", broken, offset, value)
+            self.assertIsNone(monitor.decode(broken))
+        for offset, value in ((0, 0), (0x7C, 0), (0x168, 17), (0x164+5*4, 99)):
+            broken = raw.copy()
+            struct.pack_into("<I", broken, offset, value)
+            with self.assertRaises(monitor.MonitorError):
+                monitor.decode(broken)
+        with self.assertRaises(monitor.MonitorError):
+            monitor.decode(raw[:504])
+
+    def in_preview(self):
+        b = self.b
+        b.arm()
+        for _ in range(14):
+            r = b.step(0, 250, 3)
+        self.assertTrue(r["flags"] & monitor.PREVIEW)
+        self.assertTrue(r["film"] and r["lut"])
+
+    def abort(self, op, a, why, b=0):
+        self.in_preview()
+        self.b.raw(op, a, b)
+        self.b.raw(0, 250, 3)
+        r = self.b.step(0, 250, 3)
+        self.assertEqual((r["phase"], r["reason"], r["film"], r["lut"]), (12, why, 0, 0))
+        self.assertFalse(r["flags"] & monitor.PREVIEW)
+
+    def test_cancel_fn2(self):
+        self.abort(6, 128, 1)
+
+    def test_cancel_half_press(self):
+        self.abort(6, 1, 1)
+
+    def test_cancel_recording(self):
+        self.abort(4, 1, 3, 1)
+
+    def test_cancel_playback(self):
+        self.abort(4, 0, 3)
+
+    def test_cancel_low_battery(self):
+        self.abort(5, 1, 7)
+
+    def test_cancel_read_error(self):
+        self.abort(2, 1, 6)
+
+    def test_cancel_webcam_error(self):
+        self.abort(9, monitor.MASK, 4)
+
+    def test_arm_expires_and_cannot_restart_itself(self):
+        b = self.b
+        b.arm()
+        b.raw(0, 300000)
+        self.assertEqual(b.step(0, 250, 3)["phase"], 12)
+
+    def test_stalled_clock_stops_owned_session(self):
+        b = self.b
+        b.arm()
+        original = b.sample
+        def stalled():
+            return None if b.running else original()
+        with patch.object(b, "sample", stalled), self.assertRaisesRegex(monitor.MonitorError, "stalled"):
+            b.run()
+        self.assertEqual((b.starts, b.stops), (1, 1))
+
+    def test_keepalive_loss_restores_without_host(self):
+        b = self.b
+        b.arm()
+        b.raw(0, 250, 3)
+        for _ in range(22):
+            r = b.step(0, 250, 1)
+        self.assertEqual((r["phase"], r["reason"], r["film"], r["lut"]), (12, 4, 0, 0))
+
+    def test_legacy_client_compatibility_and_safe_default(self):
+        cam = monitor.camera_module()
+        h = cam.Hdr(self.b.raw())
+        self.assertTrue(h.ok())
+        self.assertEqual((h.state, h.tvosd_slot0, h.produced), (0, 0, 0))
+        with patch.object(monitor, "Camera", side_effect=AssertionError), patch("argparse.ArgumentParser.print_help"):
+            self.assertEqual(monitor.main([]), 0)
+
+    def test_usb_adapter_uses_one_client_and_never_reads_images(self):
+        cam = monitor.camera_module()
+        self.b.arm()
+        raw = self.b.raw()
+        fake = Mock()
+        fake.ring.tr.read.return_value = raw
+        fake.ring.hdr.return_value = cam.Hdr(raw)
+        with patch.object(monitor, "camera_module", return_value=cam), \
+                patch.object(cam, "UsbSource", side_effect=lambda args: fake) as attach:
+            camera = monitor.Camera()
+            args = attach.call_args.args[0]
+            self.assertEqual((args.source, args.start, args.hud, args.sink), ("usb", None, "off", "null"))
+            self.assertFalse(args.reader_thread)
+            self.assertTrue(args.no_fallback and args.stop_on_exit)
+            fake.args = args
+            camera.start()
+            camera.heartbeat()
+            camera.stop()
+            camera.close()
+            self.assertTrue(camera.stop_confirmed)
+            self.assertEqual(fake.args.start, "mjpeg")
+            fake.ring.tr.read.assert_called_once_with(fake.ring.addr, 512)
+            fake._start_chain.assert_called_once()
+            fake._tick.assert_called_once()
+            fake._stop_wait.assert_called_once()
+            fake.close.assert_called_once()
+
+    def test_start_ack_loss_and_unconfirmed_stop(self):
+        cam = monitor.camera_module()
+        self.b.arm()
+        raw = self.b.raw()
+        source = Mock()
+        source.ring.tr.read.return_value = raw
+        source.ring.hdr.return_value = cam.Hdr(raw)
+        source._start_chain.side_effect = TimeoutError("Lost acknowledgement")
+        with patch.object(monitor, "camera_module", return_value=cam), patch.object(cam, "UsbSource", return_value=source):
+            camera = monitor.Camera()
+            with self.assertRaises(TimeoutError):
+                camera.start()
+            source._stop_wait.assert_called_once()
+            self.assertTrue(camera.stop_confirmed)
+            source.ring.hdr.return_value.state = 1
+            with self.assertRaisesRegex(monitor.MonitorError, "take over"):
+                camera.start()
+            source._start_chain.assert_called_once()
+            with self.assertRaisesRegex(monitor.MonitorError, "stop not confirmed"):
+                camera.stop()
+
+    def test_no_colour_test_without_a_host(self):
+        b = self.b
+        b.arm()
+        for _ in range(25):
+            r = b.step(0, 250, 1)
+        self.assertEqual((r["phase"], r["film"], r["lut"]), (1, 0, 0))
+
+    def test_low_memory_cycle_and_return_to_compact_labels(self):
+        b = self.b
+        b.raw(3, 0)
+        b.raw(1, 220000, 180000)
+        b.raw(3, 1)
+        b.arm()
+        rows = b.run()
+        self.assertTrue(all(r["flags"] & monitor.COMPACT and r["leased"] == 0 for r in rows))
+        self.assertEqual(rows[-1]["lease_reason"], 4)
+
+    def test_cycle_rejects_reboot_during_capture(self):
+        b = self.b
+        b.arm()
+        sample = b.sample
+        def reboot():
+            if b.running:
+                b.raw(8)
+            return sample()
+        with patch.object(b, "sample", reboot), self.assertRaisesRegex(monitor.MonitorError, "restarted"):
+            b.run()
+        self.assertEqual((b.starts, b.stops), (1, 1))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

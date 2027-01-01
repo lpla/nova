@@ -81,6 +81,8 @@ int p_fread(void *d,u32 n) {
     if (n>length-position) n=length-position;
     p_memcpy(d,source+position,n); position+=n; return (int)n;
 }
+#ifndef NOVA_RAM
 static u32 lease[25000];
 void *p_lease(u32 n) { return n<=sizeof lease?lease:0; }
 void p_unlease(void *p) { (void)p; }
+#endif

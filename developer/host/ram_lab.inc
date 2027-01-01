@@ -1,0 +1,82 @@
+/* Synthetic pool and GXCM header. Uses the camera's actual lease policy.
+ * No firmware, host USB or camera I/O. Inputs are scenarios, never pointers. */
+#include "../src/usbcam.h"
+
+ucam_hdr lab_header;
+static u32 total = 280000, largest = 256000, held, faults;
+static u32 ram_labels[24000];
+static int bars = 3, shooting = 1;
+
+volatile ucam_hdr *ucam_ram_header(void) { return &lab_header; }
+int p_plain_shooting(void) { return shooting; }
+int p_battery_bars(void) { return bars; }
+int p_pool3(u32 r[3])
+{
+    if (faults & 1) return -1;
+    r[1] = total > held ? total - held : 0;
+    r[2] = largest > held ? largest - held : 0;
+    return 0;
+}
+static int pool3_get(u32 bytes, void **p)
+{
+    if (faults & 2 || bytes > sizeof ram_labels || held) return -1;
+    *p = ram_labels;
+    held = bytes;
+    return 0;
+}
+static int pool3_release(void *p)
+{
+    if ((faults & 4) || p != ram_labels) return -1;
+    held = 0;
+    return 0;
+}
+#include "../src/lease.inc"
+
+static void ram_boot(void)
+{
+    p_memset(&lab_header, 0, sizeof lab_header);
+    lab_header.magic = UCAM_MAGIC;
+    lab_header.version = UCAM_VERSION;
+    lab_header.hdr_size = UCAM_HDR_SIZE;
+    lab_header.caps = UCAM_CAP_RAM;
+    ram_reset();
+}
+
+/* One deterministic clock for native and bare-metal tests. 1 = stream,
+ * 2 = keep-alive. Pool sizes are scenario inputs, not an estimate of
+ * what a webcam costs on a GX80. */
+int lab_ram(int op, u32 a, u32 b)
+{
+    switch (op) {
+    case 0:
+        now_ms += a;
+        lab_header.now = p_ticks();
+        lab_header.heartbeat++;
+        lab_header.state = (b & 1) ? UCAM_ST_RUN : UCAM_ST_OFF;
+        ucs = b & 1;
+        if (b & 1) {
+            lab_header.format = UCAM_FMT_MJPEG;
+            if (!(b & 4)) lab_header.produced += 4;
+        }
+        if (b & 2) lab_header.host_alive++;
+        menu_tick(now_ms);
+        feat_tick(p_ticks(), menu_is_open());
+        ram_poll(p_ticks());
+        if (!menu_is_open()) can_lease(0);
+        break;
+    case 1: total = a; largest = b; break;
+    case 2: faults = a; break;
+    case 3: can_lease(a); break;
+    case 4: nm_mock_recording = a; shooting = b; break;
+    case 5: bars = (int)a; break;
+    case 6: menu_key(a, a); break;
+    case 7: ram_open(); break;
+    case 8: menu_close(); lease_forget(); can_lease_forget(); held = 0; ram_reset(); break;
+    case 9: lab_header.last_err = a; break;
+    case 10: cfg.look = a; cfg.lut = b; break;
+    case 11: (void)p_lease(a); break;
+    case 12: cfg.lang = a; i18n_tick(); break;
+    default: return -1;
+    }
+    return 0;
+}

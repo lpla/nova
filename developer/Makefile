@@ -52,6 +52,7 @@ sanitize: all
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_card.py
 	LAB_BIN=out/sim-asan ASAN_OPTIONS=detect_leaks=0 $(PYTHON) host/test_saves.py
 clean:
+	rm -f out/ram-sim out/ram-asan out/ram-arm.elf out/ram-arm.bin out/ram-arm.sym
 	rm -f out/test-cube out/cube-asan
 	rm -f out/reader-12 out/reader-13 out/reader-12.o out/reader-13.o out/reader-src/rolls.c out/reader-src/gx80_state.h
 	rm -f out/sim out/sim-asan out/fixture.bin out/arm-lab.elf out/arm-lab.bin out/arm-lab.sym
@@ -74,6 +75,23 @@ unicorn: out/arm-lab.bin out/fixture.bin
 	NOVA_TEST_ARM=1 $(PYTHON) host/test_library.py
 run-arm: out/arm-lab.bin out/fixture.bin
 	$(PYTHON) host/desk.py --arm
+
+# Isolate the opt-in profile, including the simulated pool, from the normal menu.
+.PHONY: ram-test ram-unicorn ram-sanitize
+out/ram-sim: $(SOURCES) $(HEADERS) | out
+	$(CC) $(COMMON) $(CFLAGS) -DNOVA_RAM $(SOURCES) -o $@
+out/ram-arm.elf: $(SOURCES) $(HEADERS) host/arm_lab.ld | out
+	clang $(COMMON) $(ARM_FLAGS) -DNOVA_RAM -fuse-ld=lld -Wl,-T,host/arm_lab.ld,--gc-sections,-u,lab_input,-u,lab_render,-u,lab_report,-u,lab_ram $(SOURCES) -o $@
+out/ram-arm.bin: out/ram-arm.elf
+	llvm-objcopy -O binary $< $@
+	llvm-nm --defined-only $< >out/ram-arm.sym
+ram-test: out/ram-sim out/fixture.bin
+	$(PYTHON) host/test_ram.py
+ram-unicorn: out/ram-arm.bin out/fixture.bin
+	NOVA_TEST_ARM=1 $(PYTHON) host/test_ram.py
+ram-sanitize: out/fixture.bin
+	$(CC) $(COMMON) -DNOVA_RAM -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all $(SOURCES) -o out/ram-asan
+	LAB_RAM_BIN=out/ram-asan $(PYTHON) host/test_ram.py
 
 # Exercise the non-CUBE_HOST reader in isolation, using only synthetic inputs.
 # A local copy of rolls.c takes its state API from host/reader. All other

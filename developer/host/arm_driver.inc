@@ -17,10 +17,14 @@ static const char *arm_film(int id) {
 void lab_start(int low) {
     p_poke32(0x01d6dbd4,1); fwmem[0x428]=2; fwmem[0x429]=1;
     g_init(bb); feat_init();
+#ifdef NOVA_RAM
+    ram_boot();
+#else
     if (!cfg_load_result) {
         roll_demo(); cfg.look_strength=80; cfg.grain=1; cfg.lut=0; cfg.film_var=0;
         film_wb_on=1; wb_shift_ab=wb_shift_gm=0; cfg.lang=5; i18n_tick();
     }
+#endif
     feat_apply_look(); pages_init(); can_lease(!low); menu_open();
 }
 int lab_input(int action,int a,int b) {
@@ -30,6 +34,9 @@ int lab_input(int action,int a,int b) {
         while(a--) {
             now_ms+=33; menu_tick(now_ms);
             feat_tick(p_ticks(),menu_is_open());
+#ifdef NOVA_RAM
+            ram_poll(p_ticks());
+#endif
         }
         break;
     case 1: if(a<0 || a>5) return -1; mounted=a; p_memcpy(&sim_lens,&optics[a],sizeof sim_lens); break;

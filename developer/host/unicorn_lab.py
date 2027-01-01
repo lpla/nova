@@ -23,14 +23,15 @@ SIMPLE={":tearA":(20,3),":tearB":(20,4),":text":(24,),":tearCFG":(20,1),":tearNE
         ":on":(9,1),":off":(9,0),":video":(11,0),":still":(11,1),":busy":(12,0),":free":(12,1),":night":(13,),":s9lut":(13,1),":s9film":(13,2)}
 
 class Simulator:
-    def __init__(self,card,lut,low=False):
+    def __init__(self,card,lut,low=False, *, ram=False):
         self.card=Path(card)/"NOVA.CFG"
         self.vm=Uc(UC_ARCH_ARM,UC_MODE_THUMB)
         self.vm.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_A7)
         self.vm.mem_map(0x10000,0xff0000)
-        self.vm.mem_write(0x10000,IMAGE.read_bytes())
+        image, symbols = (OUT/"ram-arm.bin", OUT/"ram-arm.sym") if ram else (IMAGE, SYMBOLS)
+        self.vm.mem_write(0x10000,image.read_bytes())
         self.symbols={}
-        for line in SYMBOLS.read_text().splitlines():
+        for line in symbols.read_text().splitlines():
             fields=line.split()
             if len(fields)==3 and fields[2].startswith("lab_"):
                 self.symbols[fields[2]]=int(fields[0],16)

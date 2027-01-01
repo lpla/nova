@@ -36,11 +36,16 @@ jobs:
           requirements=requirements-arm.txt
           if [ "${{ matrix.target }}" = fw13 ]; then requirements=requirements-fw13.txt; fi
           "$RUNNER_TEMP/arm/bin/python" -m pip install --only-binary=:all: -r "$requirements"
+          if [ "${{ matrix.target }}" = fw13 ]; then
+            "$RUNNER_TEMP/arm/bin/python" -m pip install --only-binary=:all: -r requirements-arm.txt
+          fi
           echo "$RUNNER_TEMP/arm/bin" >> "$GITHUB_PATH"
           echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
       - name: Run against generated LUTs and temporary cards
         if: matrix.target != 'fw13'
-        run: make -j2 CC=clang ${{ matrix.target }}
+        run: |
+          make -j2 CC=clang ${{ matrix.target }}
+          make -j2 CC=clang ram-${{ matrix.target }}
       - name: Verify the public 1.3 build twice
         if: matrix.target == 'fw13'
         run: |
@@ -53,6 +58,12 @@ jobs:
           for file in payload.arm V13_REWRITE.tsv report.json; do
             cmp "out/gx80-fw13/first/$file" "out/gx80-fw13/second/$file"
           done
+          python3 -I tools/port13/gx80_lab.py build ram-a --ram
+          python3 -I tools/port13/gx80_lab.py build ram-b --ram
+          for file in payload.arm payload.sym V13_REWRITE.tsv report.json; do
+            cmp "out/gx80-fw13/ram-a/$file" "out/gx80-fw13/ram-b/$file"
+          done
+          python3 host/test_ram_payload.py out/gx80-fw13/ram-a
           git diff --exit-code HEAD
           git status --short
           test -z "$(git status --porcelain)"

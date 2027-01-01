@@ -44,7 +44,9 @@ int p_fread(void *d, u32 n) { return strm ? (int)fread(d, 1, n, strm) : -1; }
 void p_fclose(void) { if (strm) fclose(strm); strm = 0; }
 int p_fseek(u32 off) { return strm && !fseek(strm, (long)off, SEEK_SET) ? 0 : -1; }
 int p_fsize(void) { if (!strm) return -1; long c = ftell(strm); fseek(strm, 0, SEEK_END); long n = ftell(strm); fseek(strm, c, SEEK_SET); return (int)n; }
+#ifndef NOVA_RAM
 void *p_lease(u32 n) { return getenv("LAB_NO_LEASE") ? NULL : malloc(n); } void p_unlease(void *p) { free(p); }
+#endif
 #endif
 static u8 *mem(u32 a) { static u8 ov[0x200000]; static u32 ova[4096]; static int n; (void)ova; (void)n;
     if (prog && a >= 0x20000 && a < 0x20000 + (u32)proglen) return prog + (a - 0x20000);
@@ -83,9 +85,13 @@ static int ucs; int ucam_init(void) { return 0; } int ucam_start_mjpeg(int a, u3
 int ucam_state(void) { return ucs; } u32 ucam_frames(void) { return ucs ? 1234 : 0; } int ucam_last_err(void) { return 0; } void ucam_poll(void) {} int ucam_hud_on, ucam_ui_on;
 int pstyle_row_is_rom(int r) { (void)r; return 1; } int pstyle_install_curve(int r, const u8 *rec, int w) { (void)r; (void)rec; (void)w; return 0; }
 const u8 *pstyle_rom_family(int f) { (void)f; return rom_fam0; } int pstyle_names_enable(int on) { return on; } int pstyle_current(void) { return 0; }
+#ifdef NOVA_RAM
+#include "ram_lab.inc"
+#else
 int p_plain_shooting(void) { return 1; }
-int p_recording(void) { return nm_mock_recording; }
 int p_battery_bars(void) { return 2; }
+#endif
+int p_recording(void) { return nm_mock_recording; }
 void p_state_text(int w, char *d) { static const char *v[] = {"M", "1/125", "F2.8", "+0.3", "00:01:24", "09:41"}; strcpy(d, v[w]); }
 int p_arena_free(void) { return 1; }
 u32 p_ip_calls(void) { return 1234; }
@@ -173,6 +179,9 @@ static void frame(void)
 {
     if (s9_native_poll(now_ms + 754000)) menu_open();                                  /* S9: */
     feat_tick(now_ms + 754000, menu_is_open());
+#ifdef NOVA_RAM
+    ram_poll(p_ticks());
+#endif
     if (nm_mock_native_item() >= 0) { native_stub(); return; }                        /* S9: */
     for (int y0 = 0; y0 < SCR_H; y0 += 48) { g_band(band, y0, 48); menu_draw(); memcpy(bb + y0 * SCR_W, band, sizeof band); }
     if (!menu_is_open()) hud_preview();
@@ -188,8 +197,23 @@ int main(int argc, char **argv)
     g_init(bb); feat_init();
     if(getenv("LAB_DEMO") && cfg_load_result==0) { lab_token(":demo"); cfg.lang=5; i18n_tick(); }
     feat_apply_look();
+#ifdef NOVA_RAM
+    ram_boot();
+#endif
     pages_init(); can_lease(!getenv("LAB_LOW")); menu_open();
     const char *dir = argc > 1 ? argv[1] : "."; char *sc = argc > 2 ? argv[2] : "!main";
+#ifdef NOVA_RAM
+    if (!strcmp(sc, "--ram")) {
+        int op; unsigned a,b;
+        while (scanf("%d%u%u", &op, &a, &b) == 3) {
+            if (lab_ram(op, a, b)) return 3;
+            printf("GXCM ");
+            for (unsigned i=0; i<sizeof lab_header; i++) printf("%02x", ((u8 *)&lab_header)[i]);
+            printf("\n"); fflush(stdout);
+        }
+        return 0;
+    }
+#endif
     char line[2048];
     int stream_mode = !strcmp(sc, "--pipe");
     do {
