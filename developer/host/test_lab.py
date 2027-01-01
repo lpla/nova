@@ -1,4 +1,5 @@
 """Black-box regressions against the real C menu, renderer, mixer and config path."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,9 +7,12 @@ import subprocess
 import tempfile
 import unittest
 
+from pack import data_file
+
 ROOT = Path(__file__).resolve().parents[1]
 BIN = (ROOT / os.environ.get("LAB_BIN","out/sim")).resolve()
 PACK = ROOT / "out/fixture.bin"
+NOVA_100_LUT_SHA256 = "bd14acf9eec5be24b6e6ba1f49c0d7b253ea66fe0b229aa640fe01d9875343a8"
 LANG = ROOT / "host/data/NOVALANG.BIN"
 CHROME, PORTRA = "Classic Chrome", "Portra 400"
 
@@ -41,8 +45,12 @@ class Lab(unittest.TestCase):
         self.assertEqual(p["recent"],[PORTRA,CHROME])
 
     def test_original_lut_pack(self):
-        self.pack=ROOT/"host/data/NOVALUTS.BIN"
-        if not self.pack.exists(): self.skipTest("Optional original data not installed")
+        # Follow the simulator's lookup order, including host/pack.py imports.
+        self.pack = data_file("NOVALUTS.BIN")
+        if not self.pack.is_file():
+            self.skipTest("Optional original data not installed")
+        if hashlib.sha256(self.pack.read_bytes()).hexdigest() != NOVA_100_LUT_SHA256:
+            self.skipTest("Selected pack differs from the original NOVA 1.0.0 LUTs")
         z,p=self.play(":close :lens1 b50 :state :lens2 b50")
         self.assertEqual([(v["film"],v["lut"],v["table"]) for v in (z,p)],
                          [(CHROME,276,1),(PORTRA,48,1)])
