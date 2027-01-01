@@ -465,6 +465,22 @@ static void key_page(u32 k)
     if (k & K_RIGHT) { if (it && (it->type == IT_TOGGLE || it->type == IT_CHOICE || it->type == IT_INT)) change(it, 1); else if (it && it->type == IT_SUB) activate(it, -1); }
     if (k & K_MENU) activate(it, -1);
 }
+/* Each nonempty pack starts with a LUT immediately after a heading. Search
+ * for those rows, skipping the extra Built-in heading and any empty packs. */
+static void lut_step_group(int row, int dir)
+{
+    if (dir < 0) {
+        while (row > 0 && lr_kind[row] == LR_LUT) --row;
+    }
+    for (int i = row + dir; i > 0 && i < nlr; i += dir) {
+        if (lr_kind[i] != LR_LUT || lr_kind[i - 1] != LR_HEADER) continue;
+        L.sel = i;
+        list_show(i, 1);
+        help_t0 = now;
+        return;
+    }
+}
+
 static void key_lut(u32 k)
 {
     int r = L.sel;
@@ -473,7 +489,7 @@ static void key_lut(u32 k)
     if (k & (K_LEFT | K_RIGHT)) {
         int d = k & K_LEFT ? -1 : 1;
         if (lr_kind[r] == LR_STRENGTH || lr_kind[r] == LR_MODE || lr_kind[r] == LR_BASE) lut_activate(r, d);
-        else { int i = r + d; while (i >= 0 && i < nlr && lr_kind[i] != LR_HEADER) i += d; if (i >= 0 && i < nlr) { L.sel = i; list_move(1, 0); } else if (d < 0) { L.sel = 1; list_move(-1, 0); } }
+        else lut_step_group(r, d);
     }
     if (k & K_MENU) lut_activate(r, 0);
 }
