@@ -8,6 +8,7 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 | --- | --- | --- |
 | Try the menu | [Desktop](#run-locally) | State changes, controls and saved choices on a virtual card |
 | Rehearse a shoot | [Shooting checks](docs/gx80/shooting.md) | Shutter and save interlocks, grain caveats and a RAW+JPEG test plan |
+| Review a burst | [Grain timing](docs/gx80/grain-timing.md) | Per-shot grain processing times and Lumix to Rough transitions in the optional diagnostic profile |
 | Check the same behavior on ARM | [Unicorn](#arm-simulator) | The simulator code also runs as ARM instructions with simulated peripherals |
 | Compile the camera component | [Firmware 1.3 build](docs/gx80/build-13.md) | The public inputs reproduce a checked mapping and a repeatable link for a given toolchain |
 | Check display and webcam recovery | [Linked ARM tests](docs/gx80/restoration.md) | Display handoff, encoder restart timing and video state after stop in both 1.3 builds |

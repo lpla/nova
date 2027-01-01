@@ -38,6 +38,8 @@ if __name__ == "__main__":
         raise SystemExit("Keep display and webcam checks in sync across languages")
     if commands("docs/gx80/shooting.md") != commands("docs/gx80/shooting.es.md"):
         raise SystemExit("Keep shooting checks in sync across languages")
+    if commands("docs/gx80/grain-timing.md") != commands("docs/gx80/grain-timing.es.md"):
+        raise SystemExit("Keep grain timing checks in sync across languages")
     build = commands("docs/gx80/build-13.md")
     spanish = commands("docs/gx80/README.es.md")
     if spanish[:len(build)] != build:

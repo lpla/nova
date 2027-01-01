@@ -10,6 +10,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | --- | --- | --- |
 | [Probar los menús](#simulador-de-escritorio) | Git, Python 3.12, Make y Clang | Favoritos, Recientes, navegación y recuperación de ajustes |
 | [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
+| [Analizar una ráfaga](grain-timing.es.md) | Perfil de diagnóstico de 1.3 | Tiempo de procesado del grano por foto y cambios automáticos de Lumix a Rough |
 | [Probar la ejecución ARM](#simulador-arm) | LLVM, LLD y las dependencias de Unicorn | El mismo simulador ejecutado como código ARM, con objetivos y periféricos simulados |
 | [Compilar para 1.3](#compilar-para-firmware-13) | LLVM, LLD, NumPy y seis archivos públicos verificados | Conversión, enlace y comparación de dos compilaciones |
 | [Probar pantalla y webcam](restoration.es.md) | Ambos componentes de 1.3 y Unicorn | Devolución de pantalla, reinicio del codificador y estado del vídeo al parar |

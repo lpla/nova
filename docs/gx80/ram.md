@@ -4,6 +4,8 @@
 
 The diagnostic profile is opt-in. The normal image has no monitor page, polling or RAM extension. The profile keeps the webcam and colour compiler settings and optimises two G9 modules for size. Treat it as a different image when comparing timings. No USB device is needed for any build or simulator command below.
 
+The same build exposes [Grain timing](grain-timing.md) as a separate review page under Tools. Reading that history never arms the colour test.
+
 ## Linked camera component
 
 Work from `developer/` with the [1.3 toolchain](build-13.md#both-platforms) active. Fetch the pinned inputs once if needed. Both builds use committed sources and require fresh directory names.
@@ -125,3 +127,11 @@ The [optional extension](../../developer/src/usbcam.h) fits in the existing 512-
 | 24–31 | dropped, oversized, signed last error, stalls, phase minimum largest, phase valid polls, signed battery bars, matching sequence |
 
 Flag bits 0 through 7 mean valid pool sample, NOVA menu open, compact labels, recording, preview active, original side, plain shooting and monitor page. The pool is polled no faster than every 250 ms, outside the JPEG callback. Shorter peaks may be missed. The [reader](../../developer/host/ram_monitor.py) lists the ordered phase and reason values. Hardware results remain pending.
+
+### Grain history extension
+
+Capability bit 7 adds seven little-endian words at `0x1e4`, using the remaining 28 bytes of the same header. In order they are the latest completed ID, the replayed ID, metadata, elapsed span in ms, summed work in ms, summed Lumix extra time in ms and another copy of the RAM sequence. Require all three sequence markers to match and be nonzero. Older readers ignore these words.
+
+The low byte of metadata indicates Lumix (1), Rough due to backlog (2), Rough while waiting for idle (3) or a native request (4). Bits 8–9 encode Low (1), Standard (2) or High (3). Bit 10 latches discarded measurements until restart. Bit 11 marks an unfinished measurement. Bits 12–15 are reserved. The high 16 bits count bands. With no completed measurements both IDs are zero.
+
+The [worker](../../developer/src/g9grain.c) takes one additional tick reading per call. It reports the first-band decision and submits timings to a [fixed ring](../../developer/src/graindiag.inc) without waiting for the menu, allocating memory or accessing USB or the card. The NOVA task takes a consistent copy or skips a poll. Each publication carries one retained record, newest to oldest, restarting with a new shot. This allows post-burst collection even when several shots finish within one poll interval. The [passive reader](../../developer/host/grain_monitor.py) requires a stable session, advancing publications and all retained IDs. It refuses to merge two windows, an active colour test or an unfinished shot.

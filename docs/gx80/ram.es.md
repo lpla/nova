@@ -4,6 +4,8 @@
 
 **Perfil experimental independiente.** La compilación normal no ofrece este monitor. El perfil permite observar la memoria con la cámara en directo y comparar una secuencia breve de color con la webcam encendida y apagada. No hay una versión pública para instalar. Las capturas son del emulador. Las mediciones físicas indican la versión usada.
 
+El mismo perfil incluye **Herramientas → [Tiempos de grano](grain-timing.es.md)**. Se puede consultar al terminar la ráfaga, sin armar el Monitor de RAM ni conectar la webcam.
+
 ## Qué mide la pantalla
 
 Mantén pulsado **MENU/SET** para abrir NOVA y entra en **Herramientas → Monitor de RAM**. Con NOVA en inglés, busca **Tools → RAM monitor**. Abrir la pantalla permite consultar la memoria sin iniciar la webcam.
