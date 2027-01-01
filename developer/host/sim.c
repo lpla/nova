@@ -24,6 +24,7 @@
 #include "../src/ui.h"
 #include "../src/boot.h"
 #include "card_luts.inc"
+static u8 *lab_cube_file(const char *, u32 *);
 int s9_test_text(void);
 #include "../src/i18n.h"
 void pages_lang_names(void);
@@ -65,9 +66,7 @@ int p_ui_call(u32 f, u32 a, u32 b, u32 c, u32 d) { return (int)p_call(f, a, b, c
 int p_cinelike(int on) { return on; }
 int p_touch_enable(int on) { return on; }
 int p_theme(int on) { return on; }
-int fs_get_volume(int d, void **v) { (void)d; (void)v; return -1; }
-int fs_find(void *v, void *s, int *h, void *a, int *f, unsigned l, int *h2) { return -1; }
-int fs_find_close(int h, int h2) { return 0; }
+#include "card_cubes.inc"
 void *p_scratch(u32 *len) { static u32 b[0x10000]; *len = sizeof b; return b; }
 /* pstyle.c contains ARM code: the simulator only needs the calls to exist */
 static const unsigned char rom_fam0[0x13e];

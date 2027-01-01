@@ -6,6 +6,7 @@
 #include "menu.h"
 #include "feat.h"
 #include "lutgroups.h"
+#include "cube.h"
 #include "g9menu.h"   /* G9P */
 #include "i18n.h"
 #define N(a) (int)(sizeof(a) / sizeof(a[0]))
@@ -70,7 +71,7 @@ static void curve_panel(const page *p, int sel, int x, int y, int w, int h)
 }
 /* ---- browsers: looks and Live LUTs grouped by category; item.min carries the index ---- */
 static item look_items[140 + MAX_USER_LOOKS]; static page look_pages[N_LOOK_GROUPS + 1]; static item look_index[N_LOOK_GROUPS + 2]; static page pg_look_browser;
-static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS]; static item lut_index[N_LUT_GROUPS + 1]; static int n_lut_index;
+static item lut_items[MAXLUT + 1]; static page lut_pages[N_LUT_GROUPS + CUBE_FOLDERS]; static item lut_index[N_LUT_GROUPS + CUBE_FOLDERS + 1]; static int n_lut_index;
 static const char *inf_look_on(item *it) { return cfg.look == it->min ? "Active" : ""; }
 static const char *inf_lut_on(item *it) { return cfg.lut == it->min ? "Active" : ""; }
 static void pick_look(item *it) { cfg.look = cfg.look == it->min ? 0 : it->min; feat_apply_look(); roll_manual(cfg.look); menu_toast(cfg.look ? film_name(cfg.look) : "Look off", 1200); }
@@ -107,12 +108,16 @@ static void browsers_init(void)
       pg_look_browser = (page){"Look library", IC_FILTER_VINTAGE, look_index, k, curve_panel}; }
     n = 0; n_lut_index = 0;
     lut_index[n_lut_index++] = (item){"No LUT", IT_ACTION, 0, IC_RADIO_BUTTON_UNCHECKED, 0,0,0, 0,0,0,0, lut_off, 0, "Switch the 3D LUT stage off", 0};
-    for (int gi = 0; gi < N_LUT_GROUPS; gi++) {
-        int g = gi == 0 ? LUT_GROUP_CARD : gi <= LUT_GROUP_CARD ? gi - 1 : gi;   /* b21 (D.24): card LUTs first, as "Custom" */
-        int first = n;
-        for (int i = 0; i < n_luts; i++) if (lut_group[i] == g) lut_items[n++] = (item){lut_name[i], IT_ACTION, 0, g == 1 ? IC_GRADIENT : IC_LAYERS, 0,0,0, i + 1,0,0,0, pick_lut, 0, "SET loads it into the camera's 9x9x9 colour table", inf_lut_on};
+    for (int gi = 0; gi < feat_lut_groups(); gi++) {
+        int g = feat_lut_group_at(gi), first = n;
+        for (int pos = 0; pos < n_luts; pos++) {
+            int i = feat_lut_at(pos);
+            if (lut_group[i] == g) lut_items[n++] = (item){lut_name[i], IT_ACTION, 0,
+                g == 1 ? IC_GRADIENT : IC_LAYERS, 0,0,0, i + 1,0,0,0, pick_lut, 0,
+                "SET loads it into the camera's 9x9x9 colour table", inf_lut_on};
+        }
         if (n == first) continue;
-        const char *gname = g == LUT_GROUP_CARD ? "Custom" : LUT_GROUP[g];     /* shown only when the card has LUTs (empty groups are skipped) */
+        const char *gname = g == LUT_GROUP_CARD ? "Custom" : feat_lut_group_name(g);     /* shown only when the card has LUTs (empty groups are skipped) */
         lut_pages[g] = (page){gname, IC_LAYERS, lut_items + first, n - first, 0};
         lut_index[n_lut_index++] = (item){gname, IT_SUB, 0, IC_FOLDER, 0,0,0, 0, n - first,0,0, 0, &lut_pages[g], "Applied live to the viewfinder, photos and video", inf_count};
     }

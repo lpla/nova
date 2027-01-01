@@ -18,7 +18,9 @@
 #define CUBE_TABLE_BYTES 2187u
 #define CUBE_WORK_SIZE   0xD200u                /* 53.7 KB: need = 3036 + 12*N*N bytes (N = 65 -> 53736)      */
 #define CUBE_WORK_NEED(n) (3036u + 12u * (u32)(n) * (u32)(n))
-#define CUBE_NAME_LEN    13                     /* "NAME.EXT" + NUL (8.3 names: see fs-directory.md §3)         */
+#define CUBE_FOLDERS     6
+#define CUBE_NAME_LEN    22     /* DIR8 + separator + 8.3 file + NUL */
+#define CUBE_PATH_LEN    (sizeof CUBE_DIR - 1 + CUBE_NAME_LEN)
 #define CUBE_DIR         "a:\\LUTS\\"
 #define CUBE_VLOG_LIFT   2
 
@@ -44,14 +46,15 @@ enum {                                          /* cube_convert / cube_list retu
  * Returns CUBE_OK or a CUBE_E_* code; `table` is only valid on CUBE_OK. */
 int cube_convert(const char *path, u8 *table, int clip, void *work, u32 work_len, char *title);
 
-/* List a:\LUTS\*.CUB (directories skipped) in directory order. names[i] = file name as stored on the card
- * ("PORTRA4.CUB"; exFAT keeps the original case). Uses max*0x80 bytes of `work` (4-byte aligned); max is reduced
- * to fit work_len and to 0xffff. Returns the number of names (0 = folder missing or empty) or CUBE_E_FS.
- * Only 8.3-shaped names are visible to the firmware API (see fs-directory.md §3): on exFAT "x.cube" is NOT listed. */
-int cube_list(char names[][CUBE_NAME_LEN], int max, void *work, u32 work_len);
+typedef struct { const char *path; u16 flags, max; u32 zero; void *cb; u32 user; } fs_find_spec;
+#define FS_ENT_SIZE 0x80u
 
-/* dst (>= 22 bytes) = CUBE_DIR + name. */
-void cube_path(char *dst, const char *name);
+/* Firmware short names only. List root files, then one level of folders in
+ * ASCII order. Each path is relative to CUBE_DIR. The firmware's array
+ * fallback sees at most work_len / FS_ENT_SIZE entries per directory. */
+int cube_list(char names[][CUBE_NAME_LEN], int max, void *work, u32 work_len);
+int cube_compare(const char *a, const char *b);
+void cube_path(char *dst, const char *name); /* dst has CUBE_PATH_LEN bytes */
 
 /* Display name: name without extension, at most 8 chars + NUL (dst >= 9 bytes). */
 void cube_display_name(char *dst, const char *name);

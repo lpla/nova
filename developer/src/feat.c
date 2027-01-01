@@ -607,6 +607,38 @@ static u8 lut_tab[2187] FAR; static int lut_loaded = -1;            /* FAR: outs
 static char cube_names[MAXCUBE][CUBE_NAME_LEN]; static int n_cubes, first_cube;   /* standard .cube files in a:\\LUTS (8.3 names) */
 static int n_pack_luts; static u8 user_lut_no[16];         /* LUTs after the pack: the built-in V-Log tables, then a:\\LUTnn.GX3 (tools/cube2gx3.py) */
 static int first_gx3;                                       /* index of the first .GX3 file (= n_pack_luts + N_VLOG_LUTS) */
+static char folders[CUBE_FOLDERS][9];
+static int n_folders;
+static short card_order[16 + MAXCUBE];
+
+int feat_lut_groups(void) { return N_LUT_GROUPS + n_folders; }
+int feat_lut_group_at(int pos)
+{
+    return pos <= n_folders ? LUT_GROUP_CARD + pos : pos - n_folders - 1;
+}
+const char *feat_lut_group_name(int group)
+{
+    if (group < 0 || group >= feat_lut_groups()) return "Live LUT";
+    if (group == LUT_GROUP_CARD) return "On the card";
+    return group < LUT_GROUP_CARD ? LUT_GROUP[group] : folders[group - N_LUT_GROUPS];
+}
+int feat_lut_at(int pos)
+{
+    return pos < first_gx3 ? pos : card_order[pos - first_gx3];
+}
+static int folder_group(const char *file)
+{
+    char dir[9];
+    int i = 0;
+    while (file[i] && file[i] != '\\' && i < 8) { dir[i] = file[i]; i++; }
+    if (file[i] != '\\') return LUT_GROUP_CARD;
+    dir[i] = 0;
+    for (int j = 0; j < n_folders; j++)
+        if (!cube_compare(dir, folders[j])) return N_LUT_GROUPS + j;
+    if (n_folders == CUBE_FOLDERS) return LUT_GROUP_CARD;
+    p_memcpy(folders[n_folders], dir, i + 1);
+    return N_LUT_GROUPS + n_folders++;
+}
 void feat_ip_edit(u8 *image, u32 type)
 {
     const plan *p = cur_plan; (void)type;
@@ -638,14 +670,14 @@ static void luts_scan(void)                       /* names and groups of every L
     if (p_fopen(LUT_PATH) == 0) {                                     /* b21: card LUTs are listed also without the pack */
     if (p_fread(hd, 8) == 8 && hd[0] == 'N' && hd[1] == 'L' && hd[2] == 'U' && hd[3] == 'T' && (hd[6] | hd[7] << 8) == LUT_REC) {
         int n = hd[4] | hd[5] << 8; if (n > MAXLUT) n = MAXLUT;
-        for (int i = 0; i < n; i++) { if (p_fread(rec, LUT_REC) != LUT_REC) break; for (int k = 0; k < 19; k++) lut_name[i][k] = (char)rec[k]; lut_name[i][19] = 0; lut_group[i] = rec[20]; n_luts++; }
+        for (int i = 0; i < n; i++) { if (p_fread(rec, LUT_REC) != LUT_REC) break; for (int k = 0; k < 19; k++) lut_name[i][k] = (char)rec[k]; lut_name[i][19] = 0; lut_group[i] = rec[20] < LUT_GROUP_CARD ? rec[20] : 0; n_luts++; }
     }
     p_fclose(); }
     n_pack_luts = n_luts;
     for (int i = 0; i < N_VLOG_LUTS && n_luts < MAXLUT; i++) { const char *q = vlog_lut_name[i]; int k = 0; for (; q[k] && k < 19; k++) lut_name[n_luts][k] = q[k]; lut_name[n_luts][k] = 0; lut_group[n_luts] = 0; n_luts++; }
     luts_scan_card();
 }
-/* b21 (D.24): only the card part (.GX3 files and \LUTS\*.cube) again: cheap (16 opens + one directory listing); run at
+/* b21 (D.24): only the card part (.GX3 files and \LUTS\*.cube) again: bounded at 16 opens and seven directories; run at
  * start and when the card comes back. The rescan resolves the active file by its stable key. */
 static void luts_scan_card(void)
 {
@@ -662,13 +694,32 @@ static void luts_scan_card(void)
         p_fclose();
     }
     u32 wl; void *cube_work = p_scratch(&wl);                           /* the renderer's band buffer: free between frames */
-    first_cube = n_luts; n_cubes = cube_list(cube_names, MAXCUBE, cube_work, wl); if (n_cubes < 0) n_cubes = 0;
-    for (int i = 0; i < n_cubes && n_luts < MAXLUT; i++) { cube_display_name(lut_name[n_luts], cube_names[i]); lut_group[n_luts] = LUT_GROUP_CARD; n_luts++; }
+    first_cube = n_luts;
+    n_folders = 0;
+    int room = MAXLUT - first_cube;
+    n_cubes = cube_list(cube_names, room < MAXCUBE ? room : MAXCUBE, cube_work, wl);
+    if (n_cubes < 0) n_cubes = 0;
+    for (int i = 0; i < n_cubes; i++) {
+        cube_display_name(lut_name[n_luts], cube_names[i]);
+        lut_group[n_luts++] = (u8)folder_group(cube_names[i]);
+    }
+    /* Sort display indices only. The table loader still uses GX3 slot
+     * numbers, the original pack indices and the full relative CUB paths. */
+    for (int i = first_gx3; i < n_luts; i++) {
+        int j = i - first_gx3;
+        while (j > 0) {
+            int k = card_order[j - 1];
+            if (lut_group[k] != lut_group[i] || cube_compare(lut_name[k], lut_name[i]) <= 0) break;
+            card_order[j] = card_order[j - 1];
+            j--;
+        }
+        card_order[j] = (short)i;
+    }
 }
 /* b24: card .cube tables converted ONCE (per card scan) to 9x9x9 by a background step in NOVA's task (file gate, one file
  * per step, only while the menu is closed or the cursor has rested 300 ms), so scrolling the Custom list never parses a
  * file. cube_rc[] = the last cube_convert result per file (USB: symbol cube_rc; 0 ok, <0 CUBE_E_*). */
-#define CUBE_CACHE 9                              /* = the free LUT slots (MAXLUT 340, pack 326 + 2 built-in + .GX3) */
+#define CUBE_CACHE 9                              /* fixed budget, independent of the catalog */
 static u8 cube_title_vlog[MAXCUBE];               /* 1 = TITLE mentions V-Log (set by the background converter) */
 static int has_vlog(const char *t);
 static u8 cube_cache[CUBE_CACHE][1641];            /* 2187 node values of 6 bits each, packed (memory: the PC-loaded build must stay below the journal) */
@@ -681,7 +732,7 @@ static void cube_cache_step(void)                 /* converts at most one pendin
     extern int nova_fs_ok(void);
     for (int c = 0; c < n_cubes && c < CUBE_CACHE; c++) if (!cube_cache_ok[c]) {
         if (!nova_fs_ok()) return;
-        char path[24], title[64]; u32 wl; void *w = p_scratch(&wl); cube_path(path, cube_names[c]); title[0] = 0;
+        char path[CUBE_PATH_LEN], title[64]; u32 wl; void *w = p_scratch(&wl); cube_path(path, cube_names[c]); title[0] = 0;
         u8 *tab = (u8 *)w + (wl - 2560u); int rc = cube_convert(path, tab, 0, w, wl - 2560u, title);   /* table in the band buffer's tail (no BSS) */ cube_rc[c] = rc; if (rc == CUBE_OK) pk6(cube_cache[c], tab);
         cube_cache_ok[c] = rc == CUBE_OK ? 1 : -1; title[63] = 0; if (rc == CUBE_OK && has_vlog(title)) cube_title_vlog[c] = 1;
         return;
@@ -696,7 +747,7 @@ int feat_lut_table(int idx, u8 *dst)
         int c = idx - first_cube;
         if (c < CUBE_CACHE && cube_cache_ok[c] == 1) { up6(dst, cube_cache[c]); return 1; }
         if (cube_preview_only) return 0;                                 /* the menu preview never parses (lag on the camera) */
-        char path[24]; u32 wl; void *cube_work = p_scratch(&wl); cube_path(path, cube_names[c]);
+        char path[CUBE_PATH_LEN]; u32 wl; void *cube_work = p_scratch(&wl); cube_path(path, cube_names[c]);
         int rc = cube_convert(path, dst, 0, cube_work, wl, 0); if (c < MAXCUBE) cube_rc[c] = rc;
         return rc == CUBE_OK;
     }
@@ -812,7 +863,6 @@ u32 feat_lut_key(int lut1)
     while (*name) key = key * 33u + (u8)*name++;
     return key ? key : 1u;
 }
-static int name_eq(const char *a, const char *b) { while (*a && (*a | 32) == (*b | 32)) a++, b++; return !*a && !*b; }
 /* b24 (D.24): on the camera a Rec.709 creative .cube (SUPERIA, TEALORNG) looked flat: card LUTs defaulted to base V-Log,
  * i.e. the cube was sampled at the V-Log-lifted points although the camera feeds it its normal (Photo Style) picture.
  * Default now: camera style, unless the file name contains VLOG / V-LOG / V709 / VLG, or its TITLE line mentions V-Log
@@ -830,13 +880,15 @@ static int has_vlog(const char *t)
 }
 static int card_vlog_hint(int idx, const char *name)
 {
+    /* Folder names are organizational, never an input colour space. */
+    for (const char *p = name; *p; p++) if (*p == '\\') name = p + 1;
     if (has_vlog(name)) return 1;
     if (idx >= first_cube && idx - first_cube < n_cubes && cube_title_vlog[idx - first_cube]) return 1;
     return 0;
 }
 static int base_slot(const char *name)
 {
-    for (int i = 0; i < n_base; ++i) if (name_eq(base_name[i], name)) return i;
+    for (int i = 0; i < n_base; ++i) if (!cube_compare(base_name[i], name)) return i;
     return n_base;
 }
 int feat_lut_base(int idx)                       /* 1 = V-Log L, 0 = camera style */
@@ -877,7 +929,7 @@ static void resample_lift(const u8 *src, u8 *dst)   /* dst(node) = src(lift(node
 static int lut_table_for_base(int idx, int vb, u8 *dst)
 {
     if (vb && idx >= first_cube && idx - first_cube < n_cubes && !cube_preview_only) {   /* .cube: sampled at the lifted points directly (not in the preview) */
-        char path[24]; u32 wl; void *cube_work = p_scratch(&wl); cube_path(path, cube_names[idx - first_cube]);
+        char path[CUBE_PATH_LEN]; u32 wl; void *cube_work = p_scratch(&wl); cube_path(path, cube_names[idx - first_cube]);
         int rc = cube_convert(path, dst, CUBE_VLOG_LIFT, cube_work, wl, 0); cube_rc[idx - first_cube] = rc; return rc == CUBE_OK;
     }
     if (!vb) return feat_lut_table(idx, dst);
@@ -1634,8 +1686,15 @@ static void cfg_parse(char *buf)
     }
     if (cfg.look > look_count()) cfg.look = 0;
     if (library_loaded()) cfg.lut = library_active_lut();
-    else if (cfg.lut > 0 && lutname[0]) {                                     /* same LUT as before, wherever it is in today's list */
-        if (cfg.lut > n_luts || !name19(lut_name[cfg.lut - 1], lutname)) { int f = 0; for (int i = 0; i < n_luts && !f; i++) if (name19(lut_name[i], lutname)) f = i + 1; cfg.lut = f; }
+    else if (cfg.lut > 0 && lutname[0]) {
+        /* Legacy files have only the displayed name. Do not select one
+         * of two unrelated paths just because its numeric index matches. */
+        int found = 0;
+        for (int i = 0; i < n_luts; i++) if (name19(lut_name[i], lutname)) {
+            if (found) { found = 0; break; }
+            found = i + 1;
+        }
+        cfg.lut = found;
     }
     if (cfg.lut > n_luts) cfg.lut = 0;
     if (feat_lut_is_card(cfg.lut - 1)) cfg.lut = restore_card_lut(cfg.lut, stamp);

@@ -22,6 +22,36 @@ class CardTests(unittest.TestCase):
         self.assertIn(b"large_text=0", cfg.read_bytes())
         self.assertIn(b"contrast_ui=0", cfg.read_bytes())
 
+    def test_group_order_callback_and_array(self):
+        for card in (33, 33 | 128):
+            with self.subTest(array=card & 128):
+                states = boot(self.card, ":close b46 " + LUT + " =AB b8",
+                              *["D b12"] * 5, "K400 b22", "U S b22", gx3=card)
+                self.assertEqual([s["focus"] for s in states[:6]],
+                                 ["AB", "Twin", "ZOO", "Blue", "GREEN", "Blue"])
+                self.assertEqual((states[6]["groups"], states[6]["group_pos"]), (14, 2))
+                self.assertEqual((states[7]["focus"], states[7]["sel"]), ("Blue", states[3]["sel"]))
+                self.assertFalse(any(s["live"] for s in states))
+
+    def test_duplicate_names_keep_separate_bases_and_bookmarks(self):
+        alpha, zulu = boot(self.card,
+            ":close b48 " + LUT + " =Blue" + STAR + " S b22 =Input_base R b22",
+            "=GREEN D b12" + STAR + " S b22" + SAVE, gx3=32)
+        self.assertIn(b"lutbase.ALPHA\\Blue.cub=1", (self.card / "NOVA.CFG").read_bytes())
+        self.assertNotEqual(alpha["table_sum"], zulu["table_sum"])
+        self.assertEqual(zulu["luts"], ["Blue", "Blue"])
+        reboot, moved, changed = boot(self.card, ":close b45", ":gx396 b48", ":gx3544 b48", gx3=32)
+        for state in (reboot, moved):
+            self.assertEqual((state["live_name"], state["table_sum"]), ("Blue", zulu["table_sum"]))
+        self.assertEqual((moved["luts"], moved["luts_hidden"]), (["Blue"], 1))
+        self.assertEqual(changed["live"], 0)
+
+    def test_renamed_card_file_cannot_select_an_unrelated_twin(self):
+        start, lost, chosen = boot(self.card, ":close b48 " + LUT + " =GREEN D b12 S b20" + SAVE,
+                                   ":gx3288 b48", LUT + " =NEW S b18", gx3=32)
+        self.assertEqual((start["live_name"], lost["live"], chosen["live_name"]), ("Blue", 0, "NEW"))
+        self.assertEqual(start["table_sum"], chosen["table_sum"])
+
     def test_same_path_replacement_requires_explicit_selection(self):
         a, same, replaced, b = boot(
             self.card, LUT + " =Twin" + STAR + " S b22" + SAVE,

@@ -18,9 +18,36 @@ int p_fread(void *buf, u32 n)
     return (int)n;
 }
 void p_fclose(void) {}
-int fs_get_volume(int d, void **v) { return -1; }
-int fs_find(void *v, fs_find_spec *s, int *h, void *a, int *f, u32 l, int *h2) { return -1; }
-int fs_find_close(int h, int h2) { return 0; }
+static int open_dir;
+int fs_get_volume(int d, void **v) { *v = &open_dir; return 0; }
+int fs_find(void *v, fs_find_spec *s, int *h, void *a, int *f, u32 l, int *h2)
+{
+    assert(!open_dir); if (!s->cb) return -1;
+    *h = open_dir = 1;
+    if (strstr(s->path, "*.CUB")) return 0;
+    int root = !strcmp(s->path, "\\LUTS\\*.*");
+    u8 e[FS_ENT_SIZE] = {0};
+    e[0x58] = root ? 16 : 0;
+    for (int i = root ? 9 : 6; i > 0; i--) {
+        snprintf((char *)e, 13, root ? "DIR%05d" : "FILE%04d.CUB", i);
+        ((int (*)(const u8 *, u32 *))s->cb)(e, 0);
+    }
+    return 0;
+}
+int fs_find_close(int h, int h2) { assert(h == open_dir); open_dir = 0; return 0; }
+
+static void catalog_limits(void)
+{
+    u32 work[FS_ENT_SIZE / 4];
+    char names[32][CUBE_NAME_LEN], path[CUBE_PATH_LEN], leaf[9];
+    assert(cube_list(names, 32, work, sizeof work) == 32);
+    assert(!strcmp(names[0], "DIR00001\\FILE0001.CUB"));
+    assert(!strcmp(names[31], "DIR00006\\FILE0002.CUB"));
+    cube_path(path, names[31]);
+    cube_display_name(leaf, names[31]);
+    assert(!strcmp(path, "a:\\LUTS\\DIR00006\\FILE0002.CUB") && !strcmp(leaf, "FILE0002"));
+    assert(!open_dir);
+}
 
 static int convert(const char *header, const char *first)
 {
@@ -32,6 +59,7 @@ static int convert(const char *header, const char *first)
 
 int main(void)
 {
+    catalog_limits();
     const char *size = "LUT_3D_SIZE 2";
     assert(convert(size, "0 0 0") == CUBE_OK);
     assert(convert("LUT_3D_SIZE 2\nDOMAIN_MIN -1 0 0\nDOMAIN_MAX 1 1 2", "0e1 0 0 # black") == CUBE_OK);

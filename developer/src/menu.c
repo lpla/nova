@@ -15,6 +15,7 @@
 #include "can.h"
 #include "feat.h"
 #include "lutgroups.h"
+#include "cube.h"
 #include "s9menu.h"                                 /* S9: */
 theme T = { RGBA(16,16,19,246), RGB(24,24,28), RGB(30,30,35), RGB(48,48,56), RGB(242,242,245), RGB(150,150,160),
             RGB(255,196,0), RGB(20,16,0), RGB(255,122,69), RGB(95,211,141), RGB(58,58,66) };
@@ -79,6 +80,10 @@ static void (*app_draw)(int x, int y, int w, int h, u32 now); static int (*app_k
 static u32 accent_src = 1, accent_set;
 /* a list: rows of mixed height, a selection with a gliding highlight, scrolling with a short glide */
 #define MAXR 400
+#define GROUP_CAP (N_LUT_GROUPS + CUBE_FOLDERS)
+#if MAXLUT + GROUP_CAP + 5 > MAXR
+#error LUT rows exceed list capacity
+#endif
 typedef struct { int n, x, w, top, vis; short h[MAXR]; int y[MAXR + 1]; int sel; spring scroll, hl, hlh; int scroll_to, fling; } list_t;   /* fling: px/s of momentum */
 static list_t L;                                  /* the list of the current screen (home, page, LUT) */
 /* the settings view */
@@ -92,8 +97,8 @@ static enum lut_view lut_view;
 static unsigned char lr_kind[MAXR]; static short lr_val[MAXR]; static int nlr; static item *lut_mode_item;
 /* The index holds references to the catalog, including when a filter is active. */
 static struct {
-    const char *names[N_LUT_GROUPS];
-    short first[N_LUT_GROUPS], count[N_LUT_GROUPS];
+    const char *names[GROUP_CAP];
+    short first[GROUP_CAP], count[GROUP_CAP];
     int current;
 } groups;
 static item group_picker = { .type = IT_CHOICE, .val = &groups.current, .choices = groups.names };
@@ -285,11 +290,6 @@ static const char *favorites_label(void)
     return i18n_lang() == LANG_ES ? "FAVORITOS" : "FAVORITES";
 }
 
-static int group_in_order(int k)
-{
-    return k == 0 ? LUT_GROUP_CARD : k - 1;
-}
-
 static void build_lut(void)
 {
     nlr = 0; lut_mode_item = 0;
@@ -305,10 +305,16 @@ static void build_lut(void)
             lr_kind[nlr] = LR_LUT;
             lr_val[nlr++] = (short)(library_at(list, i) - 1);
         }
-    } else for (int k = 0; k < N_LUT_GROUPS; k++) {                     /* "On the card" first (Lumix: card LUTs are V-Log LUTs), then "Built-in" */
-        int g = group_in_order(k), first = 1;
-        if (k == 1) { lr_kind[nlr] = LR_HEADER; lr_val[nlr] = -2; nlr++; }
-        for (int i = 0; i < n_luts && nlr < MAXR - 1; i++) if (lut_group[i] == g) { if (first) { lr_kind[nlr] = LR_HEADER; lr_val[nlr] = (short)g; nlr++; first = 0; } lr_kind[nlr] = LR_LUT; lr_val[nlr] = (short)i; nlr++; }
+    } else for (int k = 0; k < feat_lut_groups(); k++) {
+        int g = feat_lut_group_at(k), first = 1;
+        if (g == 0) { lr_kind[nlr] = LR_HEADER; lr_val[nlr++] = -2; }
+        for (int pos = 0; pos < n_luts; pos++) {
+            int i = feat_lut_at(pos);
+            if (lut_group[i] != g) continue;
+            if (first) { lr_kind[nlr] = LR_HEADER; lr_val[nlr++] = (short)g; first = 0; }
+            lr_kind[nlr] = LR_LUT;
+            lr_val[nlr++] = (short)i;
+        }
     }
     for (int i = 0; i < nlr; i++) L.h[i] = lr_kind[i] == LR_HEADER ? HDR_H : lr_kind[i] == LR_LUT ? LROW_H : ROW_H;
     list_layout(nlr, P_X, P_W, LIST_Y, LIST_H);
@@ -436,7 +442,7 @@ static void enter(int fresh)
     switch (f->scr) {
     case SC_HOME: build_home(); break;
     case SC_PAGE: build_view(f); break;
-    case SC_LUT: if (fresh) lut_view = LUT_ALL; build_lut(); break;
+    case SC_LUT: if (fresh) lut_view = LUT_ALL; lp_idx = -2; build_lut(); break;
     case SC_SHELF:
         /* An automatic choice can reorder Recents while NOVA is closed. */
         if (fresh || (sh_group == SH_RECENT &&
@@ -530,16 +536,17 @@ static void open_lut_groups(void)
     int selected = selected_lut();
     int n = 0;
     groups.current = -1;
-    for (int k = 0; k < N_LUT_GROUPS; ++k) {
-        int g = group_in_order(k), count = 0;
-        for (int i = 0; i < n_luts; ++i) {
+    for (int k = 0; k < feat_lut_groups(); ++k) {
+        int g = feat_lut_group_at(k), count = 0;
+        for (int pos = 0; pos < n_luts; ++pos) {
+            int i = feat_lut_at(pos);
             if (lut_group[i] != g) continue;
             if (!count) groups.first[n] = (short)(i + 1);
             if (i + 1 == selected) groups.current = n;
             ++count;
         }
         if (!count) continue;
-        groups.names[n] = g == LUT_GROUP_CARD ? "On the card" : LUT_GROUP[g];
+        groups.names[n] = feat_lut_group_name(g);
         groups.count[n++] = (short)count;
     }
     if (!n) return;
@@ -1427,8 +1434,7 @@ static void draw_home(void)
 static const char *lut_src(int i)
 {
     int g = lut_group[i];
-    if (g >= N_LUT_GROUPS) return "Live LUT";
-    return g == LUT_GROUP_CARD ? "Card" : LUT_GROUP[g];
+    return g == LUT_GROUP_CARD ? "Card" : feat_lut_group_name(g);
 }
 static void lrow(int i, int y, int sel)
 {
@@ -1441,7 +1447,12 @@ static void lrow(int i, int y, int sel)
             header_row(stars ? favorites_label() : "RECENT", y, library_count(stars ? LUT_STARS : LUT_HISTORY));
             return;
         }
-        int g = lr_val[i], n = 0; for (int k = 0; k < n_luts; k++) n += g == -2 ? lut_group[k] != N_LUT_GROUPS - 1 : lut_group[k] == g; header_row(g == -2 ? "Built-in" : g == N_LUT_GROUPS - 1 ? "On the card" : LUT_GROUP[g], y, g == -2 ? n : g == N_LUT_GROUPS - 1 ? n : 0); return; }
+        int g = lr_val[i], n = 0;
+        for (int k = 0; k < n_luts; k++)
+            n += g == -2 ? lut_group[k] < LUT_GROUP_CARD : lut_group[k] == g;
+        header_row(g == -2 ? "Built-in" : feat_lut_group_name(g), y,
+                   g == -2 || g >= LUT_GROUP_CARD ? n : 0);
+        return; }
     case LR_BASE: { int card = cfg.lut > 0 && feat_lut_is_card(cfg.lut - 1); const char *v = card ? (feat_lut_base(cfg.lut - 1) ? "V-Log L" : "Camera style") : "Rec.709";
         g_textb(&F_ROW, lx, cy - 2, "Input base", lc, 0); g_textb(&F_XS, lx, cy + 22, card ? "OF THE ACTIVE CARD LUT" : "BUILT-IN: CAMERA STYLE", C_TEXT3, 24);
         if (card) value_pill(rx, cy, v, sel); else g_textb_r(&F_MDB, rx, cy + 7, v, C_TEXT3, 0); break; }
@@ -1460,7 +1471,7 @@ static void lrow(int i, int y, int sel)
         int right = rx - (on ? 68 : 0);
         if (starred) icon_at(IC_STAR, right - 14, cy, C_ACCENT);
         label_fit(lx, cy - 2, lut_name[k], on ? C_ACCENT : lc, right - lx - (starred ? 38 : 8));
-        upper(b, lut_src(k), sizeof b); s_cat(b, feat_lut_base(k) ? "  ·  V-LOG" : "  ·  709"); g_textb(&F_XS, lx, cy + 22, b, C_TEXT3, 24);
+        upper(b, lut_src(k), sizeof b); s_cat(b, feat_lut_base(k) ? "  ·  V-LOG" : "  ·  709"); g_textb_fit(menu_large_text ? &F_SM : &F_XS, lx, cy + 22, b, C_TEXT3, 24, right - lx - (starred ? 38 : 8));
         if (on) { g_rrect(rx - 56, cy - 15, 56, 30, 15, C_ACCENT); g_textb_c(&F_XS, rx - 28, cy + 5, "ON", ui_gray(14), 24); } break; }
     }
 }

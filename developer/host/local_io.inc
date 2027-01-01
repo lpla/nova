@@ -44,8 +44,10 @@ int p_fopen(const char *p) {
     ++lab_opens;
     if (strm || !fs_ready) return -1;
     u8 *data = lab_gx3_file(p);
+    u32 length = LAB_GX3_BYTES;
+    if (!data) data = lab_cube_file(p, &length);
     if (data) {
-        strm = fmemopen(data, LAB_GX3_BYTES, "rb");
+        strm = fmemopen(data, length, "rb");
         return strm ? 0 : -1;
     }
     const char *path = map_cfg(p);
