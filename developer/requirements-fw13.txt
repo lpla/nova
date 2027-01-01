@@ -1,0 +1,2 @@
+# Imported by the pinned port13 tools, including in replay mode.
+numpy==2.4.6

@@ -1,0 +1,128 @@
+# Building NOVA for a GX80 running Panasonic firmware 1.3
+
+[GX80 lab](../../GX80-LAB.md) · [Build script](../../developer/tools/port13/gx80_lab.py) · [CI](https://github.com/lpla/nova/actions/workflows/gx80-simulator.yml?query=branch%3Alab%2Fgx80)
+
+This builds the **NOVA component** against the 1.3 address map. Use the result for binary comparisons. It does not rebuild Panasonic firmware, prepare an SD card or test a camera. **Keep the output off your camera.** For menus and lens recipes, run the [two simulators](../../GX80-LAB.md#run-locally) instead.
+
+## Start with a clean clone
+
+Choose one setup below. Use a normal user account, Git and a native terminal. A ZIP download lacks the Git history the helper uses to isolate the source tree. The default branch tracks upstream. Select the lab branch explicitly.
+
+```sh
+git clone --branch lab/gx80 --single-branch https://github.com/lpla/nova.git nova-gx80-lab
+cd nova-gx80-lab/developer
+git status --short --branch
+git rev-parse HEAD
+```
+
+Run everything below from `developer/` in that same terminal. The helper builds the camera sources committed at `HEAD`. Commit changes on a local branch to test them. Uncommitted edits to the camera sources are excluded, even if staged. The helper itself runs from your working tree.
+
+### macOS with Homebrew
+
+Install the Xcode Command Line Tools if Git is missing. In a terminal with Homebrew available, run the following. Both Intel and Apple Silicon use `brew --prefix` to locate the tools. The local reference run used an Intel Mac.
+
+```sh
+brew install python@3.12 llvm lld
+export PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$PATH"
+"$(brew --prefix python@3.12)/bin/python3.12" -m venv .venv
+```
+
+### Ubuntu 24.04
+
+```sh
+sudo apt-get update
+sudo apt-get install -y git make python3.12-venv clang-18 llvm-18 lld-18
+export PATH="/usr/lib/llvm-18/bin:$PATH"
+python3.12 -m venv .venv
+```
+
+### Both platforms
+
+Check the versions. Use LLVM's `clang`, `ld.lld`, `llvm-nm` and `llvm-objcopy` from a consistent installation. The compiler must support the ARM target. Python 3.12 and the pinned NumPy wheel are sufficient for this path. Unicorn has its own dependencies.
+
+```sh
+. .venv/bin/activate
+python3 --version
+clang --version
+ld.lld --version
+llvm-nm --version
+llvm-objcopy --version
+python3 -m pip install --only-binary=:all: -r requirements-fw13.txt
+python3 tools/port13/test_gx80_lab.py
+python3 -I tools/port13/gx80_lab.py fetch
+```
+
+`fetch` downloads six public files into `out/gx80-fw13/inputs/`. It checks every SHA-256 before replacing any cached file. Inspect the [pinned code and data](#provenance-and-trust) before building. The build rechecks the files and executes the downloaded conversion code locally. Hashes identify the reviewed versions. They do not sandbox code.
+
+### Build twice, then compare
+
+The following works offline after setup. In a new shell restore the LLVM `PATH` above and reactivate the virtual environment. Each run needs a fresh name. The names `first` and `second` are examples.
+
+```sh
+python3 -I tools/port13/gx80_lab.py build first
+python3 -I tools/port13/gx80_lab.py build second
+cmp out/gx80-fw13/first/payload.arm out/gx80-fw13/second/payload.arm
+cat out/gx80-fw13/first/report.json
+git status --short
+```
+
+Expect `0 unresolved`, two equal byte counts and hashes, a silent `cmp` with exit code 0 and a clean checkout. Each successful run keeps three files under `out/gx80-fw13/<name>/`, ignored by Git.
+
+| File | How to use it |
+| --- | --- |
+| `report.json` | Compare the source commit, tools, input hashes, link order, payload size, SHA-256 and remaining space in each memory region. `hardware_tested` is always false. |
+| `V13_REWRITE.tsv` | Inspect each changed source location, old and new values, classification and evidence. Keep it with the report. |
+| `payload.arm` | Byte-for-byte copy of the linked `GX80LDR_nova.BIN` from a temporary build. The separate `NOVA.BIN` and the intermediate trees are discarded. |
+
+## Why the inherited command can fail
+
+[Upstream #76](https://github.com/frxncyyy/nova/issues/76) reports `mksites refused` on macOS. We reproduced it from a clean checkout. The [inherited script](../../developer/build.sh) defaults to **1.2**. Its `FW=13 ./build.sh` path first regenerates a warm-restart restoration table using [mksites.py](../../developer/tools/mksites.py). That step requires an external firmware research workspace, including the 1.2 loader image and firmware images for both versions. The script hides the underlying error. A working 1.2 build therefore says little about the 1.3 prerequisites.
+
+There is a second, independent problem. [PR #45](https://github.com/frxncyyy/nova/pull/45) documents the address scanner treating ordinary constants as addresses, including two original words in the restoration table. A build can link and still contain incorrect data. [PR #72](https://github.com/frxncyyy/nova/pull/72) covers the table as well as a separate video change. This profile uses the broader classification correction from #45 and retains the 68-site table. It has no dependency on the video changes.
+
+The public path here uses a **recorded conversion**. It checks the existing table and replays previously recorded answers. It cannot regenerate the table or independently verify those answers against Panasonic images. New camera addresses, patch sites and changes to the restoration logic need fresh review with the corresponding research inputs. Even an unchanged conversion inventory cannot prove that the table covers every runtime change.
+
+## Provenance and trust
+
+Source commits and SHA-256 values live together in [gx80_lab.py](../../developer/tools/port13/gx80_lab.py). There are no downloads from moving branch tips.
+
+| Source | Files or contribution |
+| --- | --- |
+| [seiry/nova-zh-cn at c80cdba](https://github.com/seiry/nova-zh-cn/tree/c80cdba19bc047068d5206d3cdfab1420ef7e454/developer/tools/port13) and [the replay design](https://github.com/seiry/nova-zh-cn/pull/7) | `answers.py`, `v13_answers.tsv`, `extract_addrs.py`, `fwreloc.py` and `mkv13.py`. Only the conversion tools and answers are used. |
+| [zsavajji/nova at 6efae47](https://github.com/zsavajji/nova/blob/6efae4729cf05d0ece42b8ecdf13c0a59dd1e936/developer/tools/port13/extract_addrs.py) | A second `extract_addrs.py` cached as `pr45.py`. The helper applies the difference against the pinned upstream scanner to seiry's version so the replay interface survives. It verifies the combined file. |
+| [This branch](../../developer) | Camera source, SDK, original scanner, address and exception maps, [restoration table](../../developer/src/unhook_tab.inc), link scripts and build flags. The two maps, original scanner and table have separate hash checks. |
+
+The build runs in a temporary directory, using `git archive` and a separate empty workspace for the replay. No local firmware data is needed. It includes the upstream test and emulator references used by the conversion. It excludes the separate `host/` programs, which are never linked into the camera component. Scanning them caused a real failure on the simulator stack address `0xfff000`.
+
+The helper checks the converted table again and fingerprints the sorted multiset of `file, old, new, kind`. Moving a line alone is harmless. A change to a value, file, class or number of occurrences stops the build. The reference has **692 address changes, 7 encodings and 4 layout entries**, 703 in total. `0 unresolved` means the scanner's questions were answered by this dataset.
+
+The temporary build script compiles serially and uses an explicit object order for both links. This makes failures visible and removes locale-dependent shell expansion. It uses the release compiler flags, S9 menu and generated 1.3 SDK. The helper checks both ELFs for undefined symbols, the expected library and recipe entry points, the GXLD header and size, the 1 MiB file limit and both RAM boundaries. The [linker's own assertions](../../developer/nova_payload.ld) still apply. The word `release` in compiler output names a build configuration.
+
+## Reference result
+
+On [the b61c5a8 camera sources](https://github.com/lpla/nova/commit/b61c5a8d7aff7ad9201686c1a75fac4dcd84f208), CPython 3.12.16 and Homebrew LLVM/LLD 23.1.8 on Intel macOS produced the following result. The public route matched the earlier local lab build byte for byte.
+
+| Measurement | Value |
+| --- | --- |
+| `payload.arm` | 627,576 bytes |
+| SHA-256 | `668a445b9909ca0106b338b53ca9cdc215e745a6c92abf877dfdeaa9ba8e16b3` |
+| Separate `NOVA.BIN` in log | 626,224 bytes |
+| Payload `_end` | `0x8fb200`, leaving 62,976 bytes before `0x90a800` |
+| FAR | 1,904 bytes left before `0x800000` |
+
+The two memory regions are independent. Watch FAR separately. Four existing unused variables produced compiler warnings (`lease_n`, `was_open`, `as_any_t` and `fn_saved_u`). A different LLVM version or source revision can produce different bytes. Compare two runs of the **same configuration** first. The upstream NOVA 1.0.0 download has different source and is unsuitable as a reference hash for this fork.
+
+## Troubleshooting
+
+| Symptom | Next step |
+| --- | --- |
+| Missing `gx80_lab.py` or `requirements-fw13.txt` | Check `git branch --show-current` and `pwd`. Use `lab/gx80` and enter `developer/`. |
+| `mksites refused` | You are on the inherited research path. Follow the public build above from a clean clone. Leave the restoration table intact. |
+| Missing Python module, wrong linker or unsupported ARM target | Reapply the platform `PATH`, activate `.venv`, check `command -v clang` and install the pinned wheel. Changing only `CC` does not affect `build.sh`. |
+| Missing input, HTTP error or unexpected SHA-256 | Run `fetch` with network access. If the origin is unavailable, an already verified cache for this revision still works. Stop on a repeated mismatch and check the commit and file. |
+| `already exists` | Pick two fresh names, for example `third` and `fourth`. Keep the previous reports for comparison. |
+| Stale answers, unresolved literal, changed reference, inventory or restoration table | Save stderr, compare your commit with the reference and identify the changed source. Review the conversion against authoritative inputs before changing any pins. Never force a conversion or add guessed answers. |
+| Missing symbol or linker limit | Check the module list, flags and tool versions. Keep the linker assertions. A smaller output file alone does not establish RAM usage. |
+| `cmp` reports a difference | Compare the two reports, then the two TSVs and the first differing offset. Check versions and object order. Reproduce in a clean clone before proposing a change. |
+
+For a useful bug report include OS and architecture, branch and commit, the failing command, first error, tool versions and the two reports when available. Remove local paths and identifying information. Keep camera dumps, card contents and binaries private. [GitHub Actions](../../.github/workflows/gx80-simulator.yml) runs the offline guard tests, downloads the pinned inputs, builds twice and compares the bytes. It publishes no camera file.
