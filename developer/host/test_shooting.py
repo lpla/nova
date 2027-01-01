@@ -38,23 +38,25 @@ class Shooting(unittest.TestCase):
         self.assertEqual(idle["writes"], saved["writes"])
 
     def test_two_cancelled_previews_keep_independent_strength_and_opacity_after_boot(self):
+        # At 80% synthetic Sepia can round back to the film-only table.
+        # These two LUTs remain distinguishable in both catalogues.
         film, saved, trial, original, cancel, preview, restored = boot(
             self.card, ":off " + SHELF + " =Portra_400" + STAR + " S b44 " + TUNE + " =Strength L L b26",
-            LUT + " =Sepia" + STAR + " S b28 =Opacity L L b26" + SAVE,
-            LUT + " =Bleach_bypass P b28", "K400 b22", ":half H b28 :up b145",
+            LUT + " =Bleach_bypass" + STAR + " S b28 =Opacity L L b26" + SAVE,
+            LUT + " =False_colour P b28", "K400 b22", ":half H b28 :up b145",
             ":home b18 S b26 =Classic_Chrome P b28", ":half H b28 :up b145")
         cold, = boot(self.card, "b12")
-        self.assertEqual((trial["live_name"], preview["film"]), ("Bleach bypass", CHROME))
+        self.assertEqual((trial["live_name"], preview["film"]), ("False colour", CHROME))
         self.assertTrue(trial["preview"] and original["original"] and preview["preview"])
         self.assertEqual(len({s["table_sum"] for s in (film, saved, trial, preview)}), 4)
         self.assertEqual(original["table_sum"], saved["table_sum"])
         self.assertEqual(restored["writes"], saved["writes"])
         for state in (saved, cancel, restored, cold):
             self.assertEqual((state["film"], state["strength"]), (PORTRA, 60))
-            self.assertEqual((state["live_name"], state["opacity"]), ("Sepia", 80))
+            self.assertEqual((state["live_name"], state["opacity"]), ("Bleach bypass", 80))
             self.assertEqual(state["table_sum"], saved["table_sum"])
             self.assertEqual((state["films"], state["recent"]), ([PORTRA], [PORTRA]))
-            self.assertEqual((state["luts"], state["lut_recent"]), (["Sepia"], ["Sepia"]))
+            self.assertEqual((state["luts"], state["lut_recent"]), (["Bleach bypass"], ["Bleach bypass"]))
             self.assertFalse(state["preview"] or state["pending"] or state["errors"])
 
     def test_compact_shelf_shutter_cancels_the_tuned_film_preview(self):
