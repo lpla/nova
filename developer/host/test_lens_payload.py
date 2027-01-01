@@ -13,7 +13,9 @@ from payload_vm import HEADER, StubImage
 S2, EVT = 0x01F5D0C8, 0x01F562C0
 CAM, BLOCKED, CARD = 0x01D78CB8, 0x01D78CD8, 0x01D78686
 OLD_FLAG, FLAG, POINTER = 0x01D78BF4, 0x01D78BFC, 0x01FC8DD4
-MODEL = 0x021A1000
+# GX80 1.3, independently observed with the 12–32 mm in live view.
+MODEL = 0x00059000
+FIELD_ZOOM = b"LUMIX G VARIO 12-32/F3.5-5.6  "
 MODE, DIAL, DRIVE = S2 + 0x348, EVT + 0x2A, S2 + 0x37E
 MOVIE, BURST, BUSY = S2 + 0x3D1, S2 + 0x8F7, S2 + 0x474
 OK, NO_LENS, BLOCK, CHANGE, NAME, RANGE, PAUSE = range(7)
@@ -125,6 +127,21 @@ class Lens(unittest.TestCase):
         self.model(b"SIM OTHER", 25, 50)
         self.stable()
 
+    def test_field_zoom_with_padding_and_drive_8(self):
+        self.byte(DRIVE, 8)
+        self.model(FIELD_ZOOM, 12, 32)
+        reads = []
+        def watch(vm, kind, addr, size, value, user):
+            reads.append((addr - MODEL, size))
+        self.d.vm.hook_add(UC_HOOK_MEM_READ, watch, begin=MODEL, end=MODEL + 4095)
+        row = self.stable()
+        self.assertEqual((row.dial, row.mode, row.cam, row.drive), (11, 11, 1, 8))
+        self.assertEqual((row.length, row.name, row.wide, row.tele),
+                         (30, FIELD_ZOOM + b"\0\0", 12, 32))
+        # Stop at the NUL. The gap before the two range fields is not lens data.
+        sample = [(offset, 1) for offset in range(10, 41)] + [(48, 2), (50, 2)]
+        self.assertEqual(reads, sample * 5)
+
     def test_cadence_wrap_gap_and_detach(self):
         self.time = 0xFFFFFE00
         first = self.poll()
@@ -146,10 +163,20 @@ class Lens(unittest.TestCase):
 
     def test_invalid_blocks_never_dereferenced(self):
         self.stable()
-        for addr in (0, 1, (29 << 20) - 2, MODEL + 1, (64 << 20) - 50, 0xFFFFFFFE):
+        # Include the old synthetic location and both aligned neighbours.
+        # Unmapped reads fault in Unicorn. Catch reads on the mapped page too.
+        def unexpected(*_):
+            self.fail("Read from a rejected lens block")
+        hook = self.d.vm.hook_add(UC_HOOK_MEM_READ, unexpected, begin=MODEL, end=MODEL + 4095)
+        for addr in (0, 1, MODEL - 2, MODEL + 1, MODEL + 2, MODEL + 4096,
+                     (29 << 20) - 2, 29 << 20, 0x021A1000, (64 << 20) - 52,
+                     (64 << 20) - 50, 0xFFFFFFFE):
             with self.subTest(pointer=addr):
                 self.d.word(POINTER, addr)
                 self.rejected(BLOCK)
+        self.d.vm.hook_del(hook)
+        self.d.word(POINTER, MODEL)
+        self.stable()
 
     def test_no_partial_identity(self):
         for name in (b"", b"   ", b"ABC\x1f", b"A\x80", b"\x7f", b"Z" * 32):

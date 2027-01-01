@@ -50,16 +50,14 @@ static unsigned lens_read(lens_reading *r, int live)
         !st_card_present() || st_card_busy()) return D13_PAUSE;
     if (!st_lens_attached()) return D13_NO_LENS;
 
-    /* Take all fields from the same block as the generated name getter.
-     * Reject NULL's empty literal, odd alignment, wrap and boundary spills.
-     * The RAM range is the emulator's model, not proof of a valid identity. */
-    const volatile u8 *name = (const volatile u8 *)st_lens_name();
-    u32 base = (u32)name - 10u;
-    if ((base & 1u) || base < (29u << 20) || base > (64u << 20) - 52u) return D13_BLOCK;
-    if (!lens_name_copy(r, name)) return D13_NAME;
+    /* Check the live reference before computing any field address. Only the
+     * exact block verified on GX80 1.3 is known. See docs/gx80/lens.md. */
+    const u32 base = st_lens_block();
+    if (base != NOVA_D13_LENS_BLOCK) return D13_BLOCK;
+    if (!lens_name_copy(r, (const volatile u8 *)(base + 10u))) return D13_NAME;
     r->lens.wide = ST_R16(base + 48u);
     r->lens.tele = ST_R16(base + 50u);
-    if (!st_lens_attached() || name != (const volatile u8 *)st_lens_name() ||
+    if (!st_lens_attached() || st_lens_block() != base ||
         r->mode != (u32)st_mode() || r->dial != (u32)st_mode_dial() ||
         r->cam != (u32)st_cam_mode() || r->drive != (u32)st_drive_raw()) return D13_CHANGE;
     if (st_recording() || !st_card_present() || st_card_busy() ||
@@ -105,7 +103,7 @@ static const char *lens_status(const lens_reading *r, int es)
 {
     switch (r->reason) {
     case D13_NO_LENS: return es ? "Sin objetivo" : "No lens";
-    case D13_BLOCK:   return es ? "Sin bloque válido" : "Invalid block";
+    case D13_BLOCK:   return es ? "Ref. desconocida" : "Unknown reference";
     case D13_CHANGE:  return es ? "Cambio detectado" : "Changed";
     case D13_NAME:    return es ? "Nombre no válido" : "Invalid name";
     case D13_RANGE:   return es ? "Rango no válido" : "Invalid range";

@@ -38,7 +38,9 @@ FWDEF="-DNOVA_FW=$FW"; mkdir -p out out/test
 # Deliberate opt-in. The normal camera build never polls RAM or runs a colour test.
 if [ "$RAM_DIAG" = 1 ]; then
   [ "$FW" = 13 ] && [ -z "$CARD" ] || { echo "RAM_DIAG requires an isolated 1.3 build"; exit 2; }
-  FWDEF="$FWDEF -DNOVA_RAM"
+  # Live 1.3 lens reference verified with a 12-32 mm. This is a comparison
+  # value for D13, specific to this profile, outside the 1.2 relocation map.
+  FWDEF="$FWDEF -DNOVA_RAM -DNOVA_D13_LENS_BLOCK=0x00059000u"
 fi
 CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-pic -mno-unaligned-access -ffunction-sections -fdata-sections -I$SDK -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function $FWDEF"
 # S9 (build 3): the S9-style menu (s9menu + natmenu, built -Os) is always in; theme2 keeps its full 120 KiB pool in FAR.

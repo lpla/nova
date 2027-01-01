@@ -154,9 +154,10 @@ static inline int st_temp_b_kelvin(void) { return ST_R16(0x00040a22u); }   /* re
 
 /* Lens attached (0x293ff4: [0x1d78bf4]==1). CERTAIN code, dump 1. Focal range mm from the lens block. */
 static inline int st_lens_attached(void) { return ST_R8(0x01d78bf4u) == 1; }
-static inline int st_lens_wide_mm(void)  { st_u32 p = ST_R32(0x01fc8dd4u); return p ? ST_R16(p + 0x30) : 0; }
-static inline int st_lens_tele_mm(void)  { st_u32 p = ST_R32(0x01fc8dd4u); return p ? ST_R16(p + 0x32) : 0; }
-static inline const char *st_lens_name(void) { st_u32 p = ST_R32(0x01fc8dd4u); return p ? (const char *)(p + 0x0a) : ""; }
+static inline st_u32 st_lens_block(void) { return ST_R32(0x01fc8dd4u); }
+static inline int st_lens_wide_mm(void)  { st_u32 p = st_lens_block(); return p ? ST_R16(p + 0x30) : 0; }
+static inline int st_lens_tele_mm(void)  { st_u32 p = st_lens_block(); return p ? ST_R16(p + 0x32) : 0; }
+static inline const char *st_lens_name(void) { st_u32 p = st_lens_block(); return p ? (const char *)(p + 0x0a) : ""; }
 /* Focus motor position (0..~5674 for the 25/1.7; not a distance). CERTAIN position, no metres. */
 static inline int st_focus_pos(void)     { return ST_RS16(0x0206e264u + 0x4ca); }
 
