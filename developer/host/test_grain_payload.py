@@ -11,6 +11,84 @@ import unittest
 from payload_vm import StubImage
 
 
+class GrainNotice(unittest.TestCase):
+    """Observe actual menu messages, independently of the shared status string."""
+    # Word indices in the 1.3 config struct (src/feat.h).
+    LIMIT, LEVEL, TYPE = 37, 47, 54
+
+    def setUp(self):
+        d = self.d = StubImage(IMAGE, local=("grain_changed", "limit_changed"))
+        self.cfg = d.symbols["cfg"]
+        self.toasts = []
+        self.writes = []
+        self.video = 0xfff5f7ff
+        self.fault = None
+        self.levels = []
+        d.stub("p_peek32", lambda *_: self.video)
+        d.stub("p_peek16", lambda *_: 0xb510)
+        d.stub("p_code_patch", self.write)
+        d.stub("menu_toast", self.toast)
+        d.stub("grain_state", lambda *_: 0x100)
+        d.stub("grain_set", self.set_level)
+        d.stub("grain_off", lambda *_: 0)
+        d.stub("g9g_hook_set", lambda *_: -1 if self.fault == "lumix" else 0)
+        d.stub("g9g_hook_off", lambda *_: 0)
+
+    def write(self, address, data, size):
+        self.assertEqual(size, 4)
+        self.video = self.d.read(data)
+        self.writes.append((address, self.video))
+
+    def toast(self, msg, ms, unused):
+        text = bytes(self.d.vm.mem_read(msg, 80)).split(b"\0", 1)[0].decode()
+        self.toasts.append((text, ms))
+
+    def set_level(self, level, *_):
+        self.levels.append(level)
+        return -1 if self.fault == "grain" else 0
+
+    def change(self, level, kind):
+        self.d.word(self.cfg + 4 * self.LEVEL, level)
+        self.d.word(self.cfg + 4 * self.TYPE, kind)
+        self.d.call("grain_changed", 0)
+
+    def test_boot_message_is_not_a_grain_result(self):
+        self.d.call("feat_apply_rec_limit")
+        status = self.d.call("feat_status")
+        self.assertEqual(bytes(self.d.vm.mem_read(status, 20)), b"29:59 limit restored")
+        self.change(2, 0)
+        self.assertEqual(self.levels, [1])
+        self.assertEqual(self.toasts, [])
+        self.assertEqual(self.writes, [])
+
+    def test_limit_messages_belong_only_to_the_video_setting(self):
+        for off in (1, 0):
+            self.d.word(self.cfg + 4 * self.LIMIT, off)
+            self.d.call("limit_changed", 0)
+            expected = "29:59 limit removed (takes effect at next recording)" if off else "29:59 limit restored"
+            self.assertEqual(self.toasts, [(expected, 1800)])
+            self.toasts.clear()
+            previous = list(self.writes)
+            for kind in (0, 1):
+                for level in range(5):
+                    self.change(level, kind)
+            self.assertEqual(self.writes, previous)
+            self.assertEqual(self.d.read(self.cfg + 4 * self.LIMIT), off)
+            self.assertEqual(self.toasts, [])
+        self.assertEqual([value for _, value in self.writes], [0xbd102000, 0xfff5f7ff])
+
+    def test_both_warnings_survive_and_do_not_repeat_on_success(self):
+        for stage, message in (("grain", "Grain: firmware bytes differ, left off"),
+                               ("lumix", "Lumix grain: firmware bytes differ, Rough grain used")):
+            self.fault = stage
+            self.change(2, 0)
+            self.assertEqual(self.toasts, [(message, 1400)])
+            self.toasts.clear()
+            self.fault = None
+            self.change(2, 0)
+            self.assertEqual(self.toasts, [])
+
+
 class Grain(unittest.TestCase):
     BASE = 0x21000000
     Y, C, OUT_Y, OUT_C = (0x21001000, 0x21002000, 0x21003000, 0x21004000)
