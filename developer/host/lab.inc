@@ -15,7 +15,7 @@ static int fixture(const char *file) {
     /* A handful of stable menu labels let the same tests drive this catalog
      * and a local release pack. All color data below is synthetic. */
     static const char *const labels[] = {
-        [0] = "Identity (test)", [4] = "Bleach bypass", [5] = "Cool matte",
+        [0] = "Identity (test)", [3] = "Teal & Orange", [4] = "Bleach bypass", [5] = "Cool matte",
         [7] = "Sepia", [10] = "False colour"
     };
     FILE *f=fopen(file,"wb"); if(!f) return 1;
