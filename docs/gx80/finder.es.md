@@ -37,6 +37,14 @@ El registro real de la superficie comunicó 1280 × 720 y 5120 bytes por fila en
 
 El indicador de NOVA también podía cortar su propio marco. En ARM, «Doc Chrome» y el lado izquierdo del 90 % empezaban en x = 208. La [revisión posterior](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) aparta el indicador de los segmentos activos al cambiar las guías, sin cambiar el ajuste de color. Conserva los huecos sobre datos de Panasonic. Ante otra espera agotada registra el número de cierre, el estado del visor, si quedaba dibujo ampliado, el tipo de solicitud y la duración.
 
+## Repetición con el indicador corregido
+
+En la misma GX80 con el diagnóstico de 632.688 bytes, «Doc Chrome» apareció cerca de la esquina superior izquierda del visor sin interrumpir el lado izquierdo del marco al 90 %. En el LCD apareció más cerca del centro, encima del nivel de inclinación. El indicador conserva su tamaño y busca un espacio libre en cada vista. Para distinguir la protección de los controles de Panasonic de una línea ausente, compara el mismo encuadre con y sin datos pulsando DISP brevemente.
+
+El operador confirmó que la etiqueta se leía bien. Tras retirar las guías, repitió dos veces la secuencia de abrir en el LCD, pasar al visor, cerrar allí con medio disparo y volver al LCD. El diagnóstico acumuló tres aperturas y tres cierres en ese arranque. El último cierre tardó 70 ms, incluidos 22 ms de copia, y el máximo fue también 70 ms. Se observaron 26 muestras consecutivas en reposo con el menú cerrado, sin dibujo ampliado pendiente, con el búfer correcto, cero fallos de propiedad y cero esperas agotadas. La recuperación anterior no se repitió en esta serie corta. Su causa sigue abierta.
+
+Para terminar, el operador revisó y amplió una foto ya guardada, volvió al directo y reinició la cámara con la opción activa. Reproducción, ampliación y directo respondieron con normalidad. **Escala del visor** volvió a Off por sí sola. En esta tanda no se probó un disparo nuevo ni se midió la frecuencia del panel.
+
 ## Memoria y refresco
 
 El paso de fila es de 5120 bytes. Las bases son `0x0564cd00` y `0x059d0d00`. Cada superficie ocupa 3.686.400 bytes y la segunda acaba antes de `0x05d54d00`. Se reutiliza la banda de 720 × 48 × 4 = 138.240 bytes. El escalado no reserva un fotograma ni solicita memoria al grupo de reserva de NOVA.

@@ -37,6 +37,14 @@ The actual surface record reported 1280 × 720 and a stride of 5,120 bytes in al
 
 NOVA's own indicator could also interrupt a guide. In ARM, “Doc Chrome” and the left edge of the 90% safe area both started at x = 208. The [follow-up](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) moves the indicator away from active segments on guide changes, leaving colour settings and the native pixel guard intact. Future timeouts record the release number, eye flag, extended footprint, request type and elapsed time.
 
+## Retest with the indicator fix
+
+On the same GX80 with the 632,688-byte diagnostic, “Doc Chrome” appeared near the top left of the finder without interrupting the left edge of the 90% safe area. On the LCD it appeared closer to the centre, above the level gauge. The chip keeps its size and looks for a free position in each layout. To distinguish native control protection from a missing line, compare the same view with and without information using a brief press of DISP.
+
+The operator confirmed the label was legible. With guides off, the operator twice opened on the LCD, moved to the finder, closed there with a half-press and returned to the LCD. The diagnostic counted three acquisitions and three releases on that boot. The final release took 70 ms including a 22 ms copy, and the maximum was also 70 ms. All 26 consecutive idle samples showed the menu closed, the extended footprint released, the expected front buffer, zero ownership violations and zero timeouts. The previous fallback did not recur in this short run. Its cause is still open.
+
+Finally the operator reviewed and magnified an existing photo, returned to live view and power-cycled with scaling enabled. Playback, magnification and live view worked normally. **Scale finder** returned to Off automatically. New capture and panel refresh rate were outside this trial.
+
 ## Memory and refresh
 
 The two OSD buffers begin at `0x0564cd00` and `0x059d0d00`. Each occupies 3,686,400 bytes at 5,120 bytes per row. The second ends just before `0x05d54d00`. Scaling reuses the 720 × 48 × 4 = 138,240-byte band. It needs no additional framebuffer or pool lease.

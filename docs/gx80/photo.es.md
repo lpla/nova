@@ -129,6 +129,8 @@ En el diagnóstico anterior a la corrección, [el menú](../../developer/src/fw.
 
 Desde el LCD, activa **Interfaz → Escala del visor** para el arranque actual. La [guía del visor](finder.es.md) explica qué estilos admiten las guías, cómo comprobar la recuperación tras el cambio de pantalla y cómo repetir las pruebas ARM. En una GX80 1.3 la portada clásica se centró al acercar el ojo y volvió a ocupar el LCD completo al retirarlo. También funcionaron la apertura directamente en el visor, la navegación por Herramientas y el cierre con medio disparo.
 
+Con la imagen 4:3 grande, el operador confirmó el centrado del marco al 90 % y las guías de 2.39:1. DISP recuperó los tramos ocultos por los iconos de Panasonic. Con el ajuste posterior de «Doc Chrome», el indicador quedó fuera del marco y siguió legible en ambas pantallas. Los tres cierres de esa tanda duraron como máximo 70 ms. En la primera versión con escala hubo una recuperación por espera agotada, aún sin causa confirmada.
+
 ## 27 · Reproducción JPEG y receta para XMP
 
 ### Imagen principal a 1×
