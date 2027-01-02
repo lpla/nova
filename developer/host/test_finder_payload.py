@@ -61,7 +61,8 @@ class Finder(unittest.TestCase):
         self.clean, self.invalidate, self.change = [], [], {}
         self.interrupt = None
         self.index = 0
-        d.stub(TICKS, lambda *_: 2000)
+        self.now = 2000
+        d.stub(TICKS, lambda *_: self.now)
         d.stub(CLEAN, lambda dest, n, _: self.clean.append((dest, n)))
         d.stub(INVALIDATE, lambda dest, n, _: self.invalidate.append((dest, n)))
         for addr in (0x2B582C, 0x2B5866, 0x2B5BCC):
@@ -212,6 +213,50 @@ class Finder(unittest.TestCase):
         self.pixels(B, FILL)
         self.assertEqual(d.read(self.s["disp_state_v"]), 0)
         self.assertEqual(d.read(RECORD + 12) >> 16, 1)
+
+    def present_after_close(self):
+        d = self.d
+        d.word(self.s["disp_sync_on"], 0)
+        self.assertEqual(d.call("disp_swap_pre", 7, HEADER, 0x972532), 1)
+        d.word(HEADER, 1)
+        self.run_arm("disp_swap_post", 7, HEADER, 0x972532)
+        self.assertEqual(d.read(self.s["disp_state_v"]), 0)
+
+    def test_present_just_before_deadline_across_tick_wrap(self):
+        d, stats = self.d, self.s["disp_st"]
+        self.render(10)
+        self.now = 0xFFFFFC00
+        d.call("disp_release", 1, 0)
+        self.byte(EYE, 0)
+        self.now = (self.now + 1499) & 0xFFFFFFFF
+        self.run_arm("disp_poll", self.now)
+        self.assertEqual(d.read(self.s["disp_state_v"]), 2)
+        self.present_after_close()
+        self.run_arm("disp_poll", self.now + 1)
+        self.assertEqual((d.read(stats + 24), d.read(stats + 28)), (1, 0))
+        self.assertEqual((d.read(stats + 40), d.read(stats + 44)), (1499, 1499))
+        self.pixels(A, FILL)
+        self.pixels(B, FILL)
+
+    def test_late_present_after_finder_to_lcd_timeout_only_releases_once(self):
+        d, stats = self.d, self.s["disp_st"]
+        self.render(10)
+        d.call("disp_release", 1, 0)
+        self.byte(EYE, 0)
+        self.now += 1500
+        self.run_arm("disp_poll", self.now)
+        self.assertEqual(d.read(self.s["disp_state_v"]), 0)
+        self.pixels(A, bytes(SIZE))
+        self.now += 1
+        self.clean.clear()
+        self.present_after_close()
+        self.run_arm("disp_poll", self.now)
+        self.assertEqual((d.read(stats + 24), d.read(stats + 28)), (1, 1))
+        self.assertEqual(struct.unpack("<5I", d.vm.mem_read(stats + 212, 20)),
+                         (1, 0, 1, 1, 1500))
+        self.assertEqual(self.clean, [])
+        self.pixels(A, bytes(SIZE))
+        self.pixels(B, FILL)
 
     def test_second_front_timeout(self):
         d = self.d

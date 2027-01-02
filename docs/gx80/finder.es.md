@@ -60,6 +60,12 @@ Cada perfil se compiló dos veces desde [4a83e91](https://github.com/lpla/nova/c
 
 [El control de pantalla](../../developer/src/disp.c) comprueba el registro de superficie, los dos identificadores, el índice, la dirección activa y la propiedad del búfer. Desde la revisión del indicador, también se verifican ancho, altura y paso de fila antes de ampliar. El cambio de salida invalida las diez bandas en la siguiente vuelta del menú, aunque el contenido sea idéntico. Cada banda de visor ocupa 72 filas. En un dibujo parcial se limpian en caché solo las filas enviadas. Se conserva el repintado preventivo de un segundo. Al volver al LCD se retira la parte sobrante. El cierre normal copia la imagen completada por Panasonic al búfer liberado. En una espera agotada o un reinicio solo se limpia una superficie si sigue siendo la prevista.
 
+## Cierre al cambiar del visor al LCD
+
+En los dos perfiles ARM de 1.3, una presentación a los 1.499 ms finaliza el cierre una sola vez, incluso si el reloj de 32 bits vuelve a cero en mitad de la espera. Si no llega a tiempo, a los 1.500 ms NOVA limpia la superficie ampliada aunque el sensor ya indique LCD. Una presentación a los 1.501 ms deja intacto el segundo búfer y no vuelve a contar el cierre. Los tiempos se inyectan en el emulador.
+
+Estos casos prueban la recuperación. Sigue pendiente explicar la espera observada en la cámara. El umbral continúa en 1.500 ms. Para buscar el desencadenante, separar cierres en LCD, en visor y al pasar de visor a LCD. Comparar × y medio disparo, con y sin escala donde sea posible. Registrar el número de cierres, las recuperaciones y el máximo de los cierres normales por serie.
+
 ## Cómo repetir la prueba
 
 Desde `developer/`, después de [compilar los dos perfiles](README.es.md), usa los nombres del flujo de integración o sustitúyelos por tus directorios.

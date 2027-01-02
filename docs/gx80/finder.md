@@ -60,6 +60,12 @@ Two builds per profile at [4a83e91](https://github.com/lpla/nova/commit/4a83e91d
 
 [Display ownership](../../developer/src/disp.c) checks the surface record, buffer pair, index, active address and ownership before projecting a band. The indicator revision also verifies width, height and stride before scaling. A screen change triggers a full repaint on the next menu iteration even when the band hashes match. Each finder band occupies 72 rows. Partial updates clean only the rows sent. The existing once-per-second precautionary redraw remains. The return to the LCD clears the extended area. Normal release copies the complete Panasonic frame back into the released buffer. Timeout and restart cleanup require the expected surface to be current.
 
+## Closing while switching from finder to LCD
+
+On both linked 1.3 ARM profiles, a present at 1,499 ms completes a single release, even when the 32-bit clock wraps during the wait. With no present by 1,500 ms, NOVA clears the extended surface even though the sensor now reports LCD. A late present at 1,501 ms leaves the other buffer intact and does not count a second release. The emulator supplies these clock values.
+
+These cases cover recovery. The cause of the one timeout on the camera is still unknown. The threshold remains 1,500 ms. For follow-up, separate LCD, finder and finder-to-LCD closures. Compare × and half-press, with scaling on and off where applicable. Record releases, timeouts and the maximum normal release delay for each series.
+
 ## Reproducing the checks
 
 From `developer/`, after [building both profiles](build-13.md), use the CI directory names below or substitute your own.
