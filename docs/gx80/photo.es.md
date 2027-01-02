@@ -79,7 +79,38 @@ Activa el indicador de estado en directo y **Interfaz → Indicador compacto**. 
 
 El diseño reutiliza los 176 × 28 píxeles existentes. Respeta los mensajes temporales, Synchro Scan y el indicador de pausa. Con ajuste de tono activo o el límite de grabación desactivado se conserva la indicación clásica. El emulador verifica que cambiar el indicador mantiene la misma tabla de color y que desactivarlo también oculta la pausa persistente. El aviso transitorio de la acción se mantiene.
 
-En cámara falta comprobar la posición en LCD y visor. Alterna LVF con una película sola y con película más LUT. Repite con las guías, área segura y los dos modos de información de Panasonic. Comprueba los bordes, la batería y que no queden restos al abrir el menú, reproducir una foto o apagar el indicador.
+**Para encuadrar con las guías de NOVA, usa la pantalla trasera.** En el visor de la GX80 probada, las líneas de 2.39:1 y el área segura del 90 % quedan dentro de una ventana pequeña y no coinciden con la imagen. Si trabajas con el visor, deja **Overlays → Frame guide** y **Safe area** en **Off**. El texto y la batería siguen siendo legibles.
+
+### Pruebas en una GX80 con firmware 1.3
+
+| Comprobación | Resultado comunicado por el operador |
+| --- | --- |
+| Classic Chrome al 80 %, sin LUT | Nombre amarillo y tres barras. Cambia la posición aparente al pasar al visor, sin tapar la información de Panasonic. |
+| Reproducción y ampliación | Desaparece el indicador. Al volver al directo se ve una sola copia limpia en pantalla y visor. |
+| DISP con y sin datos | Una sola etiqueta legible en ambas vistas con imagen, tanto en LCD como en el visor. |
+| Classic Chrome con Bleach bypass | Se leen «Classic Chr…» en amarillo y «Bleach byp…» en blanco, con la batería a la derecha. |
+| Retirada de guías y de la LUT, indicador de estado apagado | Ni líneas ni etiqueta en ninguna de las dos pantallas. |
+| Recuperación de los ajustes originales | Con **Status chip in live view** en **On** e **Indicador compacto** en **Off**, vuelve «Doc Chrome». Sigue activa Classic Chrome al 80 % sin LUT. |
+
+Esta tanda utilizó fotos anteriores para comprobar la reproducción. No se hicieron disparos nuevos. Confirmar una LUT puede moverla al primer puesto de Recientes.
+
+### Menú reducido y guías desalineadas en el visor
+
+La [incidencia #55](https://github.com/frxncyyy/nova/issues/55) incluye [otra confirmación en una GX80 1.3 con S9](https://github.com/frxncyyy/nova/issues/55#issuecomment-7890689846). En la unidad probada también afecta a la portada clásica. El operador recuerda el síntoma desde el principio de las pruebas. Las comprobaciones anteriores de recuperación del visor verificaban la vuelta al directo.
+
+1. En directo de foto, abre NOVA manteniendo MENU/SET en el LCD. Acerca el ojo al visor con el menú abierto. La portada completa, incluida la × y la ayuda inferior, queda en la esquina superior izquierda. Fuera se ve el directo.
+2. Retira el ojo. La portada vuelve a ocupar toda la pantalla trasera. Cierra con medio disparo, suelta y abre NOVA directamente en el visor. Se repite la ventana pequeña.
+3. Repite con el indicador compacto apagado. El resultado es el mismo. En esta unidad, al abrir el menú de Panasonic con un toque breve, este ocupa todo el visor.
+4. Sin disparar, compara **Frame guide → 2.39:1** y **Safe area → 90% (action)** en ambos destinos. Comprueba el encuadre y retira ambas opciones al terminar.
+
+**Qué comprueba ARM.** La [prueba del programa enlazado](../../developer/host/test_hud_payload.py) verifica los píxeles de los textos y la batería, los límites del búfer, el cambio de vista, un obstáculo táctil simulado y la retirada de las guías. Desde `developer/`, para los perfiles de CI, ejecuta estas órdenes.
+
+```sh
+python3 host/test_hud_payload.py out/gx80-fw13/first
+python3 host/test_hud_payload.py out/gx80-fw13/ram-a
+```
+
+En el diagnóstico probado, [el menú](../../developer/src/fw.c) entrega bandas a [g_present](../../developer/src/gfx.c) sobre una superficie lógica de 720 × 480. En una imagen 4:3 simulada, [las guías](../../developer/src/ovl.c) pidieron los mismos 20 segmentos de encuadre y 16 de área segura al alternar LCD y visor. El emulador no reproduce cómo Panasonic proyecta esa superficie. Antes de cambiar la escala hay que medir el área visible y el origen de la imagen en cada salida. La distancia en memoria entre filas no indica el ancho visible.
 
 ## 27 · Reproducción JPEG y receta para XMP
 
