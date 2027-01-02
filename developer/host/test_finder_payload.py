@@ -39,7 +39,7 @@ def pattern(index, delta):
 
 class Finder(unittest.TestCase):
     def setUp(self):
-        d = self.d = StubImage(IMAGE, local=("render", "menu_surface_changed", "nova_S", "band", "dead"))
+        d = self.d = StubImage(IMAGE, local=("render", "menu_surface_changed", "nova_S", "band", "dead", "pg_disp"))
         self.s = d.symbols
         self.assertEqual(B - A, SIZE)
         base = A & ~4095
@@ -106,6 +106,16 @@ class Finder(unittest.TestCase):
             return b"".join(pattern(i, self.change.get(i, 0))[2] for i in range(10))
         return (b"".join(row + outside * (STRIDE - len(row)) for i in range(10)
                          for row in pattern(i, self.change.get(i, 0))[1]) + outside * (240 * STRIDE))
+
+    def test_setting_is_an_experimental_session_toggle(self):
+        d = self.d
+        # See struct page and struct item in menu.h. Check the linked descriptor
+        # as well as the renderer, so a missing menu row cannot go unnoticed.
+        page = self.s["pg_disp"]
+        rows = [d.read(page + 8) + i * 52 for i in range(d.read(page + 12))]
+        toggle, = [r for r in rows if d.read(r + 8) == self.s["finder_scale"]]
+        self.assertEqual(d.vm.mem_read(d.read(toggle), 13), b"Scale finder\0")
+        self.assertEqual(d.vm.mem_read(toggle + 4, 2), bytes((0, 1)))  # IT_TOGGLE, FL_EXP
 
     def test_idle_partial_switch_and_return(self):
         d = self.d
@@ -184,15 +194,21 @@ class Finder(unittest.TestCase):
         d = self.d
         self.render(10)
         self.clean.clear()
+        d.word(self.s["disp_sync_on"], 0)
+        self.assertEqual(d.call("disp_swap_pre", 7, HEADER, 0x972532), 0)  # frozen
+        self.assertEqual(d.read(HEADER), 0)
         self.byte(EYE, 0)  # hand back before any LCD repaint
-        d.word(self.s["disp_state_v"], 3)
+        d.call("disp_release", 1, 0)
+        self.assertEqual(d.call("disp_swap_pre", 7, HEADER, 0x972532), 1)
+        self.assertEqual(d.read(self.s["disp_state_v"]), 3)
         d.word(HEADER, 1)
-        self.run_arm("disp_swap_post", 7, HEADER, 0)
+        self.run_arm("disp_swap_post", 7, HEADER, 0x972532)
         self.assertEqual(self.invalidate, [(B + y * STRIDE, STRIDE) for y in range(HEIGHT)])
         self.assertEqual(self.clean, [(A + y * STRIDE, STRIDE) for y in range(HEIGHT)])
         self.pixels(A, FILL)
         self.pixels(B, FILL)
         self.assertEqual(d.read(self.s["disp_state_v"]), 0)
+        self.assertEqual(d.read(RECORD + 12) >> 16, 1)
 
     def test_second_front_timeout(self):
         d = self.d

@@ -90,6 +90,12 @@ class Language(unittest.TestCase):
         self.raw = good
         self.check(5, b"Hola")
 
+    def test_finder_control(self):
+        self.check(5, b"Hola")
+        self.d.vm.mem_write(HEADER, b"Scale finder\0")
+        address = self.d.call("tr", HEADER)
+        self.assertEqual(self.d.vm.mem_read(address, 17), b"Escala del visor\0")
+
 
 if __name__ == "__main__":
     IMAGE = Path(sys.argv.pop(1))
