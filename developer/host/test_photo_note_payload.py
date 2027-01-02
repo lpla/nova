@@ -30,6 +30,8 @@ class PhotoNote(unittest.TestCase):
         return bytes(self.d.vm.mem_read(ptr, 16)).split(b"\0")[0]
 
     def note(self):
+        # photo_save appends to the caller's NUL-terminated CFG buffer.
+        self.d.vm.mem_write(self.OUTPUT, b"\0")
         end = self.d.call("photo_save", self.OUTPUT, self.OUTPUT + 512)
         self.assertTrue(self.OUTPUT <= end < self.OUTPUT + 512)
         return bytes(self.d.vm.mem_read(self.OUTPUT, end - self.OUTPUT))
