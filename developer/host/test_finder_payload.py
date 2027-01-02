@@ -238,6 +238,36 @@ class Finder(unittest.TestCase):
         self.pixels(A, FILL)
         self.pixels(B, FILL)
 
+    def test_close_ignores_loop_timestamp_from_before_release(self):
+        d, stats = self.d, self.s["disp_st"]
+        d.call("disp_release", 1, 0)
+        # nova_task sampled this tick before dispatching the key that closed the menu.
+        self.run_arm("disp_poll", self.now - 1)
+        self.assertEqual(d.call("disp_front"), A)
+        self.assertEqual(self.clean, [])
+        self.now += 70
+        self.present_after_close()
+        self.assertEqual((d.read(stats + 24), d.read(stats + 28)), (1, 0))
+        self.assertEqual(d.read(stats + 40), 70)
+        self.pixels(A, FILL)
+        self.pixels(B, FILL)
+
+    def test_handover_ignores_stale_tick_but_still_times_out_across_wrap(self):
+        d, stats = self.d, self.s["disp_st"]
+        self.now = 0xFFFFFFFA
+        d.call("disp_release", 2, 1)
+        for delta in (-10, 0, 1499):
+            self.run_arm("disp_poll", (self.now + delta) & 0xFFFFFFFF)
+            self.assertEqual(d.call("disp_front"), A)
+            self.assertEqual(self.clean, [])
+        self.run_arm("disp_poll", (self.now + 1500) & 0xFFFFFFFF)
+        self.assertEqual(d.call("disp_owned"), 0)
+        self.assertEqual((d.read(stats + 24), d.read(stats + 28)), (1, 1))
+        self.assertEqual(struct.unpack("<5I", d.vm.mem_read(stats + 212, 20)),
+                         (1, 1, 0, 2, 1500))
+        self.assertEqual(len(self.clean), 480)
+        self.pixels(B, FILL)
+
     def test_late_present_after_finder_to_lcd_timeout_only_releases_once(self):
         d, stats = self.d, self.s["disp_st"]
         self.render(10)

@@ -361,7 +361,12 @@ void disp_poll(u32 now)
     if (state == DISP_OWN) {
         u32 sh = p_peek32(SHADOW_D) & ~0x10000000u; DS.shadow_checks++; DS.shadow_last = sh;
         if (sh != F) viol(&DS.v_shadow);
-        if (rel_req && now - rel_t0 >= DISP_REL_TIMEOUT_MS) {            /* the GUI task presented nothing: hand back from here */
+        if (rel_req) {
+            /* nova_task samples now before processing keys. A close in this loop can
+             * start a tick later. Ignore a backwards interval, but allow tick wrap. */
+            u32 elapsed = now - rel_t0;
+            if (elapsed < DISP_REL_TIMEOUT_MS || elapsed >= 0x80000000u) return;
+            /* The GUI task presented nothing: hand back from here. */
             state = DISP_RELEASING; DMB(); wait_gui();
             u32 f = F;
             /* no GPU sync from this task: clear our pixels (transparent) instead of copying a frame that may be half drawn */
@@ -374,7 +379,7 @@ void disp_poll(u32 now)
                 DS.timeout_finder = (u32)hud_finder();
                 DS.timeout_wide = wide_front == f;
                 DS.timeout_reason = rel_req;
-                DS.timeout_ms = now - rel_t0;
+                DS.timeout_ms = elapsed;
 #endif
                 clear_frame(f);
                 hud_buffer_lost(f);
