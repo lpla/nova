@@ -82,6 +82,8 @@ const char *tr(const char *en)
              "Con el indicador activo, muestra película, LUT y barras de batería"},
             {"Long presses", "Pulsaciones largas"},
             {"Hold Fn1", "Mantener Fn1"}, {"Hold Fn2", "Mantener Fn2"},
+            {"Disabled on 1.3. A tap can open filters instead of Post Focus",
+             "Desactivado en 1.3. Un toque puede abrir filtros en vez de Post Focus"},
             {"Hold Fn3", "Mantener Fn3"}, {"Hold Fn4", "Mantener Fn4"},
             {"Identify Fn3", "Identificar Fn3"}, {"Identify Fn4", "Identificar Fn4"},
             {"Ready", "Lista"}, {"Unassigned", "Sin asignar"},

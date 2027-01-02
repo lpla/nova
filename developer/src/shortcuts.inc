@@ -1,7 +1,9 @@
 /* Only the key task touches the pending gesture. The menu task owns actions
  * and identification. No SD access, menu calls or colour changes in a scan. */
 int quick_fn[4];
-static u32 fn_bits[4] = {K_FN1, K_FN2};
+/* Never capture a disabled key, even if a stale action survives in RAM.
+ * K_FN1 remains reserved during Fn3/Fn4 identification. */
+static u32 fn_bits[4] = {QUICK_FN1_ENABLED ? K_FN1 : 0, K_FN2};
 static u32 captured;
 static int ticks_held, shortcut, pulse_left;
 

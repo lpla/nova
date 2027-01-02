@@ -19,21 +19,24 @@ class Keys(unittest.TestCase):
         d.word(APP, 1)
         d.word(SCREEN, 0x1001)
         d.word(self.s["nova_boot"] + 4, 4)
-        d.word(self.s["quick_fn"], 1)
         d.word(self.s["quick_fn"] + 4, 2)
         self.native = self.recording = 0
         d.stub("s9_native_active", lambda *_: self.native)
         d.stub("p_recording", lambda *_: self.recording)
         d.stub("feat_webcam_running", lambda *_: 0)
 
-    def scan(self, key):
+    def scan_words(self, first, second):
         d = self.d
         d.word(self.s["nova_S"] + 28, 0)  # GUI heartbeat
-        d.word(HEADER, key)
-        d.word(HEADER + 4, key)
+        d.word(HEADER, first)
+        d.word(HEADER + 4, second)
         d.call("key_after", HEADER)
-        self.assertEqual(d.read(HEADER), d.read(HEADER + 4))
-        return d.read(HEADER)
+        return d.read(HEADER), d.read(HEADER + 4)
+
+    def scan(self, key):
+        first, second = self.scan_words(key, key)
+        self.assertEqual(first, second)
+        return first
 
     def events(self):
         return [self.d.read(self.s["q_keys"] + 4 * i)
@@ -44,14 +47,26 @@ class Keys(unittest.TestCase):
         self.scan(0)
         self.assertEqual([self.scan(FN2) for _ in range(54)], [0] * 54)
         self.assertEqual([self.scan(0) for _ in range(9)], [FN2] * 8 + [0])
-        self.assertEqual([self.scan(FN1) for _ in range(88)], [0] * 88)
+        self.assertEqual([self.scan(FN2) for _ in range(88)], [0] * 88)
         self.assertEqual(self.events(), [])
         self.assertEqual([self.scan(0) for _ in range(9)], [0] * 9)
-        self.assertEqual(self.events(), [0x80000011])
+        self.assertEqual(self.events(), [FILM_EVENT])
+
+    def test_fn1_direct_even_with_stale_shortcut(self):
+        # A re-created Fn1 pulse can open filters instead of Post Focus on 1.3.
+        # Assert unmodified samples, including when the two input words differ.
+        self.d.word(self.s["quick_fn"], 5)  # Old Recall film tuning action
+        for duration in (1, 6, 54, 55, 100):
+            with self.subTest(duration=duration):
+                for i in range(duration):
+                    sample = (FN1, FN1 if i else 0)
+                    self.assertEqual(self.scan_words(*sample), sample)
+                self.assertEqual([self.scan(0) for _ in range(9)], [0] * 9)
+                self.assertEqual(self.events(), [])
 
     def test_interrupted_gestures_do_not_replay(self):
-        self.assertEqual(self.scan(FN1), 0)
-        self.assertEqual(self.scan(FN1 | 3), 3)
+        self.assertEqual(self.scan(FN2), 0)
+        self.assertEqual(self.scan(FN2 | 3), 3)
         self.assertEqual(self.scan(0), 0)
         self.assertEqual(self.scan(FN2), 0)
         self.native = 1
@@ -59,9 +74,9 @@ class Keys(unittest.TestCase):
         self.native = 0
         self.assertEqual(self.scan(0), 0)
         self.recording = 1
-        self.assertEqual(self.scan(FN1), FN1)
+        self.assertEqual(self.scan(FN2), FN2)
         self.recording = 0
-        self.assertEqual(self.scan(FN1), FN1)
+        self.assertEqual(self.scan(FN2), FN2)
         self.assertEqual(self.scan(0), 0)
         self.assertEqual(self.events(), [])
 

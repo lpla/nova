@@ -1639,7 +1639,8 @@ extern int og_uv; void og_uv_changed(void);
 /* settings that are not fields of cfg: {key, variable, min, max, default} */
 #define EXTRA_ITEMS(X) X(large_text, menu_large_text, 0, 1, 0) X(contrast_ui, menu_contrast, 0, 1, 0) \
     X(compact_chip, compact_chip, 0, 1, 0) \
-    X(hold_fn1, quick_fn[0], 0, QUICK_RECALL, 0) X(hold_fn2, quick_fn[1], 0, QUICK_RECALL, 0) \
+    X(hold_fn1, quick_fn[0], 0, QUICK_FN1_ENABLED ? QUICK_RECALL : QUICK_OFF, 0) \
+    X(hold_fn2, quick_fn[1], 0, QUICK_RECALL, 0) \
     X(hold_fn3, quick_fn[2], 0, QUICK_RECALL, 0) X(hold_fn4, quick_fn[3], 0, QUICK_RECALL, 0) \
     X(touch_ctl, menu_touch_on, 0, 1, 1) X(og_uv, og_uv, 0, 1, 0) X(webcam_hud, ucam_hud_on, 0, 1, 0) \
     X(lut_strength, ui_lut_strength, 0, 100, 100) X(film_wb, film_wb_on, 0, 1, 1) X(wb_ab, wb_shift_ab, -12, 12, 0) X(wb_gm, wb_shift_gm, -12, 12, 0)

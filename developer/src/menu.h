@@ -25,6 +25,13 @@ void menu_open(void); void menu_close(void); int menu_is_open(void);
 void menu_open_classic(void);                          /* S9 (build 3): NOVA's own menu even when the S9 style is on (held MENU) */
 void menu_key(u32 pressed_mask, u32 held_mask);        /* newly pressed keys / all held keys (for repeat) */
 enum { QUICK_OFF, QUICK_COLOUR, QUICK_FILM, QUICK_LUT, QUICK_TUNE, QUICK_RECALL };
+/* On a GX80 1.3 a replayed Fn1 tap opened filters instead of Post Focus.
+ * The host models the 1.3 policy. Keep the 1.2 profile unchanged. */
+#if defined(CUBE_HOST) || NOVA_FW == 13
+#define QUICK_FN1_ENABLED 0
+#else
+#define QUICK_FN1_ENABLED 1
+#endif
 extern int quick_fn[4];
 void quick_reset(void);
 int quick_scan(u32 *keys, u32 combo, int may_start);
