@@ -5,6 +5,7 @@
 # entries, so the journal was full at the fourth and later writes were no longer undone.   sh test/boot/journal_check.sh
 set -e
 cd "$(dirname "$0")/../.."; T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
 { cat <<'C'
 #include <stdio.h>
 typedef unsigned int u32; typedef unsigned char u8;
@@ -42,5 +43,6 @@ int main(void)
 }
 C
 } > "$T/t.c"
-grep -q '&mem\[a - BASE\]' "$T/t.c" || { echo "journal_check: nj_note was not found in src/fw.c as expected"; rm -rf "$T"; exit 2; }
-${CC:-cc} -O2 -w -o "$T/t" "$T/t.c" && "$T/t"; r=$?; rm -rf "$T"; exit $r
+grep -q '&mem\[a - BASE\]' "$T/t.c" || { echo "journal_check: nj_note was not found in src/fw.c as expected"; exit 2; }
+${CC:-cc} -O2 -Wall -Wextra -o "$T/t" "$T/t.c"
+"$T/t"
