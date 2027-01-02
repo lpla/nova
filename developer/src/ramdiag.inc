@@ -16,6 +16,7 @@ void ram_reset(void)
     volatile ucam_hdr *h = ucam_ram_header();
     if (h) { h->ram[31] = 0; h->grain[6] = 0; }
     grain_reset();
+    lens_reset();
     u32 epoch = R.epoch + 1;
     p_memset(&monitor, 0, sizeof monitor);
     R.epoch = epoch;
@@ -216,6 +217,7 @@ static void ram_publish(volatile ucam_hdr *h)
 
 void ram_poll(u32 now)
 {
+    lens_input(now);
     if (R.seq && now - R.tick < 250u) return;
     volatile ucam_hdr *h = ucam_ram_header();
     if (!h) return;
@@ -223,8 +225,7 @@ void ram_poll(u32 now)
     R.battery = (u32)p_battery_bars();
     int rec = p_recording();
     int live = !rec && p_plain_shooting() && p_arena_free();
-    if (g_open && stk[sp].scr == SC_APP && app_draw == lens_draw)
-        lens_sample(now, live && h->state == UCAM_ST_OFF);
+    lens_poll(now, live && h->state == UCAM_ST_OFF && !measuring());
     u32 r[3] = {0, 0, 0};
     int valid = 0;
     if (!live) ram_abort(RAM_MODE);

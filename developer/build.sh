@@ -57,7 +57,7 @@ one() {   # $1 = flavour (release|test), $2 = output dir
     case $f in rolls|library|pages|menu|i18n) X="$X -Os";; esac
     # Keep the Spanish block even with LLVM 18. Leave grain, colour and
     # webcam optimisation identical to the regular build.
-    if [ "$RAM_DIAG" = 1 ]; then case $f in g9_camset|g9menu|ui) X="$X -Os";; esac; fi
+    if [ "$RAM_DIAG" = 1 ]; then case $f in g9_camset|g9menu|g9_night|ui) X="$X -Os";; esac; fi
     [ -f src/$f.c ] && clang $CF $FX $X -c src/$f.c -o $T/$f.o & done; wait
   clang $CF $FX -c src/tramp.S -o $T/tramp.o
   ld.lld -T nova.ld --defsym=NOVA_BASE=$BASE --gc-sections $LU $T/*.o -o $T/nova.elf
