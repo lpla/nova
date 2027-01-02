@@ -20,18 +20,37 @@ With the [previous diagnostic](https://github.com/lpla/nova/commit/0269469e2c9f7
 
 For that finder style, seven distinct menu frame numbers gave draw times of 74–84 ms, median 79 ms. The final observation showed five acquisitions, five releases, no timeout and a maximum release time of 81 ms. These are counter snapshots. Neither the sample interval nor NOVA's draw time measures the panel scan rate.
 
+## First scaling trial on one GX80
+
+With the [632,928-byte diagnostic](https://github.com/lpla/nova/commit/4a83e91ddc78f374254ec4ae3b02e06c2c4fce91), the operator confirmed a centred classic home screen in the finder and a full rear LCD on return. Opening directly in the finder, scrolling Tools, closing and cleaning both displays worked. With the full-height 4:3 image, the 90% action safe area and 2.39:1 lines were centred. Hiding Panasonic information with DISP restored the line segments that overlapped its icons.
+
+| Finder home screen, ten bands | Previous | Scaling on |
+| --- | ---: | ---: |
+| Distinct redraws sampled | 7 | 7 |
+| Total time, median (range) | 79 ms (74–84) | 76 ms (70–82) |
+| Median conversion and presentation | 11 ms | 23 ms |
+| Median cache cleaning | 2 ms | 4 ms |
+
+Presentation cost increased. Generating the content took less time in the second sample. Two short series on separate boots cannot establish a speedup. Stage medians are calculated independently.
+
+The actual surface record reported 1280 × 720 and a stride of 5,120 bytes in all 28 finder and 27 LCD samples. Every sample matched the active buffer. The isolated final release took 60 ms including 22 ms for the copy. Eleven acquisitions and eleven releases showed no address mismatch or dead-task recovery. **One of the first ten releases reached the 1,500 ms timeout** and used fallback cleanup. The maximum of 143 ms covers only normal releases. The measured version did not identify which output or event preceded the timeout.
+
+NOVA's own indicator could also interrupt a guide. In ARM, “Doc Chrome” and the left edge of the 90% safe area both started at x = 208. The [follow-up](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) moves the indicator away from active segments on guide changes, leaving colour settings and the native pixel guard intact. Future timeouts record the release number, eye flag, extended footprint, request type and elapsed time.
+
 ## Memory and refresh
 
 The two OSD buffers begin at `0x0564cd00` and `0x059d0d00`. Each occupies 3,686,400 bytes at 5,120 bytes per row. The second ends just before `0x05d54d00`. Scaling reuses the 720 × 48 × 4 = 138,240-byte band. It needs no additional framebuffer or pool lease.
 
 | macOS with LLVM 23.1.8 | SD component | Space before restart journal | FAR free | NOVA.BIN headroom |
 | --- | ---: | ---: | ---: | ---: |
-| Standard | 623,444 B | 105,984 B | 1,904 B | 58,368 B |
-| RAM diagnostic | 632,928 B | 95,744 B | 1,904 B | 47,616 B |
+| First version, standard | 623,444 B | 105,984 B | 1,904 B | 58,368 B |
+| First version, RAM diagnostic | 632,928 B | 95,744 B | 1,904 B | 47,616 B |
+| Indicator fix, standard | 623,204 B | 106,496 B | 1,904 B | 58,368 B |
+| Indicator fix, RAM diagnostic | 632,688 B | 95,744 B | 1,904 B | 48,128 B |
 
-Two builds per profile at [4a83e91](https://github.com/lpla/nova/commit/4a83e91ddc78f374254ec4ae3b02e06c2c4fce91) matched in binary, symbols, report and all 703 rewrites. Allowing 26,100 bytes for the test language block leaves 69,644 bytes before the journal in the diagnostic SD component. These are independent linker limits. Free memory in Panasonic's allocator is a separate measurement.
+Two builds per profile at [4a83e91](https://github.com/lpla/nova/commit/4a83e91ddc78f374254ec4ae3b02e06c2c4fce91) and two at [75c8917](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) matched within each pair in binary, symbols, report and all 703 rewrites. Allowing 26,100 bytes for the test language block leaves 69,644 bytes before the journal in the diagnostic SD component. These are independent linker limits. Free memory in Panasonic's allocator is a separate measurement.
 
-[Display ownership](../../developer/src/disp.c) checks the surface record, buffer pair, index, active address and ownership before projecting a band. A screen change triggers a full repaint on the next menu iteration even when the band hashes match. Each finder band occupies 72 rows. Partial updates clean only the rows sent. The existing once-per-second precautionary redraw remains. The return to the LCD clears the extended area. Normal release copies the complete Panasonic frame back into the released buffer. Timeout and restart cleanup require the expected surface to be current.
+[Display ownership](../../developer/src/disp.c) checks the surface record, buffer pair, index, active address and ownership before projecting a band. The indicator revision also verifies width, height and stride before scaling. A screen change triggers a full repaint on the next menu iteration even when the band hashes match. Each finder band occupies 72 rows. Partial updates clean only the rows sent. The existing once-per-second precautionary redraw remains. The return to the LCD clears the extended area. Normal release copies the complete Panasonic frame back into the released buffer. Timeout and restart cleanup require the expected surface to be current.
 
 ## Reproducing the checks
 
@@ -45,7 +64,7 @@ for profile in first ram-a; do
 done
 ```
 
-[Unicorn](../../developer/host/test_finder_payload.py) runs the linked ARM program with deterministic test bands and synthetic memory. It compares every pixel including zero-alpha colours and checks guards and the neighbouring buffer. Cases include both styles, zero unchanged bands sent, three changed bands, mid-frame interruption, mismatched scan-out, screen changes, hand-back, timeout, warm restart and native controls. GPU behaviour, physical timings, power and optics require the camera.
+[Unicorn](../../developer/host/test_finder_payload.py) runs the linked ARM program with deterministic test bands and synthetic memory. It compares every pixel including zero-alpha colours and checks guards and the neighbouring buffer. Cases include both styles, zero unchanged bands sent, three changed bands, mid-frame interruption, mismatched scan-out, screen changes, hand-back, timeout, warm restart and native controls. The [guide suite](../../developer/host/test_hud_payload.py) exercises 540 combinations per profile across four aspect ratios, nine guide settings, three safe area settings and five display states in sequence. GPU behaviour, physical timings, power and optics require the camera.
 
 1. In P or A with single drive, USB, Wi-Fi and HDMI disconnected, set 4:3 and the finder style with information over the full-height image. Enable **Scale finder** on the LCD. Return to the home screen and bring your eye to the finder and back. Check the four edges, close icon and footer. Half-press to close.
 2. Open NOVA directly in the finder. Navigate and return. Check the right and bottom edges after closing. Alternate with the rear LCD. Stop on warnings, a persistent black display or loss of control.
