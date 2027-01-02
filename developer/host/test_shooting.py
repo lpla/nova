@@ -4,8 +4,11 @@ H is a single menu event. :half, :full and :up hold/release raw contacts.
 These tests do not capture photos or model the camera's image pipeline.
 """
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 from test_library import CHROME, LUT, PORTRA, SAVE, SHELF, STAR, TUNE, boot
 from test_saves import DUAL, RETRY, record
@@ -16,6 +19,74 @@ class Shooting(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="nova shutter ")
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
+
+    def test_playback_is_opt_in_temporary_and_refuses_busy_camera(self):
+        interface = ":home b18 =Interface S b20 =High_quality_playback"
+        original, active, busy, off, again = boot(
+            self.card, ":off" + SAVE, interface + " R" + SAVE,
+            interface + " :busy L b20", ":free L" + SAVE, interface + " R" + SAVE)
+        cold, = boot(self.card, SAVE)
+        self.assertEqual([x["hq"] for x in (original, active, busy, off, again, cold)],
+                         [0, 1, 1, 0, 1, 0])
+        self.assertEqual(original["writes"], again["writes"])
+
+    def test_one_confirmed_note_and_xmp_on_copy_only(self):
+        tools = ":home b18 =Tools S b20"
+        mark = tools + " =Tag_next_photo S b12 :close b18"
+        keep = tools + " =Keep_photo_recipe S b12 S" + SAVE
+        _, _, start, armed, shot, kept = boot(
+            self.card, ":off :home b18 S b26 =Portra_400 S b25",
+            TUNE + " =Strength L L" + SAVE, LUT + " =Sepia S b25 =Opacity L L" + SAVE, mark,
+            ":full b3 :up :dcf101 b154", keep)
+        self.assertEqual([x["writes"] for x in (armed, shot, kept)],
+                         [start["writes"], start["writes"], start["writes"] + 1])
+        cfg = self.card / "NOVA.CFG"
+        saved = cfg.read_bytes()
+        self.assertIn(b"photo_note=v1,P1010101,0,60,0,0,0,80,", saved)
+        current, = boot(self.card, SAVE)
+        self.assertEqual(current["loaded"], 1)
+        self.assertEqual(saved, cfg.read_bytes())
+        raw_sidecar = self.card / "P1010101.XMP"
+        raw_sidecar.write_bytes(b"existing RAW edits")
+        # Only the JPEG signature and the matching DCF name are used.
+        original = b"\xff\xd8\xff\xe1\x00\x02\xff\xd9"
+        jpeg = self.card / "P1010101.JPG"
+        wrong = self.card / "P1010102.JPG"
+        for path in (jpeg, wrong):
+            path.write_bytes(original)
+        def export(path):
+            return subprocess.run([sys.executable, "-B", "tools/photo_xmp.py", cfg, path],
+                                  capture_output=True)
+        self.assertNotEqual(export(wrong).returncode, 0)
+        self.assertFalse(wrong.with_suffix(".JPG.xmp").exists())
+        result = export(jpeg)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        xmp = jpeg.with_suffix(".JPG.xmp")
+        note = ET.parse(xmp)
+        self.assertEqual([note.findtext(".//{*}" + key) for key in
+                          ("Film", "Strength", "LUT", "Opacity", "GrainRequested")],
+                         [PORTRA, "60", "Sepia", "80", "0"])
+        self.assertEqual(jpeg.read_bytes(), original)
+        self.assertEqual(raw_sidecar.read_bytes(), b"existing RAW edits")
+        xmp.write_bytes(b"private edits")
+        self.assertNotEqual(export(jpeg).returncode, 0)
+        self.assertEqual(xmp.read_bytes(), b"private edits")
+        cfg.write_bytes(saved.replace(b"P1010101", b"P1010102"))
+        self.assertNotEqual(export(wrong).returncode, 0)
+        (self.card / "NOVA.NEW").write_bytes(saved)
+        fallback, = boot(self.card, ":close b10")
+        self.assertEqual(fallback["loaded"], 2)
+
+    def test_no_note_for_unmatched_shot_burst_or_early_confirmation(self):
+        tools = ":home b18 =Tools S b20"
+        mark = tools + " =Tag_next_photo S b12 :close b18"
+        keep = tools + " =Keep_photo_recipe S b12 S" + SAVE
+        for command in (":half b2 :up :dcf101 b160", ":full b3 :up :dcf103 b150",
+                        ":full b2 :up :dcf101 b3", ":full b2 :up :dcf101 b155 :full b2 :up b150"):
+            with self.subTest(command=command):
+                boot(self.card, ":off :home b18 S b26 =Portra_400 S b25" + SAVE, mark,
+                     command, keep)
+                self.assertNotIn(b"photo_note=", (self.card / "NOVA.CFG").read_bytes())
 
     def test_compact_chip_follows_colour_and_hud_without_changing_lut(self):
         interface = ":home b18 =Interface S b20"

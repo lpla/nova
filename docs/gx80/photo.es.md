@@ -50,3 +50,28 @@ Activa el indicador de estado en directo y **Interfaz → Indicador compacto**. 
 El diseño reutiliza los 176 × 28 píxeles existentes. Respeta los mensajes temporales, Synchro Scan y el indicador de pausa. Con ajuste de tono activo o el límite de grabación desactivado se conserva la indicación clásica. El emulador verifica que cambiar el indicador mantiene la misma tabla de color y que desactivarlo también oculta la pausa persistente. El aviso transitorio de la acción se mantiene.
 
 En cámara falta comprobar la posición en LCD y visor. Alterna LVF con una película sola y con película más LUT. Repite con las guías, área segura y los dos modos de información de Panasonic. Comprueba los bordes, la batería y que no queden restos al abrir el menú, reproducir una foto o apagar el indicador.
+
+## 27 · Reproducción JPEG y receta para XMP
+
+### Imagen principal a 1×
+
+**Interfaz → Reproducción de alta calidad** es experimental y se apaga al reiniciar. La [PR 51 de s3rcc](https://github.com/frxncyyy/nova/pull/51) describe una prueba en GX85 1.3. Esta adaptación para GX80 1.3 solicita la imagen principal para el patrón MPF de dos imágenes reconocido por el lector. El JPEG guardado conserva su resolución original. La apertura puede tardar más.
+
+Comprueba primero con la opción apagada una foto horizontal y otra vertical. Mira ambas a 1×, amplía a 4× y vuelve, abre las miniaturas y regresa. Activa la opción desde el modo de toma y repite con los mismos archivos. Compara orientación, detalle y tiempo hasta poder pasar de foto. Vuelve a Off y repite. Detente ante un aviso, bloqueo o pantalla negra. No uses grabación ni webcam en esta prueba.
+
+El emulador ARM prueba el lector del programa enlazado, el rechazo de datos truncados o ajenos, la inhibición en vídeo y la restauración. El lector subyacente del fabricante está simulado. Faltan la decodificación real, la nitidez, la orientación y los tiempos físicos.
+
+### Guardar la receta de una foto
+
+La reproducción de alta calidad es independiente de esta función. La numeración se obtiene del mismo contador que usa el módulo de valoración. Su correspondencia con los archivos de esta GX80 aún requiere comprobación. **Verifica siempre el número en reproducción.**
+
+1. Con guardado normal en CFG, color activo y disparo simple, elige película y LUT. En **Herramientas → Receta de foto** pulsa **Marcar próxima foto**. Cierra, haz una sola foto en menos de un minuto y espera al fin de la escritura y al menos cuatro segundos. La marca es temporal y se cancela pulsando otra vez.
+2. Compara el número de la foto en reproducción con el mostrado junto a **Guardar receta de foto**. Si coinciden, confirma con SET y cierra NOVA. Espera al guardado verificado. Solo se conserva una nota en `NOVA.CFG`. Guardar otra reemplaza la anterior. **Borrar receta de foto** la elimina. No escribas la nota si el número, el nombre o la escena no cuadran.
+3. Si no se vio el contacto de disparo, cambió la tarjeta, el contador saltó más de uno, cambió la carpeta, se alcanzó el límite de numeración o se inició otra toma, no se puede confirmar. No utilices ráfaga, 4K ni horquillado. La cámara no abre imágenes para identificar la escena.
+4. Apaga, espera al indicador y copia al Mac el CFG y el JPEG correspondiente. Sobre esas copias, desde `developer/`, sustituye el número por el que confirmaste.
+
+```sh
+python3 tools/photo_xmp.py NOVA.CFG P1010101.JPG
+```
+
+Se crea `P1010101.JPG.xmp`, separado del posible `P1010101.XMP` del RAW. El programa comprueba nombre, firma JPEG y suma de control de la nota. No sobrescribe archivos. Incluye película, índice de variante desde cero, intensidad, LUT, opacidad, tipo y nivel solicitado de grano y si esperaba activación. La nota describe los controles en el disparo. No acredita el grano aplicado por el procesador. Las etiquetas de película y LUT también aparecen como palabras clave. El reconocimiento de este nombre de archivo y del espacio de nombres propio depende del programa de revelado.

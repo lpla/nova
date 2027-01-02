@@ -220,6 +220,10 @@ In Fine-tune, **Save film tuning** stores up to 16 explicit per-film presets. **
 
 **Interface → Compact colour chip** splits the existing status area between the shelf name and Live LUT, with the camera's battery bars. Enable the normal status chip first. Notes and Synchro Scan take priority. Active tone controls and the recording limit override retain the classic label. The [ARM preview](docs/gx80/compact-colour.png) uses a simulated background. Verify placement and cleanup on both the LCD and the viewfinder.
 
+**Interface → High quality playback** adapts [s3rcc's PR 51](https://github.com/frxncyyy/nova/pull/51) for 1.3 only. It defaults to off each boot. Only a matching two-image MPF preview is bypassed. Test 1×, zoom, thumbnails, orientation and exit latency on the same JPEG with it off, on and off again. The reported upstream device was a GX85. Our linked tests cover the marker selection and restoration with a simulated reader.
+
+**Tools → Tag next photo** arms one still for one minute. Wait at least four seconds after a single shot. Compare the number in playback before confirming **Keep photo recipe**. A confirmed note replaces one record in the ordinary CFG. Use [photo_xmp.py](developer/tools/photo_xmp.py) with copies of that CFG and the corresponding JPEG. It creates a separate `.JPG.xmp` file and rejects mismatched names or existing output. The note records the requested grain settings. The file counter, actual output and timing still need GX80 tests.
+
 ## What goes into this fork
 
 The target is practical GX80 still photography. Keep `main` aligned with [NOVA](https://github.com/frxncyyy/nova). Test features in `lab/gx80` and keep independent fixes small enough to review upstream. For each change, record the source or report, reproduce it, and check the existing behavior on both simulators. Features that affect a physical camera need a separate on-camera result before a release.

@@ -4,7 +4,7 @@
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
-u32 lab_state[63];
+u32 lab_state[64];
 static char lab_chip[80];
 u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[8];
 char lab_selector[64];
@@ -75,6 +75,7 @@ int lab_input(int action,int a,int b) {
     case 26: nm_mock_recording = a; break;
     case 27: grain_fault = a; break;
     case 28: return lab_hold(a,b);
+    case 29: mock_file = a; break;
     default: return -1;
     }
     return 0;
@@ -141,5 +142,6 @@ void lab_report(void) {
     lab_state[60]=lab_long;
     lab_state[61]=feat_chip_text(lab_chip);
     lab_state[62]=(u32)lab_chip;
+    lab_state[63]=playback_hq;
     for(int i=0;i<roll_count();i++) lab_state[29+i]=(u32)arm_film(roll_at(i));
 }

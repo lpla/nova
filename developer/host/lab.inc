@@ -87,6 +87,7 @@ static void emit_state(void) {
     char chip[80];
     printf(",\"chip_kind\":%d,\"chip\":",feat_chip_text(chip));
     json_text(chip);
+    printf(",\"hq\":%d",playback_hq);
     printf(",\"original\":%d,\"opens\":%u",feat_preview_original(),lab_opens);
     extern int lab_pending(void);
     int pending=lab_pending();
@@ -115,6 +116,7 @@ static void emit_state(void) {
 static int lab_token(char *t) {
     if(t[0]!=':') return 0;
     if(!strcmp(t,":state")) emit_state();
+    else if(!strncmp(t,":dcf",4)) mock_file=atoi(t+4);
     else if(!strncmp(t,":hold",5)) {
         unsigned int bit; int scans;
         if(sscanf(t+5,"%x,%d",&bit,&scans)!=2 || lab_hold(bit,scans)<0) exit(3);

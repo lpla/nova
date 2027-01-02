@@ -1,5 +1,6 @@
 #include "rolls.h"
 #include "can.h"
+#include "photo_note.h"
 /* NOVA menu content. Items marked FL_RESEARCH are placeholders for features whose firmware side is still being mapped. */
 #include "s9menu.h"                                 /* S9: */
 #include "menu.h"
@@ -276,6 +277,12 @@ static item it_tools[] = {
  {"USB webcam", IT_TOGGLE, FL_EXP, IC_USB, &ucam_ui_on, 0,0, 0,0,0,0, act_webcam, 0, "Streams the camera picture over USB to the GX80 Webcam app on the PC", 0},
  {"Webcam: camera HUD (experimental)", IT_TOGGLE, FL_EXP, IC_USB, &ucam_hud_on, 0,0, 0,0,0,0, 0, 0, "Adds the camera's HDMI on-screen info to the webcam picture. Experimental: may stop the stream after some seconds. Without HUD is the stable mode", 0},
  G9P_TOOLS_ITEMS,   /* G9P */
+#if NOVA_FW == 13 || defined(CUBE_HOST)
+ {"Photo recipe", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
+ {"Tag next photo", IT_ACTION, FL_EXP, IC_PHOTO_CAMERA, 0,0,0,0,0,0,0, photo_arm, 0, "One still. Press again to cancel. No files opened", photo_status},
+ {"Keep photo recipe", IT_ACTION, FL_DANGER, IC_SAVE, 0,0,0,0,0,0,0, photo_keep, 0, "Confirm file number to replace the last note in CFG", photo_status},
+ {"Clear photo recipe", IT_ACTION, FL_DANGER, IC_RESTART_ALT, 0,0,0,1,0,0,0, photo_keep, 0, "Remove the saved note from CFG", photo_saved},
+#endif
 };
 static const char *inf_shots(item *it) { (void)it; static char b[16]; fmt_int(b, (int)p_peek32(0x41e04)); return b; }
 static const char *inf_fw(item *it)

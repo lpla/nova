@@ -32,6 +32,7 @@ def commands(name):
 
 
 if __name__ == "__main__":
+    commands("docs/gx80/photo.es.md")
     commands("docs/gx80/ram.md")
     commands("docs/gx80/ram.es.md")
     if commands("docs/gx80/restoration.md") != commands("docs/gx80/restoration.es.md"):

@@ -17,6 +17,7 @@
 #include "i18n.h"
 #include "utf8.h"
 #include "can.h"
+#include "photo_note.h"
 #ifndef CUBE_HOST
 #include "gx80_state.h"
 #endif
@@ -1645,6 +1646,7 @@ extern int og_uv; void og_uv_changed(void);
 static config cfg_def;                                    /* the defaults, for out-of-range values */
 void feat_defaults(void)
 {
+    photo_reset();
     colour_paused = 0;
     p_memset(&cfg, 0, sizeof cfg);
     cfg.look_strength = 100; cfg.look_colour = 1; auto_look = auto_lut = 0; stash_on = 0; cfg.opacity = 100; cfg.guide_color = 0; cfg.guide_dim = 2; cfg.hud = 1; cfg.splash = 3; cfg.sscan_hz = 5000;
@@ -1685,6 +1687,7 @@ static int cfg_serialize(char *buf)
     if(lab_recipe_limit>0 && lab_recipe_limit<limit-p) limit=p+lab_recipe_limit;
 #endif
     p = roll_save(p, limit);
+    if (p) p = photo_save(p, limit);
     if (p) p = library_save(p, limit, cfg.lut);
     if(!p) return 0;
     int stamp = table_stamp(cfg.lut);
@@ -1878,7 +1881,7 @@ static int special_key(const char *k, int n)
 #ifdef CUBE_HOST
         "lens_colour",
 #endif
-        "lutname", "lutstamp", "library", "recipe_check", "lens_auto", "film_tune",
+        "lutname", "lutstamp", "library", "recipe_check", "lens_auto", "film_tune", "photo_note",
         "s9.on", "s9.guide", "s9.bar", "s9.myflags", "s9.my"
     };
     for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++)
@@ -1941,7 +1944,8 @@ static int cfg_accept(char *buf, int n, int slot)
     for (int j = 0; j < n; j++) if (!buf[j]) return 0;
     int library = cfg_header(buf, CFG_HEAD);
     if ((slot && !library) || !roll_verify(buf, library || cfg_header(buf, RECIPE_HEAD)) ||
-        !library_read(buf, library)) return 0;
+        !photo_load(buf)) return 0;
+    if (!library_read(buf, library)) { photo_reset(); return 0; }
     cfg_parse(buf);
     roll_finish();
     cfg_stats[4]++;
@@ -2050,6 +2054,7 @@ volatile u32 nova_step_max[8], nova_step_open[8];
 void step_max(int id, u32 t0) { extern int menu_is_open(void); u32 d = p_ticks() - t0; if (d > nova_step_max[id]) nova_step_max[id] = d; if (menu_is_open() && d > nova_step_open[id]) nova_step_open[id] = d; }
 void feat_tick(u32 now, int open)
 {
+    photo_poll(now, open);
     g9p_tick(now, open);   /* G9P */
     { u32 t0 = p_ticks(); feat_autosave_tick(now, open); step_max(1, t0); t0 = p_ticks(); cs_auto_tick(now, open); step_max(2, t0); } vq_trace_tick(now);
     { static u32 key_t; if (nova_raw_keys()) key_t = now ? now : 1;      /* b24: card LUT tables built in the background */

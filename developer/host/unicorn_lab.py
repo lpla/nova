@@ -83,6 +83,7 @@ class Simulator:
             if token in SIMPLE: self.input(*SIMPLE[token])
             elif token in KEYS: self.input(2,KEYS[token]); self.input(0,6)
             elif token.startswith(":lens"): self.input(1,int(token[5:]))
+            elif token.startswith(":dcf"): self.input(29,int(token[4:]))
             elif token.startswith(":hold"):
                 bit, scans=token[5:].split(",")
                 self.input(28,int(bit,16),int(scans))
@@ -117,7 +118,7 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        layout = struct.Struct("<63i")
+        layout = struct.Struct("<64i")
         fields=layout.unpack(self.vm.mem_read(self.symbols["lab_state"],layout.size))
         data=dict(zip(ABI,fields))
         data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
@@ -130,6 +131,7 @@ class Simulator:
         data["pulses"],data["action"]=fields[59:61]
         data["chip_kind"]=fields[61]
         data["chip"]=self.text(fields[62]).replace("\n"," ")
+        data["hq"]=fields[63]
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])
