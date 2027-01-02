@@ -64,6 +64,7 @@ jobs:
           python3 host/test_lens_payload.py out/gx80-fw13/first
           python3 host/test_shortcuts_payload.py out/gx80-fw13/first
           python3 host/test_playback_payload.py out/gx80-fw13/first
+          python3 host/test_photo_note_payload.py out/gx80-fw13/first
           python3 host/test_language_payload.py out/gx80-fw13/first
           python3 host/test_mono_payload.py out/gx80-fw13/first
           python3 -I tools/port13/gx80_lab.py build ram-a --ram
@@ -79,6 +80,7 @@ jobs:
           python3 host/test_lens_payload.py out/gx80-fw13/ram-a
           python3 host/test_shortcuts_payload.py out/gx80-fw13/ram-a
           python3 host/test_playback_payload.py out/gx80-fw13/ram-a
+          python3 host/test_photo_note_payload.py out/gx80-fw13/ram-a
           python3 host/test_language_payload.py out/gx80-fw13/ram-a
           python3 host/test_mono_payload.py out/gx80-fw13/ram-a
           git diff --exit-code HEAD

@@ -42,16 +42,17 @@ class Shooting(unittest.TestCase):
                          [start["writes"], start["writes"], start["writes"] + 1])
         cfg = self.card / "NOVA.CFG"
         saved = cfg.read_bytes()
-        self.assertIn(b"photo_note=v1,P1010101,0,60,0,0,0,80,", saved)
+        # The 100 -> 101 counter transition belongs to the capture numbered 100.
+        self.assertIn(b"photo_note=v1,P1010100,0,60,0,0,0,80,", saved)
         current, = boot(self.card, SAVE)
         self.assertEqual(current["loaded"], 1)
         self.assertEqual(saved, cfg.read_bytes())
-        raw_sidecar = self.card / "P1010101.XMP"
+        raw_sidecar = self.card / "P1010100.XMP"
         raw_sidecar.write_bytes(b"existing RAW edits")
         # Only the JPEG signature and the matching DCF name are used.
         original = b"\xff\xd8\xff\xe1\x00\x02\xff\xd9"
-        jpeg = self.card / "P1010101.JPG"
-        wrong = self.card / "P1010102.JPG"
+        jpeg = self.card / "P1010100.JPG"
+        wrong = self.card / "P1010101.JPG"
         for path in (jpeg, wrong):
             path.write_bytes(original)
         def export(path):
@@ -71,7 +72,7 @@ class Shooting(unittest.TestCase):
         xmp.write_bytes(b"private edits")
         self.assertNotEqual(export(jpeg).returncode, 0)
         self.assertEqual(xmp.read_bytes(), b"private edits")
-        cfg.write_bytes(saved.replace(b"P1010101", b"P1010102"))
+        cfg.write_bytes(saved.replace(b"P1010100", b"P1010101"))
         self.assertNotEqual(export(wrong).returncode, 0)
         (self.card / "NOVA.NEW").write_bytes(saved)
         fallback, = boot(self.card, ":close b10")

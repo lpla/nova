@@ -10,7 +10,7 @@
 extern volatile u32 nova_card_events;
 enum { IDLE, ARMED, PRESSED, SETTLING, REVIEW, MISSED };
 static int state, down;
-static u32 before, at, card;
+static u32 target, at, card;
 static char candidate[192], saved[192];
 
 static u32 checksum(const char *s, int n)
@@ -33,7 +33,7 @@ static void snapshot(void)
     /* DCF + six small decimal fields, at most 2 x 62 hex digits and a check. */
     candidate[0] = 0;
     char *p = s_cat(candidate, "v1,P");
-    p += fmt_int(p, (int)(before >> 16) * 10000 + (int)(before & 65535) + 1);
+    p += fmt_int(p, (int)(target >> 16) * 10000 + (int)(target & 65535));
     *p++ = ',';
     int values[] = {cfg.film_var, cfg.look_strength, feat_grain_level(), cfg.grain_type,
                     feat_grain_pending(), ui_lut_strength};
@@ -63,8 +63,12 @@ void photo_arm(item *it)
         menu_toast(tr("Need live view and ordinary CFG"), 1800);
         return;
     }
-    before = g9r_last_shot_id();
-    if ((before >> 16) < 100 || (before >> 16) > 999 || (before & 65535) >= 9999) {
+    /* On GX80 1.3 the counter names the NEXT still. A single advance
+     * confirms this exposure, but the new value belongs to the next one.
+     * Refuse an uninitialised number or a possible folder rollover. */
+    target = g9r_last_shot_id();
+    u32 folder = target >> 16, file = target & 65535;
+    if (folder < 100 || folder > 999 || !file || file >= 9999) {
         menu_toast(tr("Check file number"), 1600);
         return;
     }
@@ -88,13 +92,13 @@ void photo_poll(u32 now, int open)
         at = now;
     }
     down = full;
-    if (state == ARMED && (id != before || now - at >= 60000)) state = MISSED;
+    if (state == ARMED && (id != target || now - at >= 60000)) state = MISSED;
     if (state == PRESSED) {
-        if (id == before + 1) { state = SETTLING; at = now; }
-        else if (id != before || now - at >= 15000) state = MISSED;
+        if (id == target + 1) { state = SETTLING; at = now; }
+        else if (id != target || now - at >= 15000) state = MISSED;
     }
     if (state == SETTLING || state == REVIEW) {
-        if (id != before + 1) state = MISSED;
+        if (id != target + 1) state = MISSED;
         else if (!down && now - at >= 4000) state = REVIEW;
     }
 }
@@ -131,7 +135,7 @@ void photo_keep(item *it)
         menu_toast(tr("Note cleared"), 1400);
         return;
     }
-    if (state != REVIEW || g9r_last_shot_id() != before + 1) {
+    if (state != REVIEW || g9r_last_shot_id() != target + 1) {
         menu_toast(tr("Check file number"), 1600);
         return;
     }

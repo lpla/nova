@@ -65,4 +65,4 @@ int  g9r_io_seek(u32 off);                    /* absolute, 0 = ok */
 int  g9r_io_write(const void *src, u32 len);  /* bytes written or <0 */
 void g9r_io_close(void);
 int  g9r_current_path(char *dst, u32 cap);    /* camera: JPEG of the LAST SHOT (see g9_rating.c); <0 = unknown */
-u32  g9r_last_shot_id(void);                  /* folder<<16 | file of the last numbered file */
+u32  g9r_last_shot_id(void);                  /* Raw folder<<16 | file. GX80 1.3 single RAW+JPEG: next number. */

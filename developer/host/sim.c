@@ -65,7 +65,7 @@ int p_screenshot(void) { return 1; }
 /* Held raw shutter contacts, separate from a single menu key event (H). */
 static u32 simulated_shutter;
 u32 nova_raw_keys(void) { return simulated_shutter; }
-static u32 mock_file = 100;
+static u32 mock_file = 100;  /* Next file number, advanced by :dcf after a simulated shot. */
 u32 g9r_last_shot_id(void) { return (101u << 16) | mock_file; }
 void p_key_inject(u32 m) { (void)m; }
 void p_block_flip(int on) { (void)on; }
