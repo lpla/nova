@@ -126,6 +126,77 @@ class Recipes(unittest.TestCase):
             self.assertEqual((state["status"], state["bound"], state["table_sum"]),
                              ("Unassigned", "-", tables[ZOOM_12_32]))
 
+    def test_confirmed_lut_preserves_visible_recipe_and_manual_film(self):
+        manual = ":home b18 S b26 =Gold_200 S b40 :close b145"
+        tune = TUNE + " =Strength L L =WB_warmth R :close b145"
+        lut = ":home b18 =Live_LUT S b26 =Sepia S b32 =Opacity L L :close b145"
+        gold, prime, before = self.run_card(Z + " " + manual, P + " " + tune, lut)
+        self.assertEqual((gold["film"], prime["film"], before["opacity"]), ("Gold 200", PORTRA, 80))
+        saved = self.cfg.read_bytes()
+        self.assertIn(b"lens_colour=v1,", saved)
+        self.assertIn(f"\nlook={gold['look']}\n".encode(), saved)
+        same, other, off, recalled = self.run_card(
+            P, Z, ":home b18 =Live_LUT S b26 =Off S b22 :close b145", RECALL + " :close b145")
+        for state in (same, other):
+            self.assertEqual(read(state), read(prime))
+            self.assertEqual((state["table_sum"], state["opacity"], state["live_name"]),
+                             (before["table_sum"], 80, "Sepia"))
+            self.assertEqual((state["manual"], state["writes"]), (gold["look"], 0))
+        self.assertEqual((read(off), off["live_name"]), (read(prime), "-"))
+        self.assertEqual((recalled["film"], recalled["manual"]), (CHROME, gold["look"]))
+        self.assertNotIn(b"lens_colour=", self.cfg.read_bytes())
+        manual_only, original = self.run_card(":close :lens0 b145", P)
+        self.assertEqual((read(manual_only), read(original)), (read(gold), (PORTRA,80,0,1,0,0,0,1,0)))
+
+    def test_only_commit_b_persists_the_combination(self):
+        enter = ":home b18 =Live_LUT S b26 =Sepia M1 P b30 "
+        for action in ("H", "B", "t618,52 b21 S", "S"):
+            with self.subTest(action=action):
+                self.cfg.unlink(missing_ok=True)
+                done, = self.run_card(P + " " + enter + action + " b22 :close b145")
+                self.assertEqual(b"lens_colour=" in self.cfg.read_bytes(), action == "S")
+                after, = self.run_card(Z)
+                if action == "S":
+                    self.assertEqual((after["film"], after["live_name"], after["table_sum"]),
+                                     (PORTRA, "Sepia", done["table_sum"]))
+                else:
+                    self.assertEqual((after["film"], after["live_name"]), (CHROME, "-"))
+
+    def test_active_colour_damage_falls_back_without_partial_restore(self):
+        initial, = self.run_card(P + " :home b18 =Live_LUT S b26 =Sepia S b35 :close b145")
+        good = self.cfg.read_bytes()
+        mix = next(line for line in good.splitlines(keepends=True) if line.startswith(b"lens_colour="))
+        for invalid in (mix + mix, mix[:-4]+b",\n", mix.replace(b"v1,", b"v2,"), mix[:-1]+b"broken\n"):
+            with self.subTest(invalid=invalid):
+                self.cfg.write_bytes(good.replace(mix,invalid))
+                self.new.write_bytes(good)
+                state, = self.run_card(":close :lens0 b15")
+                self.assertEqual((state["loaded"], state["film"], state["table_sum"]),
+                                 (2, PORTRA, initial["table_sum"]))
+
+    def test_confirmed_colour_survives_redundant_save_and_export(self):
+        dual = ":home b18 =Tools S b22 =Redundant_saves S b20 :close b145"
+        _, before = self.run_card(P + " " + dual, ":home b18 =Live_LUT S b26 =Sepia S b35 :close b145")
+        restored, _ = self.run_card(Z, dual)
+        exported, = self.run_card(":close :lens0 b145")
+        self.assertIn(restored["loaded"], (3, 4))
+        self.assertEqual(exported["loaded"], 1)
+        for state in (restored, exported):
+            self.assertEqual((state["film"], state["live_name"], state["table_sum"]),
+                             (PORTRA, "Sepia", before["table_sum"]))
+
+    def test_inconsistent_colour_and_lut_never_mix(self):
+        self.run_card(P + " :home b18 =Live_LUT S b26 =Sepia S b35 :close b145")
+        saved = self.cfg.read_bytes()
+        self.run_card(":home b18 =Live_LUT S b26 =Bleach_bypass S b35 :close b145")
+        changed = self.cfg.read_bytes()
+        def library(text):
+            return next(row for row in text.splitlines() if row.startswith(b"library="))
+        self.assertNotEqual(library(saved), library(changed))
+        self.cfg.write_bytes(saved.replace(library(saved), library(changed)))
+        state, = self.run_card(":close :lens0 b145")
+        self.assertEqual((state["look"], state["live_name"]), (0, "-"))
+
     def test_same_film_independent_settings(self):
         a,b,c=self.run_card(Z+" :home b18 S b26 =Portra_400 S b44 "+TUNE+
                             " =Strength L =WB_warmth R"+LINK,P,Z)

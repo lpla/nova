@@ -16,6 +16,7 @@ int roll_auto;
 static lens_info candidate, stable, visited;
 static unsigned samples;
 static u32 first_ms, last_ms;
+enum { NO_OVERLAY, LENS_OVERLAY, CONFIRMED_MIX };
 static int locked, overlay, selected;
 static roll_recipe original;
 static const char *status="Off";
@@ -91,7 +92,7 @@ int roll_count(void) { return library_count(FILM_HISTORY); }
 int roll_at(int i) { return library_at(FILM_HISTORY, i); }
 static void remember(int id) { library_remember(FILM_HISTORY, id); }
 void roll_manual(int id) {
-    overlay=0; remember(id);
+    overlay=NO_OVERLAY; remember(id);
     if (roll_auto && !lens_still_mounted()) {
         /* Reserve this choice for the next stable lens, not the old one. */
         stable.name[0] = 0;
@@ -99,6 +100,17 @@ void roll_manual(int id) {
     }
     locked=1; copy_lens(&visited,&stable);
     status="Manual";
+}
+
+/* Called only after SET succeeds, including accepting B from DISP. Loading
+ * a table for preview, comparison or the RAM monitor never commits it. */
+void roll_confirm_lut(void) {
+    library_remember(LUT_HISTORY, cfg.lut);
+#ifdef CUBE_HOST
+    if (overlay)
+        overlay = cfg.lut && cfg.look == selected && !feat_lut_base(cfg.lut - 1)
+            ? CONFIRMED_MIX : LENS_OVERLAY;
+#endif
 }
 /* Keep the pre-automatic manual state separate even when the same film
  * is used by two lenses. Temporary changes never update a saved binding. */
@@ -131,7 +143,7 @@ void roll_reset(void) {
     p_memset(binding_keys,0,sizeof binding_keys);
     p_memset(&stable,0,sizeof stable);
     p_memset(&visited,0,sizeof visited);
-    library_reset(); roll_auto=0; overlay=0; samples=0; locked=0; status="Off"; reading_status=0;
+    library_reset(); roll_auto=0; overlay=NO_OVERLAY; samples=0; locked=0; status="Off"; reading_status=0;
 }
 static char *number(char *p, int v) {
     char d[12]; int i=0;
@@ -164,6 +176,40 @@ static char *line(char *p,char *end,const char *start,const char *finish) {
     while(start<finish) *p++=*start++;
     return p;
 }
+#ifdef CUBE_HOST
+/* Active combinations belong to the simulator until automatic recipes ship
+ * on the GX80. The ordinary settings still hold the previous manual film.
+ * A separate, bounded line leaves both the lens list and its checksum intact. */
+typedef struct {
+    roll_recipe recipe;
+    u32 film_key, lut_key;
+} saved_mix;
+static saved_mix pending_mix;
+
+static char *save_mix(char *p, char *end) {
+    if (overlay != CONFIRMED_MIX || cfg.look != selected || !cfg.lut) return p;
+    roll_recipe r;
+    roll_snapshot(&r);
+    r.variant_key = feat_recipe_key(r.film, r.variant);
+    u32 film = library_film_key(r.film), lut = feat_lut_key(cfg.lut);
+    if (!valid_settings(&r) || !film || !lut || feat_lut_base(cfg.lut - 1)) return 0;
+    /* Decimal settings use at most nine digits. Split the full LUT key. */
+    int fields[] = { (int)film, (int)(lut >> 16), (int)(lut & 65535),
+                     r.strength, r.variant, r.wb, r.warmth, r.tint, r.contrast,
+                     r.grain, r.texture, r.variant_key };
+    char row[128], *q = field(row, "lens_colour", -1);
+    char *start = q;
+    *q++ = 'v'; *q++ = '1';
+    for (unsigned i = 0; i < sizeof fields / sizeof *fields; i++) {
+        *q++ = ',';
+        q = number(q, fields[i]);
+    }
+    *q++ = ',';
+    q = number(q, section_sum(start, q));
+    *q++ = '\n';
+    return line(p, end, row, q);
+}
+#endif
 char *roll_save(char *p,char *end) {
     static const char hex[]="0123456789ABCDEF";
     /* 62 name digits + 2 x 9 key digits + 8 range digits + 8 fields,
@@ -192,6 +238,9 @@ char *roll_save(char *p,char *end) {
     }
     q=field(row,"recipe_check",-1); q=number(q,section_sum(start,p)); *q++='\n';
     if(!(p=line(p,end,row,q))) return 0;
+#ifdef CUBE_HOST
+    if (!(p = save_mix(p, end))) return 0;
+#endif
     *p=0; return p;
 }
 static int readnum(const char **at) {
@@ -211,6 +260,31 @@ static int prefix(const char *k,const char *s) {
     while (*s) if (*k++!=*s++) return 0;
     return 1;
 }
+#ifdef CUBE_HOST
+static int read_mix(const char *start, saved_mix *mix) {
+    if (!prefix(start, "v1,")) return 0;
+    const char *p = start + 3;
+    int hi, lo, key;
+    roll_recipe *r = &mix->recipe;
+    int *fields[] = { &key, &hi, &lo, &r->strength, &r->variant, &r->wb,
+                      &r->warmth, &r->tint, &r->contrast, &r->grain,
+                      &r->texture, &r->variant_key };
+    for (unsigned i = 0; i < sizeof fields / sizeof *fields; i++) {
+        int neg = *p == '-';
+        if (neg) p++;
+        int v = readnum(&p);
+        if (v < 0 || *p++ != ',') return 0;
+        *fields[i] = neg ? -v : v;
+    }
+    if (key < 1 || key > 268435456 || (u32)hi > 65535 || (u32)lo > 65535 ||
+        (!hi && !lo) || !valid_settings(r)) return 0;
+    int sum = section_sum(start, p);
+    if (readnum(&p) != sum || *p != '\n') return 0;
+    mix->film_key = key;
+    mix->lut_key = ((u32)hi << 16) | (u32)lo;
+    return 1;
+}
+#endif
 static int decode(const char *v,pair *out) {
     p_memset(out,0,sizeof *out);
     out->legacy=prefix(v,"v1,");
@@ -248,11 +322,22 @@ static int decode(const char *v,pair *out) {
 int roll_verify(const char *text, int required) {
     const char *start=0;
     int seen=0, done=0;
+#ifdef CUBE_HOST
+    saved_mix mix;
+    p_memset(&mix, 0, sizeof mix);
+#endif
     lens_info names[LENS_N];
     for(const char *s=text;*s;) {
         const char *next=s;
         while(*next && *next!='\n') next++;
         if(*next) next++;
+#ifdef CUBE_HOST
+        if (prefix(s, "lens_colour=")) {
+            if (!done || mix.film_key || !read_mix(s + 12, &mix)) return 0;
+            s = next;
+            continue;
+        }
+#endif
         if(!required) {
             if(prefix(s,"recipe_check=") || (prefix(s,"lens") && s[4] && prefix(s+5,"=v2,"))) return 0;
         } else if(prefix(s,"lens_auto=")) {
@@ -273,7 +358,11 @@ int roll_verify(const char *text, int required) {
         } else if(start && !done) return 0;
         s=next;
     }
-    return !required || done;
+    if (required && !done) return 0;
+#ifdef CUBE_HOST
+    p_memcpy(&pending_mix, &mix, sizeof mix);
+#endif
+    return 1;
 }
 void roll_load(const char *k,int n,const char *v) {
     if(n==9 && prefix(k,"lens_auto")) { roll_auto=(*v=='1' && eol(v[1])); return; }
@@ -305,6 +394,27 @@ void roll_finish(void) {
         if(bindings[i].legacy && !bindings[i].recipe.film) binding_keys[i]=0;
     }
     status=roll_auto?"Waiting":"Off";
+#ifdef CUBE_HOST
+    /* All settings and the library have now been parsed. Loading a film
+     * may reuse nova_scratch, so never do this while parsing the file. */
+    if (pending_mix.film_key) {
+        roll_recipe *r = &pending_mix.recipe;
+        r->film = library_resolve_film(pending_mix.film_key);
+        if (roll_auto && cfg.lut && feat_lut_key(cfg.lut) == pending_mix.lut_key &&
+            !feat_lut_base(cfg.lut - 1) && r->film &&
+            feat_recipe_key(r->film, r->variant) == r->variant_key &&
+            feat_prepare_lut(cfg.lut) && feat_prepare_film(r->film, r->variant)) {
+            roll_snapshot(&original);
+            roll_restore(r);
+            selected = r->film;
+            overlay = CONFIRMED_MIX;
+        } else {
+            /* Do not silently layer the LUT over an unrelated manual film. */
+            cfg.lut = 0;
+        }
+        pending_mix.film_key = 0;
+    }
+#endif
 }
 static int find(const lens_info *l) {
     for (int i=0;i<LENS_N;i++)
@@ -335,7 +445,7 @@ int roll_differs(void) {
 }
 void roll_enable(void) {
     samples=0; locked=0; reading_status=0;
-    if (!roll_auto) { overlay=0; stable.name[0]=0; } /* keep the visible choice on disable */
+    if (!roll_auto) { overlay=NO_OVERLAY; stable.name[0]=0; } /* keep the visible choice on disable */
     status=roll_auto?"Waiting":"Off";
 }
 const char *roll_recall(void) {
@@ -359,7 +469,7 @@ const char *roll_bind(int remove) {
     int i=find(&stable);
     if (remove) {
         if(i<0) return "Unassigned";
-        binding_keys[i]=0; bindings[i].recipe.film=0; overlay=0; status="Unassigned"; return "Lens unlinked";
+        binding_keys[i]=0; bindings[i].recipe.film=0; overlay=NO_OVERLAY; status="Unassigned"; return "Lens unlinked";
     }
     roll_recipe r;
     roll_snapshot(&r);
@@ -414,7 +524,7 @@ void roll_poll(u32 now,int allow) {
         status="Film unavailable"; return;
     }
     if(!overlay) p_memcpy(&original,&before,sizeof before);
-    selected=id; overlay=1; remember(id); status="Applied";
+    selected=id; overlay=LENS_OVERLAY; remember(id); status="Applied";
     feat_note(film_name(id),1800);
 }
 #ifdef CUBE_HOST

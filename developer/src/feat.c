@@ -1017,7 +1017,7 @@ static int prepare_lut_base(int idx, int base)
     return 1;
 }
 
-static int prepare_lut(int lut1)
+int feat_prepare_lut(int lut1)
 {
     if (lut1 < 0 || lut1 > n_luts) return 0;
     return !lut1 || prepare_lut_base(lut1 - 1, feat_lut_base(lut1 - 1));
@@ -1025,7 +1025,7 @@ static int prepare_lut(int lut1)
 
 int feat_try_lut(int lut1)
 {
-    if (!prepare_lut(lut1)) return 0;
+    if (!feat_prepare_lut(lut1)) return 0;
     feat_lut_select(lut1);
     return 1;
 }
@@ -1106,7 +1106,7 @@ static int table_stamp(int id)
 
 static int restore_card_lut(int id, int expected)
 {
-    if (!id || !prepare_lut(id)) return 0;
+    if (!id || !feat_prepare_lut(id)) return 0;
     if (expected && table_stamp(id) != expected) {
         lut_loaded = -1;
         return 0;
@@ -1247,7 +1247,7 @@ void feat_end_preview(int keep)
     if (showing_original) { showing_original = 0; return; }
     if (!keep) { restore_preview(0); return; }
     if (session == TRY_LUT) {
-        library_remember(LUT_HISTORY, cfg.lut);
+        roll_confirm_lut();
         grain_apply();
         return;
     }
@@ -1767,6 +1767,9 @@ static void keep_extra(const char *line)
 static int special_key(const char *k, int n)
 {
     static const char *const keys[] = {
+#ifdef CUBE_HOST
+        "lens_colour",
+#endif
         "lutname", "lutstamp", "library", "recipe_check", "lens_auto",
         "s9.on", "s9.guide", "s9.bar", "s9.myflags", "s9.my"
     };

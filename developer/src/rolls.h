@@ -8,6 +8,7 @@ void roll_reset(void);
 int roll_count(void);
 int roll_at(int i);
 void roll_manual(int film);
+void roll_confirm_lut(void);
 int roll_saved(const int *field);
 char *roll_save(char *p, char *end);
 void roll_load(const char *key, int length, const char *value);

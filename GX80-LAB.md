@@ -110,6 +110,16 @@ The demo starts with Classic Chrome on a simulated 12–32 mm zoom and Portra 40
 
 Automatic application waits for a stable identification in P or A with the menu closed. The [polling code](developer/src/rolls.c) requires at least four consistent samples across at least 600 ms. A gap over 450 ms resets sampling. It does not change exposure, focus or custom modes. Recall uses the same checks. A manual selection cancels a pending recall. **Desvincular** frees the current slot. Disabling **Receta por objetivo** leaves the visible color in place.
 
+### Confirming a LUT over a lens recipe
+
+In the simulator, select Gold 200 manually on the zoom. Switch to the prime, wait for Portra 400 and confirm Sepia in Live LUT. Set opacity to 80%, close the menu and wait for saving to finish. Restart with the prime and switch back to the zoom. Both views should retain **Portra 400 + Sepia at 80%**. Earlier versions restored Gold under Sepia after a restart.
+
+Direct SET or accepting B in DISP confirms the visible combination. Preview, cancellation and accepting A leave the previous choice intact. Turning off Sepia leaves Portra visible for the session. Recall the zoom recipe to restore Classic Chrome. Only an explicit link updates a saved recipe. Gold remains the last manual choice.
+
+The simulator stores an optional `lens_colour=v1,...` record for an explicitly confirmed normal-base LUT over an automatic film. It includes the film, variant and LUT identities, recipe adjustments and a checksum. The existing deferred writer and optional dual saves handle this record. A malformed record invalidates that copy before applying its settings. If the combination cannot be reconstructed, the LUT is dropped to prevent a different film from being used underneath it. V-Log replacements keep their existing behaviour.
+
+The [recipe tests](developer/host/test_recipes.py) use disposable cards. This extension is simulator-only. The 1.3 camera still saves manual choices and does not apply automatic lens recipes. Keep simulated settings off physical cards.
+
 ## Run locally
 
 Use Git, Make, Clang and Python 3.12. On macOS, the Xcode Command Line Tools provide the native compiler and Make. On Ubuntu 24.04 install `git make clang python3 python3-venv`. Start in a new directory. If you have already cloned the lab, skip the first command and enter your existing `developer/` directory.

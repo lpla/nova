@@ -186,6 +186,16 @@ Unicorn ejecuta el simulador `out/arm-lab.bin`, con menús y periféricos simula
 
 La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El perfil de diagnóstico incluye [Objetivo D13](lens.es.md) para contrastar la identidad de ambas ópticas y los códigos del dial en la cámara.
 
+#### Al confirmar una LUT sobre una receta automática
+
+En el simulador, elige Gold 200 a mano con el zoom. Cambia al fijo y espera a que se aplique Portra 400. En Live LUT elige Sepia con SET, baja la opacidad al 80 %, cierra el menú y espera al fin del guardado. Reinicia con el fijo y vuelve al zoom. Debes seguir viendo **Portra 400 + Sepia al 80 %**. Antes del arreglo reaparecía Gold bajo Sepia al reiniciar.
+
+- DISP, cancelar y confirmar la vista A conservan la elección anterior. SET directo o confirmar B guarda lo que se ve. Los ajustes de intensidad, variante, balance de blancos, contraste y grano de esa combinación se conservan aparte.
+- Mientras está activa la LUT, cambiar de óptica no carga otra película. Al desactivar Sepia queda Portra en esa sesión. **Recuperar receta** con el zoom vuelve a Classic Chrome. Solo **Guardar receta** sustituye la asociación. La última elección manual sigue siendo Gold.
+- La tarjeta virtual guarda `lens_colour=v1,...` junto al bloque de recetas, con las identidades de película, variante y LUT y una comprobación de integridad. El campo solo existe para una combinación confirmada sobre una receta automática con base normal. Las LUT que sustituyen la película con V-Log siguen su propio flujo. Un registro dañado se rechaza antes de aplicar ajustes. Si no se puede reconstruir el par, se descarta la LUT para evitar combinarla con la película equivocada.
+
+Se usan el guardado diferido habitual y, si está activada, la copia doble. Las pruebas de [recetas](../../developer/host/test_recipes.py) utilizan tarjetas temporales. Esta ampliación se limita al simulador, que es donde se aplican las recetas automáticas del laboratorio. La cámara 1.3 mantiene el guardado de las elecciones manuales. No copies el archivo de la tarjeta virtual a la cámara.
+
 ### Favoritos, Recientes y Live LUT
 
 - Pulsa **F** o la estrella para marcar y desmarcar la selección. Hay 48 favoritos para películas y otros 48 para LUT. Al llenar la lista tendrás que quitar una marca para añadir otra.

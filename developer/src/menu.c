@@ -641,7 +641,7 @@ static void lut_set(int idx)
         return;
     }
     lp_idx = -2;
-    library_remember(LUT_HISTORY, cfg.lut);
+    roll_confirm_lut();
     if (lut_view == LUT_RECENTS && cfg.lut) show_luts(lut_view, cfg.lut);
     menu_toast(cfg.lut ? lut_name[cfg.lut - 1] : "Live LUT off", 1200);
 }
