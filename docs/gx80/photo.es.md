@@ -118,9 +118,21 @@ En el diagnóstico probado, [el menú](../../developer/src/fw.c) entrega bandas 
 
 **Interfaz → Reproducción de alta calidad** es experimental y se apaga al reiniciar. La [PR 51 de s3rcc](https://github.com/frxncyyy/nova/pull/51) describe una prueba en GX85 1.3. Esta adaptación para GX80 1.3 solicita la imagen principal para el patrón MPF de dos imágenes reconocido por el lector. El JPEG guardado conserva su resolución original. La apertura puede tardar más.
 
-Comprueba primero con la opción apagada una foto horizontal y otra vertical. Mira ambas a 1×, amplía a 4× y vuelve, abre las miniaturas y regresa. Activa la opción desde el modo de toma y repite con los mismos archivos. Compara orientación, detalle y tiempo hasta poder pasar de foto. Vuelve a Off y repite. Detente ante un aviso, bloqueo o pantalla negra. No uses grabación ni webcam en esta prueba.
+**Para revisar fotos con rapidez conviene dejarla en Off.** En una GX80 1.3 el operador notó una ligera demora al cambiar de foto con la opción activa. La velocidad habitual volvió al desactivarla sin reiniciar. La posible mejora de nitidez a 1× fue demasiado sutil para confirmarla a simple vista.
 
-El emulador ARM prueba el lector del programa enlazado, el rechazo de datos truncados o ajenos, la inhibición en vídeo y la restauración. El lector subyacente del fabricante está simulado. Faltan la decodificación real, la nitidez, la orientación y los tiempos físicos.
+| Prueba en la pantalla trasera | Resultado en esa cámara |
+| --- | --- |
+| Off, una foto horizontal y otra vertical | Referencia de reproducción, orientación y navegación correctas. |
+| On, mismas fotos a 1× | Orientación correcta y algo más de espera al avanzar. |
+| On, de 1× a 4× y vuelta a 1× | Se pudo desplazar el área ampliada y recuperar la imagen completa en ambas orientaciones. |
+| On, cuadrícula y vuelta a una foto | Se abrió la foto elegida, sin restos de la anterior ni pérdida de respuesta. |
+| Off, sin reiniciar | Se recuperó la rapidez inicial. La ampliación y las miniaturas siguieron funcionando. |
+| On de nuevo, una toma RAW+JPEG | La imagen recién hecha se reprodujo bien a 1×, a 4× y al volver a 1×. |
+| Apagado con la opción activa | Al encender de nuevo, el operador comprobó que la opción había vuelto a Off. |
+
+Para repetir la prueba, cambia la opción en directo, sin grabar, sin USB y con la escritura terminada. Usa siempre las mismas fotos. En reproducción, gira el dial trasero a la derecha para ampliar y a la izquierda para reducir. Desde 1×, un paso más a la izquierda abre las miniaturas. Elige otra foto con las flechas y pulsa MENU/SET brevemente. Consulta el [manual de la GX80, páginas 182 y 183](https://eww.pavc.panasonic.co.jp/dscoi/DMC-GX80/EG_EC_EF_EB/guideSPA.pdf#page=182). Detente ante un aviso, bloqueo o pantalla negra persistente.
+
+La [prueba ARM del lector](../../developer/host/test_playback_payload.py) verifica la selección del marcador, el rechazo de datos truncados o ajenos, la inhibición en vídeo y la restauración. La lectura de Panasonic está simulada. Las observaciones en la cámara son cualitativas. No se cronometró la decodificación ni se identificó qué imagen eligió el lector en cada archivo.
 
 ### Guardar la receta de una foto
 
