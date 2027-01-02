@@ -65,11 +65,22 @@ class Lens(unittest.TestCase):
         d.call("ram_reset")
         d.call("menu_open_classic")
         self.reads = []
+        self.block_reads = []
+        self.interrupt = None
 
         def observe(vm, kind, addr, size, value, user):
             self.reads.append(addr)
         for addr in (OLD_FLAG, FLAG, POINTER):
             d.vm.hook_add(UC_HOOK_MEM_READ, observe, begin=addr, end=addr)
+
+        # Keep one observer for the VM's lifetime. Inject changes once at
+        # the first endpoint without replacing native callbacks between passes.
+        def watch_block(vm, kind, addr, size, value, user):
+            self.block_reads.append((addr - MODEL, size))
+            if addr == MODEL + 48 and self.interrupt is not None:
+                change, self.interrupt = self.interrupt, None
+                change()
+        d.vm.hook_add(UC_HOOK_MEM_READ, watch_block, begin=MODEL, end=MODEL + 4095)
 
         def unexpected(*_):
             self.fail("Unexpected file, key, camera or colour operation")
@@ -140,17 +151,13 @@ class Lens(unittest.TestCase):
         self.byte(DRIVE, 8)
         name, wide, tele = ZOOM_12_32
         self.model(name.encode("ascii"), wide, tele)
-        reads = []
-        def watch(vm, kind, addr, size, value, user):
-            reads.append((addr - MODEL, size))
-        self.d.vm.hook_add(UC_HOOK_MEM_READ, watch, begin=MODEL, end=MODEL + 4095)
         row = self.stable()
         self.assertEqual((row.dial, row.mode, row.cam, row.drive), (11, 11, 1, 8))
         self.assertEqual((row.length, row.name, row.wide, row.tele),
                          (30, name.encode("ascii") + b"\0\0", 12, 32))
         # Stop at the NUL. The gap before the two range fields is not lens data.
         sample = [(offset, 1) for offset in range(10, 41)] + [(48, 2), (50, 2)]
-        self.assertEqual(reads, sample * 5)
+        self.assertEqual(self.block_reads, sample * 5)
 
     def test_field_lens_change_clears_previous_name(self):
         self.byte(DRIVE, 8)
@@ -184,16 +191,14 @@ class Lens(unittest.TestCase):
         self.stable()
         # Include the old synthetic location and both aligned neighbours.
         # Unmapped reads fault in Unicorn. Catch reads on the mapped page too.
-        def unexpected(*_):
-            self.fail("Read from a rejected lens block")
-        hook = self.d.vm.hook_add(UC_HOOK_MEM_READ, unexpected, begin=MODEL, end=MODEL + 4095)
+        self.block_reads.clear()
         for addr in (0, 1, MODEL - 2, MODEL + 1, MODEL + 2, MODEL + 4096,
                      (29 << 20) - 2, 29 << 20, 0x021A1000, (64 << 20) - 52,
                      (64 << 20) - 50, 0xFFFFFFFE):
             with self.subTest(pointer=addr):
                 self.d.word(POINTER, addr)
                 self.rejected(BLOCK)
-        self.d.vm.hook_del(hook)
+                self.assertEqual(self.block_reads, [])
         self.d.word(POINTER, MODEL)
         self.stable()
 
@@ -230,14 +235,14 @@ class Lens(unittest.TestCase):
                                     (DIAL, 16, CHANGE), (BUSY, 1, PAUSE)):
             self.stable()
             old = self.d.vm.mem_read(addr, 1)[0]
-            def interrupt(*_):
+            def interrupt():
                 if addr == POINTER:
                     self.d.word(addr, value)
                 else:
                     self.byte(addr, value)
-            hook = self.d.vm.hook_add(UC_HOOK_MEM_READ, interrupt, begin=MODEL + 48, end=MODEL + 48)
+            self.interrupt = interrupt
             self.rejected(reason)
-            self.d.vm.hook_del(hook)
+            self.assertIsNone(self.interrupt)
             if addr == POINTER:
                 self.d.word(addr, MODEL)
             else:
@@ -384,10 +389,9 @@ class Lens(unittest.TestCase):
         self.poll()
         self.assertEqual(self.background()[0].reason, NO_LENS)
         self.byte(FLAG, 1)
-        hook = self.d.vm.hook_add(UC_HOOK_MEM_READ, lambda *_: self.byte(BUSY, 1),
-                                  begin=MODEL + 48, end=MODEL + 48)
+        self.interrupt = lambda: self.byte(BUSY, 1)
         self.poll()
-        self.d.vm.hook_del(hook)
+        self.assertIsNone(self.interrupt)
         row, totals = self.background()
         self.assertEqual((row.reason, row.count, row.name, totals), (PAUSE, 0, bytes(32), (1, 1, 2)))
         self.byte(BUSY, 0)
