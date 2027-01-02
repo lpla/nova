@@ -89,6 +89,43 @@ class Recipes(unittest.TestCase):
         self.assertEqual(seq[0]["table_sum"],seq[1]["table_sum"])
         self.assertEqual(seq[4]["table_sum"],seq[7]["table_sum"])
 
+    @unittest.skipUnless(ARM, "Exact model strings use the ARM simulator's mount_sample")
+    def test_gx80_models_at_25_mm_after_restart(self):
+        from lens_samples import PRIME_25, ZOOM_12_32
+        from unicorn_lab import Simulator
+
+        # No demo bindings. Link each model through the menu on a temporary card.
+        self.cfg.write_text("look=0\nlook_strength=80\ngrain=1\nlang=5\nlens_auto=1\n")
+        sim = Simulator(self.card, PACK)
+        sim.advance("b3 :close")
+        tables = {}
+        for lens, film in ((ZOOM_12_32, CHROME), (PRIME_25, PORTRA)):
+            sim.mount_sample(*lens)
+            self.assertEqual(sim.advance(":modeP b55")["status"], "Unassigned")
+            select = ":home b15 S b23 =" + film.replace(" ", "_") + " S b44 "
+            state = sim.advance(select + TUNE + LINK)
+            self.assertEqual((state["status"], state["bound"]), ("Linked", film))
+            tables[lens] = state["table_sum"]
+        self.assertNotEqual(tables[ZOOM_12_32], tables[PRIME_25])
+
+        for lens, film in ((ZOOM_12_32, CHROME), (PRIME_25, PORTRA), (ZOOM_12_32, CHROME)):
+            sim = Simulator(self.card, PACK)
+            sim.advance("b3 :close")
+            sim.mount_sample(*lens)
+            state = sim.advance(":modeP :zoom25 b145")
+            self.assertEqual((state["name"], state["wide"], state["tele"]), lens)
+            self.assertEqual((state["film"], state["table_sum"], state["status"]),
+                             (film, tables[lens], "Applied"))
+            self.assertEqual((state["slots"], state["grain"], state["errors"]), (2, 1, 0))
+
+        # The two spaces survive saving. A partial match must leave the colour alone.
+        name, wide, tele = ZOOM_12_32
+        for partial in ((name.rstrip(), wide, tele), (name, 25, 25)):
+            sim.mount_sample(*partial)
+            state = sim.advance("b145")
+            self.assertEqual((state["status"], state["bound"], state["table_sum"]),
+                             ("Unassigned", "-", tables[ZOOM_12_32]))
+
     def test_same_film_independent_settings(self):
         a,b,c=self.run_card(Z+" :home b18 S b26 =Portra_400 S b44 "+TUNE+
                             " =Strength L =WB_warmth R"+LINK,P,Z)

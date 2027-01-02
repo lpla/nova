@@ -2,7 +2,7 @@
 
 [Guía del fork](README.es.md) · [English](lens.md) · [Perfil de diagnóstico](ram.es.md) · [Lector](../../developer/src/lensdiag.inc)
 
-**El modelo y los extremos del zoom 12–32 mm se han leído en una GX80 1.3.** Aún falta comprobar la pantalla corregida y distinguir el zoom del fijo cuando ambos están a 25 mm. El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13** junto con los monitores de memoria y grano. La compilación normal omite esta pantalla.
+**Siete de siete comprobaciones en una GX80 1.3.** El panel corregido distingue el zoom 12–32 mm del fijo de 25 mm incluso con el zoom en torno a 25 mm. El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13** junto con los monitores de memoria y grano. La compilación normal omite esta pantalla.
 
 ![Ejemplo en el simulador ARM con un zoom ficticio y dial P](lens.png)
 
@@ -15,6 +15,22 @@ Con `f930887`, el panel indicaba objetivo presente pero rechazaba la referencia 
 Con el menú cerrado, una lectura independiente en directo devolvió `0x00059000`. En una segunda comprobación, la referencia coincidió antes y después de leer `[LUMIX G VARIO 12-32/F3.5-5.6  ]` (30 bytes, dos espacios finales) y los extremos 12 y 32 mm. Coinciden con el zoom montado. Estas lecturas no acreditan todavía cuatro muestras seguidas en el panel ni la posición del anillo.
 
 La primera prueba ARM colocaba el modelo en `0x021A1000`, dentro de un intervalo supuesto de 29 a 64 MiB. La ubicación real quedaba fuera. El [perfil de diagnóstico de 1.3](../../developer/build.sh) ahora exige la referencia exacta verificada en esa cámara. Si cambia, D13 muestra **Ref. desconocida** y descarta la identificación sin leer el bloque. Anota el aviso y detén la serie. Puede aparecer con otro objetivo o después de reiniciar.
+
+## Lecturas en la cámara con la corrección
+
+Con `230bef1` y el USB desconectado se observaron estas lecturas en la pantalla de la cámara. Las posiciones del anillo son aproximadas. El panel solo identifica el objetivo mientras está abierto. Las recetas automáticas siguen desactivadas.
+
+| Pasos | Óptica y prueba | Resultado comunicado |
+| --- | --- | --- |
+| 1 | Zoom, P, primer arranque | **4/4**, LUMIX G VARIO 12-32/F3.5-5.6, 30 bytes, 12–32 mm |
+| 2 y 3 | Zoom en torno a 25 mm, P, antes y después de reiniciar | **4/4** en ambos, mismo objetivo y códigos 11/11/1/8 |
+| 4 | Fijo de 25 mm, P | **4/4**, LUMIX G 25/F1.7, 15 bytes, 25–25 mm y 11/11/1/8 |
+| 5 y 6 | Fijo de 25 mm, A, antes y después de reiniciar | **4/4** en ambos, mismo objetivo y 16/16/1/8 |
+| 7 | Vuelta al zoom, P | **4/4**, 30 bytes, 12–32 mm y 11/11/1/8 |
+
+Con el cambio de P a A solo variaron los códigos de dial y modo. Esta serie cubre un cuerpo y dos objetivos. No prueba otros modelos ni la detección en segundo plano durante una sesión de fotos.
+
+El [ensayo de recetas en ARM](../../developer/host/test_recipes.py) utiliza [los dos nombres y rangos observados](../../developer/host/lens_samples.py) en una tarjeta virtual. Con el grano desactivado se recuperó Classic Chrome para el zoom y Portra 400 para el fijo tras reiniciar. Eliminar los dos espacios finales o alterar el rango del zoom dejó la óptica sin asignación. Estas pruebas de selección de película se realizaron solo en el simulador.
 
 ## En la cámara
 
@@ -41,7 +57,7 @@ Ficha para cada fila, por ejemplo `1 · [SIM ZOOM] · 8 bytes · 12–32 mm · D
 - El rango corresponde a los extremos declarados del modelo. La focal instantánea se apunta a mano. Buscamos el mismo nombre y rango en 1, 2, 3 y 7, y otra pareja estable en 4, 5 y 6. Dos unidades del mismo modelo pueden ser indistinguibles.
 - **Dial** es el código del último evento y puede ir retrasado. **Modo** es el modo efectivo. La [cabecera de estado](../../developer/src/gx80_state.h) sugiere 11/11 en P y 16/16 en A. **Cámara** y **Disparo** son códigos de estado y avance. Un 4/4 con Dial y Modo distintos solo acredita que la discrepancia se repite. No permite identificar C1, C2 o C3.
 - **En pausa** indica que falla una condición de lectura, por ejemplo pantalla distinta del directo, grabación, señal de tarjeta ocupada, disparador, webcam o código de avance 13. El indicador de acceso a tarjeta es orientativo. **Sin objetivo**, **Ref. desconocida**, **Cambio detectado**, **Nombre no válido** o **Rango no válido** descartan la identidad anterior. Sal y vuelve al directo. Evita desmontar la óptica para forzar un cambio en el panel.
-- D13 funciona solo con su panel abierto. No cambia la película, la LUT, el enfoque, la exposición ni los ajustes guardados. No crea archivos ni publica la identidad por USB. Las [recetas por objetivo](README.es.md#recetas-por-objetivo) siguen en el simulador. Antes de plantear su activación en 1.3 faltan las lecturas repetidas y comprobar el estado de disparo fuera del menú.
+- D13 funciona solo con su panel abierto. No cambia la película, la LUT, el enfoque, la exposición ni los ajustes guardados. No crea archivos ni publica la identidad por USB. Las [recetas por objetivo](README.es.md#recetas-por-objetivo) siguen en el simulador. El siguiente paso en 1.3 es comprobar la detección con el menú cerrado y su pausa durante el disparo o la escritura, sin aplicar ajustes.
 
 ## Cómo reproducir las pruebas
 
@@ -49,6 +65,8 @@ Desde `developer/`, prepara el [entorno de 1.3](README.es.md) y las compilacione
 
 ```sh
 make -j2 CC=clang ram-test ram-unicorn
+make -j2 CC=clang out/arm-lab.bin out/fixture.bin
+NOVA_TEST_ARM=1 python3 host/test_recipes.py Recipes.test_gx80_models_at_25_mm_after_restart
 python3 host/test_lens_payload.py out/gx80-fw13/first
 python3 host/test_lens_payload.py out/gx80-fw13/ram-a
 ```

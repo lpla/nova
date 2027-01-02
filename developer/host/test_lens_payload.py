@@ -7,6 +7,7 @@ import unittest
 
 from unicorn import UC_HOOK_MEM_READ, UC_PROT_READ
 
+from lens_samples import PRIME_25, ZOOM_12_32
 from payload_vm import HEADER, StubImage
 
 # Independent fixture for the generated 1.3 gx80_state.h layout.
@@ -15,7 +16,6 @@ CAM, BLOCKED, CARD = 0x01D78CB8, 0x01D78CD8, 0x01D78686
 OLD_FLAG, FLAG, POINTER = 0x01D78BF4, 0x01D78BFC, 0x01FC8DD4
 # GX80 1.3, independently observed with the 12–32 mm in live view.
 MODEL = 0x00059000
-FIELD_ZOOM = b"LUMIX G VARIO 12-32/F3.5-5.6  "
 MODE, DIAL, DRIVE = S2 + 0x348, EVT + 0x2A, S2 + 0x37E
 MOVIE, BURST, BUSY = S2 + 0x3D1, S2 + 0x8F7, S2 + 0x474
 OK, NO_LENS, BLOCK, CHANGE, NAME, RANGE, PAUSE = range(7)
@@ -129,7 +129,8 @@ class Lens(unittest.TestCase):
 
     def test_field_zoom_with_padding_and_drive_8(self):
         self.byte(DRIVE, 8)
-        self.model(FIELD_ZOOM, 12, 32)
+        name, wide, tele = ZOOM_12_32
+        self.model(name.encode("ascii"), wide, tele)
         reads = []
         def watch(vm, kind, addr, size, value, user):
             reads.append((addr - MODEL, size))
@@ -137,10 +138,19 @@ class Lens(unittest.TestCase):
         row = self.stable()
         self.assertEqual((row.dial, row.mode, row.cam, row.drive), (11, 11, 1, 8))
         self.assertEqual((row.length, row.name, row.wide, row.tele),
-                         (30, FIELD_ZOOM + b"\0\0", 12, 32))
+                         (30, name.encode("ascii") + b"\0\0", 12, 32))
         # Stop at the NUL. The gap before the two range fields is not lens data.
         sample = [(offset, 1) for offset in range(10, 41)] + [(48, 2), (50, 2)]
         self.assertEqual(reads, sample * 5)
+
+    def test_field_lens_change_clears_previous_name(self):
+        self.byte(DRIVE, 8)
+        for sample, length in ((ZOOM_12_32, 30), (PRIME_25, 15), (ZOOM_12_32, 30)):
+            name, wide, tele = sample
+            self.model(name.encode("ascii"), wide, tele)
+            row = self.stable()
+            self.assertEqual((row.length, row.name, row.wide, row.tele),
+                             (length, name.encode("ascii").ljust(32, b"\0"), wide, tele))
 
     def test_cadence_wrap_gap_and_detach(self):
         self.time = 0xFFFFFE00
