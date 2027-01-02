@@ -6,12 +6,16 @@ enum { FL_EXP = 1, FL_RESEARCH = 2, FL_DANGER = 4, FL_LIVE = 8, FL_NEW = 16 };  
  * LUT rows have their own larger index. Check the actual pages at build time. */
 enum { SETTINGS_ROWS = 64 };
 struct page;
-typedef struct item {
+/* Fixed page descriptors belong in .rodata. The selected values behind
+ * val remain writable. Only generated headings and pickers need a mutable
+ * struct item. Keeping descriptors out of .data also protects its 8 KiB cap. */
+typedef const struct item item;
+struct item {
     const char *label; u8 type, flags; i16 icon;
     int *val; const char *const *choices; int nch; int min, max, step; const char *unit;
-    void (*changed)(struct item *); const struct page *sub; const char *help;
-    const char *(*info)(struct item *);                      /* dynamic value text for IT_INFO / IT_ACTION */
-} item;
+    void (*changed)(item *); const struct page *sub; const char *help;
+    const char *(*info)(item *);                      /* dynamic value text for IT_INFO / IT_ACTION */
+};
 typedef struct page { const char *title; i16 icon; item *items; int n; void (*side)(const struct page *, int sel, int x, int y, int w, int h);
                       const char *sub; } page;               /* sub: optional subtitle under the page title (added; may be left out) */
 typedef struct { u32 bg, rail, row, row_sel, text, dim, accent, accent_text, warn, ok, line; } theme;

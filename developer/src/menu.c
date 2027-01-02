@@ -89,7 +89,7 @@ static list_t L;                                  /* the list of the current scr
 /* the settings view */
 typedef struct { item *it; const page *pg; } vrow;
 static vrow vr[SETTINGS_ROWS]; static int nvr; static const char *v_title, *v_sub; static spring knob[SETTINGS_ROWS]; static u32 help_t0;
-static item hdr_items[4];
+static struct item hdr_items[4];
 /* LUT browser rows */
 enum { LR_OFF, LR_STRENGTH, LR_MODE, LR_HEADER, LR_LUT, LR_BASE };
 enum lut_view { LUT_ALL, LUT_FAVORITES, LUT_RECENTS };
@@ -101,7 +101,7 @@ static struct {
     short first[GROUP_CAP], count[GROUP_CAP];
     int current;
 } groups;
-static item group_picker = { .type = IT_CHOICE, .val = &groups.current, .choices = groups.names };
+static struct item group_picker = { .type = IT_CHOICE, .val = &groups.current, .choices = groups.names };
 /* Extra shelf lives outside the generated film database. */
 enum { SH_FAVORITES = SH_COUNT, SHELF_COUNT };
 static int sh_list[160], sh_n, sh_group, sh_target, sh_group_at[SHELF_COUNT], sh_nudge, sh_loading; static u32 sh_load_t0;
@@ -293,7 +293,7 @@ static void build_view(frame *f)
     } else {
         const section *s = &sects[f->sect]; v_title = s->title; v_sub = s->sub;
         for (int k = 0; k < s->ntabs; k++) { const page *p = g_tabs[s->tabs[k]];
-            if (k) { item *h = &hdr_items[k]; h->label = p->title; h->type = IT_HEADER; h->icon = -1; view_add(h, p, -1); }
+            if (k) { struct item *h = &hdr_items[k]; h->label = p->title; h->type = IT_HEADER; h->icon = -1; view_add(h, p, -1); }
             for (int i = 0; i < p->n; i++) view_add(&p->items[i], p, i); }
         if (s->ntabs == 1 && g_tabs[s->tabs[0]]->sub) v_sub = g_tabs[s->tabs[0]]->sub;
     }
