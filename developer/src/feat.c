@@ -1148,6 +1148,7 @@ static void luts_rescan_card(void)
  * and autosave never writes with a menu open. Save both current tables so
  * cancellation also works after a short read or loss of the media. */
 static struct preview_state {
+    roll_recipe tuning;
     int look, var, lut, stash, saved, automatic, companion, before;
     int key, valid, loaded, base;
     u8 *film, *live;
@@ -1159,6 +1160,7 @@ int feat_preview_original(void) { return showing_original; }
 
 static void save_preview_fields(void)
 {
+    roll_snapshot(&previous_film.tuning);
     previous_film.look = cfg.look; previous_film.var = cfg.film_var;
     previous_film.lut = cfg.lut; previous_film.stash = stash_on;
     previous_film.saved = look_stash; previous_film.automatic = auto_look;
@@ -1190,7 +1192,8 @@ static void swap_table(u8 *active, u8 *other, unsigned n)
 
 static void restore_preview(int exchange)
 {
-    struct preview_state saved = previous_film;
+    struct preview_state saved;
+    p_memcpy(&saved, &previous_film, sizeof saved);
     if (exchange) {
         save_preview_fields();
         if (film_ok || saved.valid) swap_table(film_tab, saved.film, sizeof film_tab);
@@ -1199,7 +1202,7 @@ static void restore_preview(int exchange)
         if (saved.valid) p_memcpy(film_tab, saved.film, sizeof film_tab);
         if (saved.loaded >= 0) p_memcpy(lut_tab, saved.live, sizeof lut_tab);
     }
-    cfg.look = saved.look; cfg.film_var = saved.var;
+    roll_restore(&saved.tuning);
     cfg.lut = saved.lut; stash_on = saved.stash;
     look_stash = saved.saved; auto_look = saved.automatic;
     auto_lut = saved.companion; lut_before = saved.before;
@@ -1241,10 +1244,12 @@ int feat_preview_film(int id, u8 backup[2187], u8 live_backup[2187])
         if (!first) restore_preview(0);
         return 1;
     }
-    if (!feat_prepare_film(id, 0)) return 0;
+    roll_recipe r;
+    p_memcpy(&r, &previous_film.tuning, sizeof r);
+    if (!stock_prepare(id, &r)) return 0;
     film_preview = TRY_FILM;
     if (lut_vbase()) { cfg.lut = 0; stash_on = 0; }
-    cfg.look = id; cfg.film_var = 0;
+    roll_restore(&r);
     feat_apply_look();
     return 1;
 }
@@ -1631,6 +1636,7 @@ static int cfg_serialize(char *buf)
     p = s_cat(p, "end\n");
     return (int)(p - buf);
 }
+int feat_settings_fit(void) { return cfg_serialize(nova_scratch) > 0; }
 static int file_hash(const char *path, u32 *h, int *len)                /* streamed: no second buffer */
 {
     char b[128]; if (p_fopen(path)) return -1; u32 x = 0x811c9dc5u; int n = 0, k;
@@ -1813,7 +1819,7 @@ static int special_key(const char *k, int n)
 #ifdef CUBE_HOST
         "lens_colour",
 #endif
-        "lutname", "lutstamp", "library", "recipe_check", "lens_auto",
+        "lutname", "lutstamp", "library", "recipe_check", "lens_auto", "film_tune",
         "s9.on", "s9.guide", "s9.bar", "s9.myflags", "s9.my"
     };
     for (unsigned i = 0; i < sizeof keys / sizeof *keys; i++)

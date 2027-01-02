@@ -111,6 +111,11 @@ static void grain_changed(item *it) {
 static const char *const GRAINS[] = {"Film default", "Off", "Low", "Standard", "High"};
 static const char *const GTYPE[] = {"Lumix", "Rough"};      /* G9G */
 static const char *const TEXT4[] = {"Off", "Low", "Standard", "High"};
+static void tune_action(item *it) { menu_toast(tr(stock_action(it->min)), 1700); }
+static const char *tune_status(item *it) {
+    (void)it;
+    return tr(stock_saved(cfg.look) ? "Saved tuning" : "No saved tuning");
+}
 #if defined(CUBE_HOST) || NOVA_FW == 12
 static void lens_changed(item *it) { (void)it; roll_enable(); }
 static void lens_link(item *it) { menu_toast(tr(roll_bind(it->min)),2000); }
@@ -148,6 +153,10 @@ static item it_looks[] = {
  {"Options", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Look colour", IT_TOGGLE, FL_EXP, IC_GRADIENT, &cfg.look_colour, 0,0, 0,0,0,0, look_changed, 0, "Also apply the look's colour response, not only its tone", 0},
  {"Apply instantly", IT_TOGGLE, FL_EXP, IC_BOLT, &cfg.live, 0,0, 0,0,0,0, look_changed, 0, "Write tone and saturation into every frame (image-engine hook)", 0},
+ {"Film presets", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
+ {"Save film tuning", IT_ACTION, 0, IC_STAR, 0,0,0, STOCK_SAVE,0,0,0, tune_action, 0, "Keep strength, variant, film WB, shifts and contrast for this film", tune_status},
+ {"Recall film tuning", IT_ACTION, 0, IC_TUNE, 0,0,0, STOCK_RECALL,0,0,0, tune_action, 0, "Restore this film without changing the Live LUT", tune_status},
+ {"Delete film tuning", IT_ACTION, FL_DANGER, IC_RESTART_ALT, 0,0,0, STOCK_DELETE,0,0,0, tune_action, 0, "Remove only this preset and keep the current colour", 0},
 };
 static const char *const BR4K[] = {"Camera (100)", "125 Mbps", "150 Mbps", "200 Mbps"};
 static const char *const GATE[] = {"Off", "4:3 24p"};   /* [video-fix 6] owner: one option only; 30p and 16:9 removed */

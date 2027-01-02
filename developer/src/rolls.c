@@ -11,6 +11,13 @@
 
 typedef struct { lens_info lens; roll_recipe recipe; int legacy; } pair;
 static pair bindings[LENS_N];
+/* Explicit shelf presets have no lens, LUT or grain policy. */
+enum { STOCK_MAX = 16 };
+typedef struct {
+    int key, scan, strength, variant, wb, warmth, tint, contrast;
+} stock_tune;
+static stock_tune stocks[STOCK_MAX];
+static int stock_count;
 static int restored[LIBRARY_RECENT], binding_keys[LENS_N];
 int roll_auto;
 static lens_info candidate, stable, visited;
@@ -138,6 +145,7 @@ int roll_saved(const int *field) {
     return *field;
 }
 void roll_reset(void) {
+    stock_count = 0;
     p_memset(bindings,0,sizeof bindings);
     p_memset(restored,0,sizeof restored);
     p_memset(binding_keys,0,sizeof binding_keys);
@@ -174,6 +182,95 @@ static int section_sum(const char *from,const char *to) {
 static char *line(char *p,char *end,const char *start,const char *finish) {
     if(end-p<=finish-start) return 0; /* keep room for NUL */
     while(start<finish) *p++=*start++;
+    return p;
+}
+static int stock_find(int id)
+{
+    int key = library_film_key(id);
+    for (int i = 0; i < stock_count; i++)
+        if (stocks[i].key == key) return i;
+    return -1;
+}
+
+int stock_saved(int id) { return stock_find(id) >= 0; }
+
+/* Prepare the variant before committing any selection. With no saved profile
+ * the current fine tuning remains global, as on previous releases. */
+int stock_prepare(int id, roll_recipe *r)
+{
+    int i = stock_find(id);
+    r->film = id;
+    r->variant = 0;
+    if (i >= 0) {
+        const stock_tune *s = &stocks[i];
+        if (library_resolve_film(s->key) != id || feat_recipe_key(id, s->variant) != s->scan)
+            return 0;
+        r->strength = s->strength;
+        r->variant = s->variant;
+        r->wb = s->wb;
+        r->warmth = s->warmth;
+        r->tint = s->tint;
+        r->contrast = s->contrast;
+    }
+    return feat_prepare_film(id, r->variant);
+}
+
+const char *stock_action(int action)
+{
+    if (feat_colour_paused() || !feat_photo_ready()) return "Camera busy";
+    int id = cfg.look, i = stock_find(id);
+    int key = library_film_key(id);
+    if (!key || library_resolve_film(key) != id) return "Choose a film";
+    if (action == STOCK_DELETE) {
+        if (i < 0) return "No saved tuning";
+        --stock_count;
+        if (i != stock_count) p_memcpy(&stocks[i], &stocks[stock_count], sizeof *stocks);
+        return "Tuning removed";
+    }
+    roll_recipe r;
+    roll_snapshot(&r);
+    if (action == STOCK_RECALL) {
+        if (i < 0) return "No saved tuning";
+        if (!stock_prepare(id, &r)) return "Film variant unavailable";
+        roll_restore(&r);
+        feat_apply_look();
+        roll_manual(id);
+        return "Tuning restored";
+    }
+    if (action != STOCK_SAVE) return "Unknown action";
+    int scan = feat_recipe_key(id, r.variant);
+    if (!scan) return "Choose a LUT film";
+    if (i < 0 && stock_count == STOCK_MAX) return "Film list full";
+    int previous = stock_count;
+    if (i < 0) i = stock_count++;
+    stock_tune backup, next = {key, scan, r.strength, r.variant, r.wb, r.warmth, r.tint, r.contrast};
+    p_memcpy(&backup, &stocks[i], sizeof backup);
+    p_memcpy(&stocks[i], &next, sizeof next);
+    if (!feat_settings_fit()) {
+        p_memcpy(&stocks[i], &backup, sizeof backup);
+        stock_count = previous;
+        return "Settings full";
+    }
+    return "Tuning queued";
+}
+
+static char *save_stocks(char *p, char *end)
+{
+    for (int i = 0; i < stock_count; i++) {
+        const stock_tune *s = &stocks[i];
+        int values[] = {s->key, s->scan, s->strength, s->variant, s->wb, s->warmth, s->tint, s->contrast};
+        char row[128], *q = field(row, "film_tune", -1);
+        char *start = q;
+        *q++ = 'v'; *q++ = '1';
+        for (unsigned j = 0; j < sizeof values / sizeof *values; j++) {
+            *q++ = ',';
+            q = number(q, values[j]);
+        }
+        *q++ = ',';
+        q = number(q, section_sum(start, q));
+        *q++ = '\n';
+        if (!(p = line(p, end, row, q))) return 0;
+    }
     return p;
 }
 #ifdef CUBE_HOST
@@ -241,6 +338,7 @@ char *roll_save(char *p,char *end) {
 #ifdef CUBE_HOST
     if (!(p = save_mix(p, end))) return 0;
 #endif
+    if (!(p = save_stocks(p, end))) return 0;
     *p=0; return p;
 }
 static int readnum(const char **at) {
@@ -259,6 +357,26 @@ static int eol(char c) { return !c || c=='\n'||c=='\r'; }
 static int prefix(const char *k,const char *s) {
     while (*s) if (*k++!=*s++) return 0;
     return 1;
+}
+static int read_stock(const char *start, stock_tune *s)
+{
+    if (!prefix(start, "v1,")) return 0;
+    const char *p = start + 3;
+    int *fields[] = {&s->key, &s->scan, &s->strength, &s->variant, &s->wb,
+                     &s->warmth, &s->tint, &s->contrast};
+    for (unsigned j = 0; j < sizeof fields / sizeof *fields; j++) {
+        int neg = *p == '-';
+        if (neg) ++p;
+        int n = readnum(&p);
+        if (n < 0 || *p++ != ',') return 0;
+        *fields[j] = neg ? -n : n;
+    }
+    int check = section_sum(start, p);
+    return readnum(&p) == check && *p == '\n' &&
+           s->key > 0 && s->key <= 268435456 && s->scan > 0 && s->scan <= 268435456 &&
+           s->strength >= 0 && s->strength <= 100 && s->variant >= 0 && s->variant <= 4 &&
+           (unsigned)s->wb <= 1 && s->warmth >= -12 && s->warmth <= 12 &&
+           s->tint >= -12 && s->tint <= 12 && s->contrast >= -50 && s->contrast <= 50;
 }
 #ifdef CUBE_HOST
 static int read_mix(const char *start, saved_mix *mix) {
@@ -320,6 +438,7 @@ static int decode(const char *v,pair *out) {
 /* Validate before parsing any global field, so a failed read cannot partially
  * change the next attempt from the backup. Legacy cards keep their v1 rules. */
 int roll_verify(const char *text, int required) {
+    int keys[STOCK_MAX], count = 0;
     const char *start=0;
     int seen=0, done=0;
 #ifdef CUBE_HOST
@@ -331,6 +450,14 @@ int roll_verify(const char *text, int required) {
         const char *next=s;
         while(*next && *next!='\n') next++;
         if(*next) next++;
+        if (prefix(s, "film_tune=")) {
+            stock_tune tune;
+            if (!done || count == STOCK_MAX || !read_stock(s + 10, &tune)) return 0;
+            for (int j = 0; j < count; j++) if (keys[j] == tune.key) return 0;
+            keys[count++] = tune.key;
+            s = next;
+            continue;
+        }
 #ifdef CUBE_HOST
         if (prefix(s, "lens_colour=")) {
             if (!done || mix.film_key || !read_mix(s + 12, &mix)) return 0;
@@ -365,6 +492,10 @@ int roll_verify(const char *text, int required) {
     return 1;
 }
 void roll_load(const char *k,int n,const char *v) {
+    if (n == 9 && prefix(k, "film_tune")) {
+        if (stock_count < STOCK_MAX && read_stock(v, &stocks[stock_count])) stock_count++;
+        return;
+    }
     if(n==9 && prefix(k,"lens_auto")) { roll_auto=(*v=='1' && eol(v[1])); return; }
     if(n==7 && prefix(k,"recent") && k[6]>='0' && k[6]<'0'+LIBRARY_RECENT) {
         int key=readnum(&v);

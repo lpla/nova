@@ -17,6 +17,77 @@ class Shooting(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_per_film_tuning_cold_start_compare_cancel_and_recall(self):
+        shelf = ":home b18 S b26"
+        _, portra, _, chrome = boot(
+            self.card, ":off " + shelf + " =Portra_400 S b25",
+            TUNE + " =Strength L L =Film_variant R =WB_warmth R =Save_film_tuning S" + SAVE,
+            shelf + " =Classic_Chrome S b25",
+            TUNE + " =Strength R =WB_warmth L =Save_film_tuning S" + SAVE)
+        self.assertEqual((portra["strength"], portra["variant"], portra["warm"]), (60, 1, 1))
+        self.assertEqual((chrome["strength"], chrome["variant"], chrome["warm"]), (70, 0, 0))
+        b, a, again, cancel, selected, recalled, removed = boot(
+            self.card, shelf + " =Portra_400 P b25", "t618,52 b21", "t618,52 b21", "H b20",
+            shelf + " =Portra_400 S b25", TUNE + " =Strength R =Recall_film_tuning S b23",
+            "=Delete_film_tuning S b10 S" + SAVE)
+        for expected, states in ((chrome, (a, cancel)), (portra, (b, again, selected, recalled, removed))):
+            for state in states:
+                for key in ("table_sum", "strength", "variant", "film", "warm", "tint", "grain"):
+                    self.assertEqual(state[key], expected[key], key)
+        self.assertEqual(cancel["recent"], chrome["recent"])
+        self.assertEqual((self.card / "NOVA.CFG").read_bytes().count(b"film_tune="), 1)
+
+    def test_film_tuning_preserves_lut_and_is_distinct_from_lens_binding(self):
+        start, saved, lens, other, lut, selected = boot(
+            self.card, ":close :lens2 b145", TUNE + " =Strength L L =Save_film_tuning S" + SAVE,
+            TUNE + " =Recall_lens_recipe S" + SAVE, ":close :lens1 b145",
+            LUT + " =Sepia S b25 =Opacity L L" + SAVE, ":home b18 S b26 =Portra_400 S b25")
+        self.assertEqual((start["strength"], saved["strength"], lens["strength"]), (80, 60, 80))
+        self.assertEqual(other["film"], CHROME)
+        self.assertEqual((selected["film"], selected["strength"], selected["live_name"], selected["opacity"]),
+                         (PORTRA, 60, "Sepia", 80))
+        self.assertEqual(selected["lut_recent"], lut["lut_recent"])
+
+    def test_film_tuning_rejects_partial_duplicate_and_excess_records(self):
+        boot(self.card, ":off :home b18 S b26 =Portra_400 S b25",
+             TUNE + " =Strength L L =Save_film_tuning S" + SAVE)
+        cfg = self.card / "NOVA.CFG"
+        raw = cfg.read_bytes()
+        line = next(k for k in raw.splitlines(True) if k.startswith(b"film_tune="))
+        def encode(key, strength):
+            body = f"v1,{key},100,{strength},0,1,0,0,0,".encode()
+            check = 37
+            for ch in body:
+                check = (33 * check + ch) & 0x0fffffff
+            return b"film_tune=" + body + str(check).encode() + b"\n"
+        for bad in (line + line, line[:-6] + b"\n", encode(1, 101),
+                    b"".join(encode(i, 50) for i in range(1, 18))):
+            cfg.write_bytes(raw.replace(line, bad))
+            (self.card / "NOVA.NEW").write_bytes(raw)
+            state, = boot(self.card, ":close b10")
+            self.assertEqual((state["loaded"], state["film"], state["strength"]), (2, PORTRA, 60))
+
+    def test_tuning_transfer_between_virtual_cards(self):
+        import runpy
+        tool = runpy.run_path("tools/film_tuning.py")
+        _, tuned = boot(self.card, ":off :home b18 S b26 =Portra_400 S b25",
+                        TUNE + " =Strength L L =WB_tint L =Save_film_tuning S" + SAVE)
+        src = (self.card / "NOVA.CFG").read_bytes()
+        package = tool["export_pack"](src)
+        self.assertNotIn(b"library=", package)
+        dst = self.card / "second"
+        dst.mkdir()
+        boot(dst, ":off :home b18 S b26 =Classic_Chrome S b25" + SAVE)
+        cfg = dst / "NOVA.CFG"
+        plain = cfg.read_bytes()
+        for damaged in (package[:-1], package[:-7], package.replace(b",60,", b",80,")):
+            with self.assertRaises(ValueError):
+                tool["merge"](plain, damaged)
+        cfg.write_bytes(tool["merge"](plain, package))
+        after, = boot(dst, ":home b18 S b26 =Portra_400 S b25")
+        self.assertEqual((after["loaded"], after["strength"], after["tint"], after["table_sum"]),
+                         (1, 60, -1, tuned["table_sum"]))
+
     def test_home_pause_restores_output_without_committing_a_selection(self):
         film = ":off " + SHELF + " =Portra_400 S b25"
         mix = LUT + " =Sepia S b25 =Opacity L L" + SAVE

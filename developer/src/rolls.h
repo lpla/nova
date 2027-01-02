@@ -27,6 +27,10 @@ typedef struct {
 } roll_recipe;
 void roll_snapshot(roll_recipe *r);
 void roll_restore(const roll_recipe *r);
+enum { STOCK_SAVE, STOCK_RECALL, STOCK_DELETE };
+const char *stock_action(int action);
+int stock_saved(int id);
+int stock_prepare(int id, roll_recipe *r);
 int roll_verify(const char *text, int required);
 int roll_bound_strength(void);
 int roll_differs(void);

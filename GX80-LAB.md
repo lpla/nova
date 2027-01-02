@@ -214,6 +214,8 @@ When updating these instructions, run `python3 tools/check_gx80_docs.py` in `dev
 
 On the classic home screen, **Fn1** temporarily suspends the NOVA look, LUT, tone, mixer, grain and texture. Press it again to restore the selection. Favorites on the shelves and the saved configuration are unchanged. Restarting clears the pause. See the [Spanish field guide](docs/gx80/photo.es.md) for the procedure and test limits.
 
+In Fine-tune, **Save film tuning** stores up to 16 explicit per-film presets. **Recall film tuning** discards temporary edits. Selecting a saved film or previewing it with DISP uses the stored strength, variant, film WB, shifts and contrast. Grain and Live LUT remain separate. Use [film_tuning.py](developer/tools/film_tuning.py) on copies of ordinary CFG files to transfer presets without overwriting existing files.
+
 ## What goes into this fork
 
 The target is practical GX80 still photography. Keep `main` aligned with [NOVA](https://github.com/frxncyyy/nova). Test features in `lab/gx80` and keep independent fixes small enough to review upstream. For each change, record the source or report, reproduce it, and check the existing behavior on both simulators. Features that affect a physical camera need a separate on-camera result before a release.

@@ -457,8 +457,10 @@ static void shelf_switch(int dir)
 }
 static int load_film(int f)
 {
-    if (!feat_prepare_film(f, 0)) { menu_toast("Could not load LUT", 1600); return 0; }
-    feat_film_loading(); cfg.look = f; feat_apply_look();
+    roll_recipe r;
+    roll_snapshot(&r);
+    if (!stock_prepare(f, &r)) { menu_toast("Could not load LUT", 1600); return 0; }
+    feat_film_loading(); roll_restore(&r); feat_apply_look();
     roll_manual(f);
     return 1;
 }
