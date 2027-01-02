@@ -172,7 +172,7 @@ class LiveView(unittest.TestCase):
         for fn in ("hud_lock", "hud_unlock", "hud_tick"):
             d.stub(fn, lambda *_: 0)
         self.byte(self.MODE, 1)
-        d.word(self.STATE + 0x67C, 0x100)  # 4:3 image
+        self.byte(self.SETTINGS + 0x1C2, 1)  # Keep the rear LCD in monitor style.
 
         def segments(symbol, count):
             boxes = []
@@ -185,21 +185,51 @@ class LiveView(unittest.TestCase):
                     boxes.append((x, y, d.read(elem + 8), d.read(elem + 12)))
             return boxes
 
-        def frame(finder, enabled):
+        def extent(boxes):
+            self.assertTrue(boxes)
+            left, top, right, bottom = zip(*((x, y, x + w, y + h) for x, y, w, h in boxes))
+            return min(left), min(top), max(right), max(bottom)
+
+        def frame(finder, style, guides=0, safe=1):
             self.byte(self.FINDER, finder)
-            for field in (39, 42):  # config.guides and config.safe: 2.39:1 and 90% action
-                d.word(d.symbols["cfg"] + 4 * field, enabled)
+            self.byte(self.SETTINGS + 0x1C1, style)  # LVF Disp.Style
+            d.word(d.symbols["cfg"] + 4 * 39, guides)  # 1 = 2.39:1
+            d.word(d.symbols["cfg"] + 4 * 42, safe)    # 1 = 90% action
             d.call("ovl_tick", 40000)
             return segments("e_guide", 20), segments("e_safe", 18)
 
-        lcd = frame(0, 1)
+        d.word(self.STATE + 0x67C, 0x100)  # 4:3 image
+        lcd = frame(0, 1, guides=1)
         self.assertEqual(tuple(map(len, lcd)), (20, 16))
-        # Upstream #55: matching LCD coordinates cannot certify alignment in the EVF.
-        frame(1, 1)
-        self.assertEqual(frame(1, 0), ([], []))
-        frame(1, 1)
-        self.assertEqual(frame(0, 1), lcd)
-        self.assertEqual(frame(0, 0), ([], []))
+        frame(1, 1, guides=1)
+        self.assertEqual(frame(1, 1, safe=0), ([], []))
+        frame(1, 1, guides=1)
+        self.assertEqual(frame(0, 1, guides=1), lcd)
+        self.assertEqual(frame(0, 1, safe=0), ([], []))
+
+        # Upstream #55: measure the LCD against its own picture bounds. A finder
+        # style must recover its own segments, without assuming LCD coordinates.
+        for aspect, bounds in (
+            (0x100, (72, 24, 648, 456)),   # 4:3
+            (0x200, (36, 24, 684, 456)),   # 3:2
+            (0x300, (36, 58, 684, 422)),   # 16:9
+            (0x400, (144, 24, 576, 456)),  # 1:1
+        ):
+            with self.subTest(aspect=aspect):
+                d.word(self.STATE + 0x67C, aspect)
+                lines, safe = frame(0, 1)
+                self.assertEqual(lines, [])
+                self.assertEqual(extent(safe), bounds)
+                second = frame(1, 1)
+                first = frame(1, 0)
+                for guides, area in (second, first):
+                    self.assertEqual(guides, [])
+                    self.assertTrue(area)
+                self.assertEqual(frame(1, 0, safe=0), ([], []))
+                self.assertEqual(frame(1, 0), first)
+                self.assertEqual(frame(1, 1), second)
+                self.assertEqual(frame(0, 1), ([], safe))
+                self.assertEqual(frame(0, 1, safe=0), ([], []))
 
     def test_leave_and_return_to_live_view(self):
         d = self.d
