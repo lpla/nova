@@ -7,6 +7,7 @@ This fork builds on [NOVA 1.0.0](https://github.com/frxncyyy/nova/tree/a9cc1b0e8
 | Goal | Start here | What you can establish |
 | --- | --- | --- |
 | Try the menu | [Desktop](#run-locally) | State changes, controls and saved choices on a virtual card |
+| Check warm restart | [Journal and camera settings](docs/gx80/restart.md) | Repeated film changes and validated camera settings restores on both linked ARM profiles |
 | Rehearse a shoot | [Shooting checks](docs/gx80/shooting.md) | Shutter and save interlocks, grain caveats and a RAW+JPEG test plan |
 | Review a burst | [Grain timing](docs/gx80/grain-timing.md) | Processing time by pass, calibrated burst reports and Lumix to Rough changes in the optional diagnostic profile |
 | Identify a zoom and a prime | [Lens D13](docs/gx80/lens.md) | Read-only model, range and mode checks in the 1.3 diagnostic build |
@@ -261,7 +262,7 @@ The target is practical GX80 still photography. Keep `main` aligned with [NOVA](
 | Text and translations | [Menu changes](https://github.com/frxncyyy/nova/pull/29), [font paths](https://github.com/frxncyyy/nova/issues/53) and [Chinese port](https://github.com/seiry/nova-zh-cn). Verify physical readability and the language block budget before shipping new fonts. |
 | Recovery | [Alternative save implementation](https://github.com/YukinoWD/nova-addFavorite/releases) and [upstream settings work](https://github.com/frxncyyy/nova/pull/49). Test interrupted saves on disposable virtual cards first. |
 | Lens recognition | The open panel passed seven field checks on one GX80 running 1.3. Press **→** in Tools → Lens D13 to inspect the [last closed-menu reading](docs/gx80/lens.md#checking-background-detection). [Both field sessions](docs/gx80/lens.md#background-results-on-a-gx80) ended with zero rejections. Automatic application remains disabled. |
-| Card and startup behavior | Compare settings recovery and card organization with [MajorTon23's integration](https://github.com/frxncyyy/nova/issues/74). Check [warm restart](https://github.com/frxncyyy/nova/pull/46) separately from the reported [power-off problem](https://github.com/frxncyyy/nova/issues/13). |
+| Card and startup behavior | [Warm restart fixes #46 and #49](docs/gx80/restart.md) pass linked ARM tests. Physical restart and the [power-off report](https://github.com/frxncyyy/nova/issues/13) need separate checks. Compare card organization with [MajorTon23's integration](https://github.com/frxncyyy/nova/issues/74). |
 | Photo quality and responsiveness | Measure time to the next shot and burst recovery for the [GX80 grain report](https://github.com/frxncyyy/nova/issues/77). Compare [JPEG playback](https://github.com/frxncyyy/nova/pull/51) on matched images before adopting a default. |
 
 Related implementations include SYSTEM 85's [LUT favorites](https://github.com/xyztomi/system-85/pull/18), [film favorites](https://github.com/xyztomi/system-85/pull/20) and [recent films](https://github.com/xyztomi/system-85/pull/22). Settings files from other variants have not been verified for interchange.

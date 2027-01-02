@@ -9,6 +9,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | Quiero… | Qué necesito | Qué compruebo |
 | --- | --- | --- |
 | [Probar los menús](#simulador-de-escritorio) | Git, Python 3.12, Make y Clang | Favoritos, Recientes, navegación y recuperación de ajustes |
+| [Probar el reinicio](restart.es.md) | Dos compilaciones 1.3 y Unicorn | Diario de cambios de película y restauración de ajustes de cámara, PR #46 y #49 |
 | [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
 | [Probar los controles de fotografía](photo.es.md) | Simulador nativo o ARM y copias locales | Pausa de color, ajustes por película, Fn, indicador, reproducción y XMP |
 | [Analizar una ráfaga](grain-timing.es.md) | Perfil de diagnóstico de 1.3 | Tiempo por pase, informe de ráfaga con referencia y cambios automáticos de Lumix a Rough |

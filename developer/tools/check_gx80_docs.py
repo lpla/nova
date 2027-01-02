@@ -33,6 +33,8 @@ def commands(name):
 
 if __name__ == "__main__":
     commands("docs/gx80/photo.es.md")
+    if commands("docs/gx80/restart.md") != commands("docs/gx80/restart.es.md"):
+        raise SystemExit("Keep warm restart checks in sync across languages")
     if commands("docs/gx80/finder.md") != commands("docs/gx80/finder.es.md"):
         raise SystemExit("Keep finder checks in sync across languages")
     commands("docs/gx80/ram.md")
