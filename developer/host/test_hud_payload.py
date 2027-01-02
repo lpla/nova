@@ -116,6 +116,7 @@ class LiveView(unittest.TestCase):
         d.word(self.TV, 0xFFFFFFFF)
         d.word(self.DISPLAY, self.SURFACE)
         d.word(self.MIRROR + 4, 0x10010000)
+        d.vm.mem_write(self.SURFACE + 8, struct.pack("<3H", 1280, 720, 5120))
         d.word(self.SURFACE + 16, 0x0564CD00)
         d.word(self.SURFACE + 20, 0x059D0D00)
 
@@ -255,6 +256,30 @@ class LiveView(unittest.TestCase):
         d.word(d.symbols["finder_scale"], 0)
         d.word(self.STATE + 0x67C, 0x100)
         self.assertEqual(frame(1, 1, guides=1), lcd)
+
+        # All eight guide ratios plus Off, with each safe area and shading.
+        # Exercise removal and rebuilding with the same menu values.
+        d.stub("p_recording", lambda *_: 1)  # exercise the optional red border
+        d.word(d.symbols["cfg"] + 4 * 18, 1)
+        d.word(d.symbols["cfg"] + 4 * 41, 2)
+        d.word(d.symbols["finder_scale"], 1)
+        for aspect in (0x100, 0x200, 0x300, 0x400):
+            d.word(self.STATE + 0x67C, aspect)
+            for guide in range(9):
+                for safe in range(3):
+                    for eye, style in ((0, 1), (1, 1), (1, 0), (1, 1), (0, 1)):
+                        lines, area = frame(eye, style, guides=guide, safe=safe)
+                        shade = segments("e_dim", 48)
+                        border = segments("e_rec", 18)
+                        w, h = (1280, 720) if eye else (720, 480)
+                        self.assertEqual(len(border), 18)
+                        self.assertEqual(extent(border), (0, 0, w, h))
+                        if eye and not style:
+                            self.assertEqual(lines + area + shade, [])
+                        for x, y, width, height in lines + area + shade + border:
+                            self.assertTrue(0 <= x < x + width <= w and 0 <= y < y + height <= h)
+                            self.assertEqual((x % 4, width % 4), (0, 0))
+                            self.assertLessEqual(width * height, 65536)
 
     def test_leave_and_return_to_live_view(self):
         d = self.d

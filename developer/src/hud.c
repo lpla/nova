@@ -57,6 +57,9 @@ static u32 surf_rec(void)
 {
     u32 s = p_peek32(SCRTAB + 0x2c);
     if (s < 0x03c00000u || s > 0x03e14000u - 24 || (s & 3)) return 0;
+#if NOVA_FW == 13
+    if (finder_scale && !disp_raster_matches(s)) return 0;
+#endif
     if (p_peek16(s + 0xe) > 1) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
@@ -395,7 +398,13 @@ static int free_at(hud_elem *self, int x, int y, int w, int h)
 {
     if (x < 0 || y < 0 || x + w > SCR_W || y + h > SCR_H) return 0;
     for (int i = 0; i < nbn; i++) if (overlap(x, y, w, h, nb[4 * i], nb[4 * i + 1], nb[4 * i + 2], nb[4 * i + 3])) return 0;
-    for (int i = 0; i < n_elem; i++) if (&E[i] != self && E[i].placed && E[i].slot != HUD_SLOT_FIXED && overlap(x, y, w, h, E[i].x, E[i].y, E[i].w, E[i].h)) return 0;
+    for (int i = 0; i < n_elem; i++) {
+        hud_elem *other = &E[i];
+        if (other == self || !other->placed) continue;
+        if (other->slot == HUD_SLOT_FIXED &&
+            !(self && self->slot == HUD_SLOT_CHIP && other->framing && other->want)) continue;
+        if (overlap(x, y, w, h, other->x, other->y, other->w, other->h)) return 0;
+    }
     return 1;
 }
 int hud_rect_free(int x, int y, int w, int h) { nbn = hud_native_boxes(nb, 32); return free_at(0, x, y, w, h); }
@@ -421,6 +430,15 @@ int hud_layout(void)
         if (fx >= 0) { e->x = fx; e->y = fy; e->placed = fx + e->w <= SCR_W && fy + e->h <= SCR_H; placed += e->placed; continue; }   /* margin strips: guard only */
         for (int k = 0; k < nc && !e->placed; k++)
             if (free_at(e, c[k].x, c[k].y, e->w, e->h)) { e->x = c[k].x; e->y = c[k].y; e->placed = 1; }
+        /* In a 4:3 finder the 90% safe area's left edge is x=208, exactly
+         * where both chip candidates start. A vertical slide cannot clear it. */
+        if (e->slot == HUD_SLOT_CHIP) {
+            for (int d = 8; d <= 160 && !e->placed; d += 8)
+                for (int k = 0; k < nc && !e->placed; k++)
+                    if (free_at(e, c[k].x + d, c[k].y, e->w, e->h)) {
+                        e->x = c[k].x + d; e->y = c[k].y; e->placed = 1;
+                    }
+        }
         for (int d = 8; d <= 160 && !e->placed && nc; d += 8) {          /* slide the first candidate vertically */
             if (free_at(e, c[0].x, c[0].y + d, e->w, e->h)) { e->x = c[0].x; e->y = c[0].y + d; e->placed = 1; }
             else if (free_at(e, c[0].x, c[0].y - d, e->w, e->h)) { e->x = c[0].x; e->y = c[0].y - d; e->placed = 1; }

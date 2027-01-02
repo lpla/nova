@@ -204,11 +204,14 @@ void ovl_tick(u32 now)
           hud_unlock(irq); chip_fixed = boot; if (!boot) hud_layout(); } }
     if ((e_chip->want != 0) != (k != 0)) hud_show(e_chip, k != 0);
     /* recording frame */
+    int last_view = view, last_g = g_key, last_d = d_key, last_s = s_key;
     update_view();
     int rf = view >= 0 && cfg.rec_frame2 && p_recording();
     for (int i = 0; i < NREC; i++) if (e_rec[i] && (e_rec[i]->want != 0) != rf) e_rec[i]->want = rf;
     /* frame guides, darkening outside them, safe area */
     guides_update(); dim_update(); safe_update();
+    if (last_view != view || last_g != g_key || last_d != d_key || last_s != s_key)
+        hud_layout();   /* re-place the status chip even when DISP and the active screen are unchanged */
     hud_tick(now);
 }
 /* menu opens / closes (fw.c): elements hidden by the HUD's menu-frame mode; the band goes back to the menu */

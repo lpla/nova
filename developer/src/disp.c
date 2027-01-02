@@ -48,6 +48,10 @@ static volatile u32 rel_req, rel_app0, rel_t0;
 static volatile u32 hb;                    /* NOVA heartbeat (ms) */
 static volatile u32 dead;                  /* key-task watchdog says NOVA's task is gone */
 static volatile u32 gui_in;                /* the GUI task is inside the swap funnel */
+#if NOVA_FW == 13
+/* Retain the footprint until hand-back, even across a switch or interrupted draw. */
+static volatile u32 wide_front;
+#endif
 volatile u32 disp_sync_on = 1;
 volatile u32 disp_release_wait_ms = 34;   /* hand-back: sleep before reusing F (2 refreshes: the new address latches at a vsync) */
 
@@ -105,6 +109,9 @@ static u32 rec_of(u32 scr)
 {
     u32 s = p_peek32(scr + 0x2c);
     if (s < 0x03c00000u || s > 0x03e14000u - 24 || (s & 3)) return 0;
+#if NOVA_FW == 13
+    if ((finder_scale || wide_front) && !disp_raster_matches(s)) return 0;
+#endif
     if (p_peek16(s + 0xe) > 1) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
@@ -117,8 +124,6 @@ static int tv_on(void) { return (int)p_peek32(TVSCREEN) != -1; }
 #if NOVA_FW == 13
 _Static_assert(FINDER_W * sizeof(u32) == OSD_STRIDE && FINDER_H * OSD_STRIDE == OSD1 - OSD0,
                "Finder must fit exactly one OSD allocation");
-/* Remember what we actually touched, even after an eye switch or an aborted render. */
-static volatile u32 wide_front;
 static int current_surface(u32 f)
 {
     return (f == OSD0 || f == OSD1) && lcd_front() == f &&
@@ -364,6 +369,13 @@ void disp_poll(u32 now)
              * for it (disp_swap_post: F = 0). Nothing of ours is left on screen then; clearing "the buffer at 0" would zero
              * 480 rows from address 0 upwards, through the firmware's code. Same guard as disp_reset. */
             if (f) {
+#if NOVA_FW == 13
+                DS.timeout_number = DS.releases + 1;
+                DS.timeout_finder = (u32)hud_finder();
+                DS.timeout_wide = wide_front == f;
+                DS.timeout_reason = rel_req;
+                DS.timeout_ms = now - rel_t0;
+#endif
                 clear_frame(f);
                 hud_buffer_lost(f);
                 DS.release_timeouts++; DS.releases++;

@@ -31,7 +31,7 @@ class DisplayRelease(unittest.TestCase):
         d = self.d = Device(IMAGE)
         self.cleared, self.cleaned, self.lost = [], [], []
         self.swaps = 0
-        for address, value in ((0x01D93650, self.FRONT), (0x03C0543C, 0xFFFFFFFF),
+        for address, value in ((0x01D93650, self.FRONT), (0x03C0543C, 0xFFFFFFFF), (0x01F5D0EC, 0),
                                (0x03DC3058 + 0x2C, 0x03C45000), (0x03C45010, 0x059D0D00),
                                (0x03C45014, self.FRONT), (0x03C45004, 7)):  # valid surface, no replacement
             d.page(address)

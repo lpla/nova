@@ -39,7 +39,7 @@ def pattern(index, delta):
 
 class Finder(unittest.TestCase):
     def setUp(self):
-        d = self.d = StubImage(IMAGE, local=("render", "menu_surface_changed", "nova_S", "band", "dead", "pg_disp"))
+        d = self.d = StubImage(IMAGE, local=("render", "menu_surface_changed", "nova_S", "band", "dead", "pg_disp", "e_chip"))
         self.s = d.symbols
         self.assertEqual(B - A, SIZE)
         base = A & ~4095
@@ -51,6 +51,7 @@ class Finder(unittest.TestCase):
             d.page(address)
             d.word(address, value)
         d.page(STYLE)
+        d.vm.mem_write(RECORD + 8, struct.pack("<3H", 1280, 720, STRIDE))
         self.byte(STYLE, 1)
         self.assertEqual(d.read(self.s["finder_scale"]), 0)
         d.word(self.s["finder_scale"], 1)
@@ -147,7 +148,9 @@ class Finder(unittest.TestCase):
     def test_bad_target_or_ownership_does_not_write(self):
         d, s = self.d, self.s
         for address, bad in ((SURFACE, 0), (SURFACE, RECORD + 1), (SURFACE, 0x03E13FFC),
-                             (RECORD + 12, 2 << 16), (RECORD + 16, A), (RECORD + 20, B + 4),
+                             (RECORD + 8, 719 << 16 | 1280), (RECORD + 8, 720 << 16 | 1279),
+                             (RECORD + 12, STRIDE - 4), (RECORD + 12, 2 << 16 | STRIDE),
+                             (RECORD + 16, A), (RECORD + 20, B + 4),
                              (SHADOW, B), (s["disp_F"], A + 4), (s["dead"], 1), (EYE, 2)):
             with self.subTest(address=hex(address), bad=bad):
                 old = d.read(address)
@@ -220,6 +223,8 @@ class Finder(unittest.TestCase):
         self.clean.clear()
         d.call("disp_release", 1, 0)
         self.run_arm("disp_poll", 3500)
+        self.assertEqual(struct.unpack("<5I", d.vm.mem_read(self.s["disp_st"] + 212, 20)),
+                         (1, 1, 1, 1, 1500))
         self.pixels(B, bytes(SIZE))
         self.assertEqual(self.clean, [(B + y * STRIDE, STRIDE) for y in range(HEIGHT)])
         self.assertEqual(d.read(self.s["disp_state_v"]), 0)
@@ -253,7 +258,7 @@ class Finder(unittest.TestCase):
         self.pixels(A, FILL)
         self.pixels(B, FILL)
 
-    def start_overlay(self):
+    def start_overlay(self, label=b""):
         d = self.d
         d.word(self.s["disp_state_v"], 0)
         d.word(self.s["disp_F"], 0)
@@ -266,9 +271,39 @@ class Finder(unittest.TestCase):
         for fn in (0x31CCC, 0x31D60, 0x98B31E, "feat_boot_chip_pending"):
             d.stub(fn, lambda *_: 0)
         d.stub("disp_install", lambda *_: 1)
-        d.stub("feat_chip_text", lambda p, *_: self.byte(p, 0))
+        def chip(p, *_):
+            d.vm.mem_write(p, label + b"\0")
+            return int(bool(label))
+
+        d.stub("feat_chip_text", chip)
         d.vm.mem_write(A, bytes(2 * SIZE))
         self.assertEqual(d.call("ovl_init"), 1)
+
+    def test_doc_chrome_does_not_hide_safe_area(self):
+        self.start_overlay(b"Doc Chrome")
+        d = self.d
+        chip = d.read(self.s["e_chip"])
+        for eye, info, left, top, right, bottom in (
+            (1, 1, 208, 36, 1072, 684), (0, 0, 72, 24, 648, 456),
+            (1, 0, 208, 36, 1072, 684), (0, 1, 72, 24, 648, 456)
+        ):
+            self.byte(EYE, eye)
+            self.byte(0x01F600C8 + 0x197, info)
+            for enabled in (0, 1, 0):
+                d.word(self.s["cfg"] + 4 * 42, enabled)
+                self.run_arm("ovl_tick", 40000)
+                self.run_arm("ovl_tick", 41000)
+                x, y, placed = struct.unpack("<3i", d.vm.mem_read(chip + 36, 12))
+                self.assertEqual(placed, 1)
+                self.assertEqual(d.call("hud_has_extended", A), int(eye and enabled))
+                if enabled:
+                    self.assertTrue(x + 176 <= left or x >= left + 4 or y + 28 <= top or y >= bottom)
+                    for row in (top, bottom - 1):
+                        self.assertTrue(all(d.read(A + STRIDE * row + i * 4) for i in range(left, right)))
+                    for col in (left, right - 4):
+                        self.assertTrue(all(d.read(A + STRIDE * j + col * 4) for j in range(top, bottom)))
+                else:
+                    self.assertEqual((x, y), (208, 120 if info else 8))
 
     def test_overlay_both_buffers_native_pixels_and_stale_view(self):
         self.start_overlay()

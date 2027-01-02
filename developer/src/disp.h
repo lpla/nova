@@ -49,6 +49,9 @@ typedef struct {
     u32 v_layer;                       /* a visibility apply left A/B/C on or the UI plane off while owned */
     u32 v_srcpin;                      /* a pinned source write still carried another address (after pinning) */
     u32 copy_us_last, hb_age_max;
+#if NOVA_FW == 13
+    u32 timeout_number, timeout_finder, timeout_wide, timeout_reason, timeout_ms;
+#endif
 } disp_stats;
 
 #define DISP_DEAD_MS        3000u      /* no NOVA heartbeat for this long while owned -> the GUI task gives the screen back
@@ -69,6 +72,13 @@ int  disp_state(void);
 u32  disp_front(void);                 /* while owned: NOVA's scan-out buffer (CPU address), else 0 */
 #if NOVA_FW == 13
 enum { FINDER_W = 1280, FINDER_H = 720 };
+/* Both internal outputs on GX80 1.3 report these values in the surface record.
+ * The caller validates the whole record before reading these fields. */
+static inline int disp_raster_matches(u32 s)
+{
+    return p_peek16(s + 8) == FINDER_W && p_peek16(s + 10) == FINDER_H &&
+           p_peek16(s + 12) == FINDER_W * sizeof(u32);
+}
 int  disp_menu_target(u32 front);      /* -1 stop, 0 original raster, 1 internal finder */
 int  disp_prepare_menu(u32 front, int target);
 #endif
