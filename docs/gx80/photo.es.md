@@ -105,7 +105,18 @@ La [incidencia #55](https://github.com/frxncyyy/nova/issues/55) incluye [otra co
 3. Repite con el indicador compacto apagado. El resultado es el mismo. En esta unidad, al abrir el menú de Panasonic con un toque breve, este ocupa todo el visor.
 4. Sin disparar, compara **Frame guide → 2.39:1** y **Safe area → 90% (action)** en ambos destinos. Comprueba el encuadre y retira ambas opciones al terminar.
 
-**Qué comprueba ARM.** La [prueba del programa enlazado](../../developer/host/test_hud_payload.py) verifica los píxeles de los textos y la batería, los límites del búfer, el cambio de vista, un obstáculo táctil simulado y la retirada de las guías. Desde `developer/`, para los perfiles de CI, ejecuta estas órdenes.
+**Comparación de los dos estilos de visor en la GX80 1.3.** Con el formato de foto en 4:3 y el diagnóstico de 629.536 bytes, cambiar **Personalizar → Estilo vis. LVF** en Panasonic no resolvió el problema. Esa opción modifica la presentación de la imagen en el visor. **Estilo de monitor** controla el LCD y se dejó intacto. [Manual de la GX80, p. 48](https://eww.pavc.panasonic.co.jp/dscoi/DMC-GX80/EG_EC_EF_EB/guideSPA.pdf#page=48).
+
+| Prueba | Observación en el visor |
+| --- | --- |
+| Segunda opción original, con el mismo icono que el monitor | A ojo, la portada ocupaba algo más de la mitad del ancho y del alto, pegada al borde superior izquierdo. |
+| Primera opción | Panasonic redujo la imagen. El operador no apreció cambios en el tamaño ni en la posición de la portada de NOVA. |
+| Solo área segura al 90 %, sin guía de formato | El marco se desplazó hacia arriba a la izquierda. Al volver a la segunda opción creció el directo y el marco siguió desplazado. |
+| Área segura en Off | Las líneas desaparecieron de ambas pantallas. |
+
+Para repetir la comparación, anota primero el estilo de visor y el formato de foto. Mantén el mismo encuadre. Compara la portada con todo el visor y el marco con el área de imagen de Panasonic. Restaura el estilo y las guías al terminar. Las estimaciones visuales de esta prueba no bastan para fijar una escala en píxeles.
+
+**Qué comprueba ARM.** La [prueba del programa enlazado](../../developer/host/test_hud_payload.py) verifica los píxeles de los textos y la batería, los límites del búfer, el cambio de vista y un obstáculo táctil simulado. Para 4:3, 3:2, 16:9 y 1:1 también comprueba los límites del área segura del 90 % en el LCD, su retirada, su recuperación al alternar ambos estilos de visor y la vuelta al LCD. Desde `developer/`, para los perfiles de CI, ejecuta estas órdenes.
 
 ```sh
 python3 host/test_hud_payload.py out/gx80-fw13/first
