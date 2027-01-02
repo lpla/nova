@@ -32,11 +32,9 @@ static int pb_preview(const u8 *p, u32 n)
         2,0xb0,7,0, 32,0,0,0, 50,0,0,0, 0,0,0,0,                 /* MPEntry, 2 x 16 bytes at +50 */
         0,0,3,0x80                                                /* entry 1: primary, baseline JPEG */
     };
-    u32 i = 0;
     if (n < 98) return 0;
-    if (!((u32)p & 3))                                            /* aligned: a word at a time */
-        for (; i + 4 <= sizeof HEAD; i += 4) { u32 a, b; __builtin_memcpy(&a, p + i, 4); __builtin_memcpy(&b, HEAD + i, 4); if (a != b) return 0; }
-    for (; i < sizeof HEAD; i++) if (p[i] != HEAD[i]) return 0;
+    /* A segment can start at any byte. Avoid unaligned ARM runtime helpers. */
+    for (u32 i = 0; i < sizeof HEAD; ++i) if (p[i] != HEAD[i]) return 0;
     u32 main = le32(p + 62), size = le32(p + 78), off = le32(p + 82);
     return !le32(p + 66) && le32(p + 70) == 2 && le32(p + 74) == 0x40010002u && !le32(p + 86) &&  /* entry 2: preview */
            size && size < main && off >= 98 && off < main && size <= ~0u - off && p[96] == 0xff && p[97] == 0xd8;
