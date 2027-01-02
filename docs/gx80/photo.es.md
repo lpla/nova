@@ -81,7 +81,7 @@ Activa el indicador de estado en directo y **Interfaz → Indicador compacto**. 
 
 El diseño reutiliza los 176 × 28 píxeles existentes. Respeta los mensajes temporales, Synchro Scan y el indicador de pausa. Con ajuste de tono activo o el límite de grabación desactivado se conserva la indicación clásica. El emulador verifica que cambiar el indicador mantiene la misma tabla de color y que desactivarlo también oculta la pausa persistente. El aviso transitorio de la acción se mantiene.
 
-**Para encuadrar con las guías de NOVA, usa la pantalla trasera.** En el visor de la GX80 probada, las líneas de 2.39:1 y el área segura del 90 % quedan dentro de una ventana pequeña y no coinciden con la imagen. Si trabajas con el visor, deja **Overlays → Frame guide** y **Safe area** en **Off**. El texto y la batería siguen siendo legibles.
+**Con la escala del visor apagada, usa la pantalla trasera para las guías de NOVA.** En el visor de la GX80 probada, las líneas de 2.39:1 y el área segura del 90 % quedan dentro de una ventana pequeña y no coinciden con la imagen. Si trabajas con el visor, deja **Overlays → Frame guide** y **Safe area** en **Off**. El texto y la batería siguen siendo legibles.
 
 ### Pruebas en una GX80 con firmware 1.3
 
@@ -123,7 +123,11 @@ python3 host/test_hud_payload.py out/gx80-fw13/first
 python3 host/test_hud_payload.py out/gx80-fw13/ram-a
 ```
 
-En el diagnóstico probado, [el menú](../../developer/src/fw.c) entrega bandas a [g_present](../../developer/src/gfx.c) sobre una superficie lógica de 720 × 480. En una imagen 4:3 simulada, [las guías](../../developer/src/ovl.c) pidieron los mismos 20 segmentos de encuadre y 16 de área segura al alternar LCD y visor. El emulador no reproduce cómo Panasonic proyecta esa superficie. Antes de cambiar la escala hay que medir el área visible y el origen de la imagen en cada salida. La distancia en memoria entre filas no indica el ancho visible.
+En el diagnóstico anterior a la corrección, [el menú](../../developer/src/fw.c) entrega bandas a [g_present](../../developer/src/gfx.c) sobre una superficie lógica de 720 × 480. En una imagen 4:3 simulada, [las guías](../../developer/src/ovl.c) pidieron los mismos 20 segmentos de encuadre y 16 de área segura al alternar LCD y visor. El emulador no reproduce cómo Panasonic proyecta esa superficie. La distancia en memoria entre filas por sí sola no indica el ancho visible.
+
+### Escala experimental en 1.3
+
+Desde el LCD, activa **Interfaz → Escala del visor** para el arranque actual. La [guía del visor](finder.es.md) explica qué estilos admiten las guías, cómo comprobar la recuperación tras el cambio de pantalla y cómo repetir las pruebas ARM. En una GX80 1.3 la portada clásica se centró al acercar el ojo y volvió a ocupar el LCD completo al retirarlo. También funcionaron la apertura directamente en el visor, la navegación por Herramientas y el cierre con medio disparo.
 
 ## 27 · Reproducción JPEG y receta para XMP
 

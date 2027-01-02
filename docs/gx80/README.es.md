@@ -188,6 +188,8 @@ Unicorn ejecuta el simulador `out/arm-lab.bin`, con menús y periféricos simula
 
 Consulta la [guía de fotografía](photo.es.md) para probar la pausa de color y los nuevos controles de la GX80.
 
+La [escala experimental del visor](finder.es.md) se activa en Interfaz y dura hasta apagar la cámara. La guía incluye el cálculo de las zonas de encuadre, los límites de memoria y cómo comprobar el refresco del LCD y del visor.
+
 ### Recetas por objetivo
 
 1. Empieza con una sesión temporal. El zoom 12–32 mm a 18 mm activa **Classic Chrome al 80 %**. Pulsa **Probar a 25 mm**. La película se mantiene.
