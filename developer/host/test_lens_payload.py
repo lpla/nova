@@ -21,7 +21,7 @@ MOVIE, BURST, BUSY = S2 + 0x3D1, S2 + 0x8F7, S2 + 0x474
 OK, NO_LENS, BLOCK, CHANGE, NAME, RANGE, PAUSE = range(7)
 Reading = namedtuple("Reading", "tick count reason mode dial cam drive length name wide tele")
 FIELDS = struct.Struct("<8I32s2I")
-LOCAL = ("d13_state", "lens_draw", "inf_fw")
+LOCAL = ("d13_state", "d13_background", "lens_draw", "inf_fw")
 
 
 class Profile(unittest.TestCase):
@@ -29,7 +29,7 @@ class Profile(unittest.TestCase):
         image = StubImage(IMAGE, local=LOCAL)
         label = bytes(image.vm.mem_read(image.call("inf_fw", 0), 16)).split(b"\0", 1)[0]
         self.assertEqual(label, b"GX80 1.3")
-        for symbol in ("lens_diag_open", "lens_draw", "d13_state"):
+        for symbol in ("lens_diag_open", "lens_draw", "d13_state", "d13_background"):
             self.assertEqual(symbol in image.symbols, image.ram, symbol)
 
 
@@ -39,8 +39,8 @@ class Lens(unittest.TestCase):
         for address in (MODE, DIAL, DRIVE, MOVIE, BURST, BUSY, CAM, BLOCKED, CARD, FLAG, POINTER, MODEL):
             d.page(address, UC_PROT_READ)
         self.time = 1000
-        self.keys = self.recording = 0
-        self.live = self.arena = 1
+        self.keys = self.recording = self.native = 0
+        self.live = self.arena = self.ready = self.fs = 1
         self.byte(MODE, 11)
         self.byte(DIAL, 11)
         self.byte(CARD, 1)
@@ -56,6 +56,9 @@ class Lens(unittest.TestCase):
         d.stub("p_recording", lambda *_: self.recording)
         d.stub("p_pool3", lambda *_: 0)
         d.stub("nova_raw_keys", lambda *_: self.keys)
+        d.stub("nova_running", lambda *_: self.ready)
+        d.stub("nova_fs_ok", lambda *_: self.fs)
+        d.stub("s9_native_active", lambda *_: self.native)
         d.stub("p_ticks", lambda *_: self.time)
         d.call("s9_cfg_defaults")
         d.call("pages_init")
@@ -71,6 +74,7 @@ class Lens(unittest.TestCase):
         def unexpected(*_):
             self.fail("Unexpected file, key, camera or colour operation")
         for name in ("p_file_read", "p_file_write", "p_file_remove", "p_fopen", "p_key_inject",
+                     "roll_poll", "feat_try_recipe", "feat_prepare_lut", "feat_prepare_film", "p_call",
                      "p_ui_call", "feat_apply_look", "feat_lut_select", "p_poke8", "p_poke16", "p_poke32"):
             if name in d.symbols:
                 d.stub(name, unexpected)
@@ -90,6 +94,11 @@ class Lens(unittest.TestCase):
     def state(self):
         data = self.d.vm.mem_read(self.d.symbols["d13_state"], FIELDS.size)
         return Reading(*FIELDS.unpack(data))
+
+    def background(self):
+        addr = self.d.symbols["d13_background"]
+        row = Reading(*FIELDS.unpack(self.d.vm.mem_read(addr, FIELDS.size)))
+        return row, struct.unpack("<3I", self.d.vm.mem_read(addr + FIELDS.size, 12))
 
     def poll(self, delay=250):
         self.time = (self.time + delay) & 0xFFFFFFFF
@@ -234,7 +243,7 @@ class Lens(unittest.TestCase):
             else:
                 self.byte(addr, old)
 
-    def test_only_while_open_and_reset_on_reentry(self):
+    def test_panel_reset_on_reentry_and_shutter_close(self):
         before = self.stable()
         self.d.call("menu_key", 4096, 4096)
         self.assertEqual(self.poll().count, 4)
@@ -248,8 +257,143 @@ class Lens(unittest.TestCase):
         self.assertEqual(self.state().name, before.name)
         self.d.call("menu_key", 1, 1)
         self.reads.clear()
+        self.keys = 1
         self.poll()
         self.assertEqual(self.reads, [])
+        self.assertEqual(self.background()[1], (0, 1, 0))
+
+    def test_frozen_background_independent_of_live_panel(self):
+        self.d.call("menu_close")
+        self.byte(DRIVE, 8)
+        name, wide, tele = ZOOM_12_32
+        self.model(name.encode("ascii"), wide, tele)
+        for count in range(1, 5):
+            self.poll()
+            row, totals = self.background()
+            self.assertEqual((row.count, row.length, totals), (count, 30, (count, 0, 0)))
+        saved = self.background()
+        self.keys = 4096
+        self.poll()
+        self.keys = 0
+        self.d.call("menu_open_classic")
+        self.d.call("lens_diag_open")
+        self.model(b"SIM PRIME", 25, 25)
+        self.assertEqual(self.stable().wide, 25)
+        self.d.call("menu_key", 32, 32)
+        self.reads.clear()
+        for _ in range(5):
+            self.poll()
+        self.assertEqual(self.background(), saved)
+        self.assertEqual(self.reads, [])
+        self.d.call("menu_key", 64, 64)
+        self.assertEqual(self.state().count, 0)
+        self.assertEqual(self.poll().count, 1)
+        self.assertEqual(self.background(), saved)
+        self.d.call("menu_close")
+        self.poll()
+        row, totals = self.background()
+        self.assertEqual((row.count, row.wide, totals), (1, 25, (5, 0, 0)))
+
+    def test_background_field_series_without_colour_changes(self):
+        self.d.call("menu_close")
+        self.byte(DRIVE, 8)
+        cfg = self.d.symbols["cfg"]
+        initial = self.d.vm.mem_read(cfg, 192)
+        for sample, mode in ((ZOOM_12_32, 11), (PRIME_25, 11), (PRIME_25, 16), (ZOOM_12_32, 11)):
+            name, wide, tele = sample
+            self.model(name.encode("ascii"), wide, tele)
+            self.byte(MODE, mode)
+            self.byte(DIAL, mode)
+            for count in (1, 2, 3, 4, 4):
+                self.poll()
+                row = self.background()[0]
+                self.assertEqual((row.count, row.reason, row.name[:row.length], row.wide, row.tele),
+                                 (count, OK, name.encode("ascii"), wide, tele))
+                self.assertEqual((row.dial, row.mode, row.cam, row.drive), (mode, mode, 1, 8))
+                self.assertEqual(self.d.vm.mem_read(cfg, 192), initial)
+        self.assertEqual(self.background()[1], (20, 0, 0))
+        self.d.call("ram_reset")
+        row, totals = self.background()
+        self.assertEqual((row.tick, row.count, row.name, totals), (0, 0, bytes(32), (0, 0, 0)))
+
+    def test_background_cadence_wrap_and_shutter_between_samples(self):
+        self.d.call("menu_close")
+        self.time = 0xFFFFFE00
+        self.poll()
+        self.poll(249)
+        self.assertEqual(self.background()[1], (1, 0, 0))
+        self.poll(1)
+        self.assertEqual(self.background()[0].count, 2)
+        for key in (1, 2, 3):
+            self.reads.clear()
+            self.keys = key
+            self.poll(10)
+            self.keys = 0
+            self.poll(240)
+            self.poll(3500)
+            self.assertEqual(self.reads, [])
+            self.assertEqual(self.background()[0].reason, PAUSE)
+            self.poll(260)
+            self.assertEqual(self.background()[0].count, 1)
+        self.poll(450)
+        self.assertEqual(self.background()[0].count, 2)
+        self.poll(451)
+        self.assertEqual(self.background()[0].count, 1)
+
+    def test_background_interlocks_before_read(self):
+        self.d.call("menu_close")
+        self.poll()
+        self.reads.clear()
+        for key, value in (("ready", 0), ("native", 1), ("keys", 4096)):
+            old = getattr(self, key)
+            setattr(self, key, value)
+            self.poll()
+            setattr(self, key, old)
+        self.assertEqual(self.background()[1], (1, 0, 0))
+        steps = 0
+        for key, value in (("live", 0), ("fs", 0), ("arena", 0), ("recording", 1)):
+            old = getattr(self, key)
+            setattr(self, key, value)
+            self.poll()
+            steps += 1
+            self.assertEqual(self.background()[0].reason, PAUSE)
+            setattr(self, key, old)
+        for address, value in ((CAM, 2), (CARD, 0), (BUSY, 1), (BURST, 1), (MOVIE, 1),
+                               (DRIVE, 13), (HEADER + 12, 1), (DIAL, 16), (MODE, 16), (BLOCKED, 1)):
+            old = self.d.vm.mem_read(address, 1)[0]
+            self.byte(address, value)
+            self.poll()
+            steps += 1
+            row, totals = self.background()
+            self.assertEqual((row.reason, row.count, row.name, totals), (PAUSE, 0, bytes(32), (1, steps, 0)))
+            self.byte(address, old)
+        self.byte(MODE, 17)
+        self.byte(DIAL, 17)
+        self.poll()
+        self.assertEqual(self.background()[0].reason, PAUSE)
+        self.assertEqual(self.reads, [])
+
+    def test_background_discards_invalid_and_interrupted_readings(self):
+        self.d.call("menu_close")
+        self.poll()
+        self.d.word(POINTER, MODEL + 2)
+        self.poll()
+        self.assertEqual(self.background()[0].reason, BLOCK)
+        self.d.word(POINTER, MODEL)
+        self.byte(FLAG, 0)
+        self.poll()
+        self.assertEqual(self.background()[0].reason, NO_LENS)
+        self.byte(FLAG, 1)
+        hook = self.d.vm.hook_add(UC_HOOK_MEM_READ, lambda *_: self.byte(BUSY, 1),
+                                  begin=MODEL + 48, end=MODEL + 48)
+        self.poll()
+        self.d.vm.hook_del(hook)
+        row, totals = self.background()
+        self.assertEqual((row.reason, row.count, row.name, totals), (PAUSE, 0, bytes(32), (1, 1, 2)))
+        self.byte(BUSY, 0)
+        self.poll()
+        row, totals = self.background()
+        self.assertEqual((row.count, totals), (1, (2, 1, 2)))
 
 
 if __name__ == "__main__":
