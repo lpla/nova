@@ -212,6 +212,10 @@ When updating these instructions, run `python3 tools/check_gx80_docs.py` in `dev
 
 ## Still photography controls
 
+**Field checks on one GX80 running 1.3.** With Live LUT off, Portra 400 at 60% looked the same before pausing and after restoring with Fn1. The paused JPEG looked different. Selecting Portra 400 and Classic Chrome recalled 60% and 80% respectively. The first Classic Chrome JPEG after restart matched the reference visually. Previewing Portra with DISP and cancelling with a half-press preserved the next shot's appearance and kept Classic Chrome first in Recents.
+
+With **Hold Fn2 → Film Simulation**, tapping Fn2 opened Q.MENU once. Holding for about a second and releasing opened the film shelf. A half-press while holding Fn2 cancelled the gesture, and the next hold worked. Both actions survived restart. AF/AE and MENU/SET worked normally in Panasonic's interface. After switching the shortcut off, the operator checked Q.MENU, a RAW+JPEG shot, colour, playback zoom and the viewfinder. These checks cover one shortcut. Actual latency and S9 behaviour remain unmeasured.
+
 On the classic home screen, **Fn1** temporarily suspends the NOVA look, LUT, tone, mixer, grain and texture. Press it again to restore the selection. Favorites on the shelves and the saved configuration are unchanged. Restarting clears the pause. See the [Spanish field guide](docs/gx80/photo.es.md) for the procedure and test limits.
 
 In Fine-tune, **Save film tuning** stores up to 16 explicit per-film presets. **Recall film tuning** discards temporary edits. Selecting a saved film or previewing it with DISP uses the stored strength, variant, film WB, shifts and contrast. Grain and Live LUT remain separate. Use [film_tuning.py](developer/tools/film_tuning.py) on copies of ordinary CFG files to transfer presets without overwriting existing files.

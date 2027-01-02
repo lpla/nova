@@ -2,7 +2,7 @@
 
 [Guía del fork](README.es.md) · [Pruebas de disparo](shooting.es.md) · [Lectura de objetivos](lens.es.md)
 
-Estas mejoras son de laboratorio. Las comprobaciones de D13 en una cámara corresponden al diagnóstico anterior a estas funciones. Mantén una copia de la configuración antes de cambiar de versión.
+Estas mejoras son de laboratorio. Las pruebas físicas de esta guía corresponden a una GX80 con firmware 1.3 y el [diagnóstico de fotografía de 629.408 bytes](README.es.md#compilación-con-los-cinco-controles-de-fotografía). El operador comparó los JPEG en la cámara. Las pruebas de D13 en segundo plano usaron el diagnóstico anterior. Mantén una copia de la configuración antes de cambiar de versión.
 
 ## 13 · Pausa del color
 
@@ -10,7 +10,9 @@ En la portada clásica de NOVA, pulsa **Fn1** para suspender la película y la L
 
 Se suspende también el procesado de tono, mezclador, grano y textura de NOVA. El estilo propio de Panasonic sigue activo. La selección, variante, opacidad, favoritos e historiales se conservan. Se bloquea la entrada a los selectores y al ajuste fino desde la portada hasta restaurar el color. La pausa solo dura esa sesión. Al reiniciar vuelven las selecciones guardadas y sigue vigente la protección de arranque del grano.
 
-El atajo se inhibe durante grabación, webcam, previsualización, disparo o tarjeta ocupada. Si falla la preparación de una tabla al restaurar, conserva la pausa. El simulador prueba la tabla antes y después, el arranque en frío y los bloqueos. En cámara falta comparar tres JPEG de la misma escena con color, con pausa y tras restaurar. Espera al fin de las escrituras y comprueba el visor antes de continuar.
+El atajo se inhibe durante grabación, webcam, previsualización, disparo o tarjeta ocupada. Si falla la preparación de una tabla al restaurar, conserva la pausa. El simulador prueba la tabla antes y después, el arranque en frío y los bloqueos.
+
+**En la GX80.** Con Portra 400 al 60 % y Live LUT desactivada, los JPEG de referencia y tras reanudar con Fn1 coincidieron visualmente. La foto en pausa se veía distinta. Queda por repetir la serie con una película y una LUT activas a la vez.
 
 ## 14 · Ajustes por película
 
@@ -18,7 +20,18 @@ El atajo se inhibe durante grabación, webcam, previsualización, disparo o tarj
 2. Repite con otra película. Al seleccionarlas con SET se recupera el ajuste correspondiente. DISP previsualiza los ajustes guardados. Al cancelar o volver a A se recupera el estado anterior. Una película sin ajuste propio hereda los controles actuales y usa su variante principal.
 3. **Recuperar ajuste de película** deshace cambios temporales. **Borrar ajuste de película** pide confirmación y mantiene el aspecto actual. Cada ajuste es independiente de las recetas por óptica y de la selección de Live LUT. Se conservan el nivel y tipo de grano globales. Con «Grano predeterminado» el resultado depende de la película. Las reglas anteriores de entrada V-Log siguen vigentes.
 
-Hay hasta 16 películas con ajuste propio según el espacio del archivo de configuración. Se validan identidad, variante, límites y suma de control. Si cambia la tabla asociada a la variante, la selección puede rechazarse. Conserva una copia del CFG. La pantalla indica que el cambio está pendiente hasta que el guardado diferido lo escriba al cerrar. Una prueba útil es alternar Portra 400 al 60 % con variante 1 y Classic Chrome al 70 %, reiniciar, comparar A/B y revisar los dos primeros JPEG.
+Hay hasta 16 películas con ajuste propio según el espacio del archivo de configuración. Se validan identidad, variante, límites y suma de control. Si cambia la tabla asociada a la variante, la selección puede rechazarse. Conserva una copia del CFG. La pantalla indica que el cambio está pendiente hasta que el guardado diferido lo escriba al cerrar.
+
+**En la GX80.** Para repetir esta serie, comprueba primero que ambas películas indican **Sin ajuste**. Si aparece **Con ajuste**, guardar sustituye los valores anteriores. Mantén la misma escena y Live LUT desactivada.
+
+| Prueba | Resultado observado |
+| --- | --- |
+| Guardar Portra 400 al 60 %, subir al 80 % sin guardar y recuperar el ajuste | Volvió al 60 % y la LUT siguió apagada. |
+| Guardar Classic Chrome al 80 % y alternar ambas con SET, sin recuperar a mano | Portra volvió al 60 % y Classic Chrome al 80 %. |
+| Hacer una foto con Classic Chrome, esperar al fin de las escrituras, apagar, encender sin DISP y disparar antes de abrir NOVA | El primer JPEG coincidió visualmente con la referencia. Classic Chrome seguía al 80 %. |
+| Previsualizar Portra con DISP, cancelar con medio disparo, soltar y hacer otra foto | El JPEG coincidió con el anterior. Classic Chrome seguía al 80 % y primera en Recientes, con la LUT apagada. |
+
+La serie cubrió la intensidad de esas dos películas. Quedan por comprobar en la cámara las variantes, el balance de blancos, el contraste y los ajustes transferidos desde otro CFG.
 
 ### Transferir solo los ajustes de película
 
@@ -39,7 +52,14 @@ En **Interfaz → Pulsaciones largas** elige la función de cada tecla. Puedes p
 * Fn1 y Fn2 usan los códigos del port. Para Fn3 y Fn4 usa **Identificar Fn3** o **Identificar Fn4** en cada arranque. Pulsa y suelta dos veces la tecla indicada y confirma con SET. Anota el código mostrado para comprobarlo. Si la cámara no da dos lecturas independientes o la tecla figura como reservada, cancela con Fn2 y deja el atajo en Off. La elección de acción se guarda. El código leído solo vive en RAM.
 * En S9, con el combo predeterminado, MENU corto abre S9 en la pantalla de toma normal y MENU largo abre la portada clásica. En un submenú de Panasonic, SET corto vuelve al fabricante. El paso temporal de S9 a una pantalla nativa descarta cualquier repetición pendiente.
 
-El emulador prueba la frontera de 54/55 lecturas, la recuperación, los conflictos y el disparador. Las señales de Fn3/Fn4 son ficticias. En la GX80 comprueba primero las funciones cortas originales, luego una única asignación, MENU dentro y fuera de un submenú, AF/AE y una foto tras desactivar el atajo. Queda por medir el retardo real.
+**En la GX80.** Se probó una sola asignación en directo, con Classic Chrome al 80 % y Live LUT desactivada. Si tu Fn2 tiene otra función, anota primero qué hace y evita esta prueba si necesitas mantenerla pulsada para enfocar.
+
+1. Con **Mantener Fn2** en Off, un toque abrió Q.MENU. Al cambiar únicamente esa fila a **Simulación de película**, un toque siguió abriendo Q.MENU una sola vez. Mantener Fn2 alrededor de un segundo y soltar abrió los carretes sobre Classic Chrome. Medio disparo cerró el selector.
+2. Con Fn2 aún pulsado tras un segundo, se apretó el disparador hasta la mitad. Se soltó primero Fn2 y después el disparador. No se abrió ninguno de los dos menús y la siguiente pulsación larga volvió a abrir los carretes.
+3. Tras apagar y encender, la pulsación larga funcionó antes de abrir NOVA manualmente. El toque corto siguió abriendo Q.MENU. AF/AE y MENU/SET respondieron como de costumbre en la interfaz de Panasonic.
+4. Tras volver a Off, el operador comprobó Q.MENU, un disparo RAW+JPEG, el aspecto de Classic Chrome al 80 %, la reproducción ampliada y el visor. Todo respondió con normalidad.
+
+La [prueba del lector de teclas](../../developer/host/test_shortcuts_payload.py) ejecuta el componente ARM con entradas simuladas. Cubre la cancelación a ambos lados del umbral de 55 lecturas, los dos órdenes al soltar los botones y la interrupción del toque corto al entrar en un submenú. Falta medir el retardo real y probar las otras asignaciones y S9 en la cámara. Las señales de Fn3/Fn4 en el simulador son ficticias.
 
 ## 28 · Indicador en pantalla y visor
 
