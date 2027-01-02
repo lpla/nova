@@ -30,3 +30,13 @@ python3 tools/film_tuning.py destino.CFG combinado.CFG --merge peliculas.nft
 ```
 
 El programa crea un archivo nuevo, rechaza conflictos, exceso de capacidad y paquetes incompletos. No edita los originales, no incluye las LUT ni instala nada en la tarjeta. Usa el mismo catálogo en ambos equipos. Comprueba el resultado en una tarjeta virtual antes de cualquier cambio en una SD. La prueba automática reconstruye una segunda configuración y comprueba el color en ARM.
+
+## 29 · Pulsaciones largas de Fn
+
+En **Interfaz → Pulsaciones largas** elige la función de cada tecla. Puedes pausar y restaurar el color, entrar en Películas, Live LUT o Ajuste fino y recuperar el ajuste guardado de la película activa. Todas parten de Off. Si ya usas esa tecla para abrir NOVA o como Fn A/B, prevalece esa asignación.
+
+* En directo, mantén la tecla sola unas 55 lecturas (aproximadamente 0,55 s) y suelta para actuar. Un toque corto llega a Panasonic al soltar, durante ocho lecturas. El retraso puede importar si usas una función de enfoque mantenido. En ese caso deja el atajo en Off. AF/AE queda fuera de esta función. El disparador interrumpe el gesto.
+* Fn1 y Fn2 usan los códigos del port. Para Fn3 y Fn4 usa **Identificar Fn3** o **Identificar Fn4** en cada arranque. Pulsa y suelta dos veces la tecla indicada y confirma con SET. Anota el código mostrado para comprobarlo. Si la cámara no da dos lecturas independientes o la tecla figura como reservada, cancela con Fn2 y deja el atajo en Off. La elección de acción se guarda. El código leído solo vive en RAM.
+* En S9, con el combo predeterminado, MENU corto abre S9 en la pantalla de toma normal y MENU largo abre la portada clásica. En un submenú de Panasonic, SET corto vuelve al fabricante. El paso temporal de S9 a una pantalla nativa descarta cualquier repetición pendiente.
+
+El emulador prueba la frontera de 54/55 lecturas, la recuperación, los conflictos y el disparador. Las señales de Fn3/Fn4 son ficticias. En la GX80 comprueba primero las funciones cortas originales, luego una única asignación, MENU dentro y fuera de un submenú, AF/AE y una foto tras desactivar el atajo. Queda por medir el retardo real.

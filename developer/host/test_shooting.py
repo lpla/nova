@@ -17,6 +17,39 @@ class Shooting(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_fn_release_short_long_chord_busy_and_existing_combo(self):
+        interface = ":home b18 =Interface S b20"
+        native, _, short, chord, held, restored, shelf = boot(
+            self.card, ":off :home b18 S b26 =Portra_400 S b25 :close :hold80000,61",
+            interface + " =Hold_Fn1 R =Hold_Fn2 R R" + SAVE,
+            ":hold80000,54", ":hold80000,-60", ":hold80000,55",
+            ":hold80000,180", ":hold80,55 b25")
+        self.assertEqual((native["pulses"], short["pulses"], chord["pulses"]), (61, 8, 0))
+        self.assertEqual([x["paused"] for x in (short, chord, held, restored)], [0, 0, 1, 0])
+        self.assertEqual((held["pulses"], restored["pulses"], restored["table_sum"]),
+                         (0, 0, native["table_sum"]))
+        self.assertEqual((shelf["open"], shelf["focus"]), (1, PORTRA))
+        cold, busy, reserved, afae = boot(
+            self.card, ":close :hold80,4", ":busy :hold80000,60",
+            ":free " + interface + " =Open_NOVA_with R R :close :hold80000,62", ":hold400,64")
+        self.assertEqual((cold["pulses"], busy["paused"], reserved["pulses"], afae["pulses"]),
+                         (8, 0, 62, 64))
+
+    def test_fn_identification_rejects_reserved_duplicate_and_forgets_masks(self):
+        # These two bits are synthetic simulator inputs, not camera mappings.
+        interface = ":off :home b18 =Interface S b20"
+        _, afae, dup, three, four = boot(
+            self.card, interface + " =Hold_Fn3 R R R =Hold_Fn4 R R R R"
+            " =Identify_Fn3 S b20 K400 K400 S b15 B b20" + SAVE, ":hold400,60",
+            interface + " =Identify_Fn3 S b20 K10000 K10000 S b20"
+            " =Identify_Fn4 S b20 K10000 K10000 S b20 B b20 :close :hold20000,55",
+            ":hold10000,55 b20", interface + " =Identify_Fn4 S b20 K20000 K20000 S b20"
+            + SAVE + " :hold20000,55 b20")
+        self.assertEqual((afae["pulses"], dup["pulses"]), (60, 55))
+        self.assertEqual((three["lut_screen"], four["open"], four["action"]), (1, 1, 4))
+        cold, = boot(self.card, ":close :hold10000,55")
+        self.assertEqual((cold["pulses"], cold["open"]), (55, 0))
+
     def test_per_film_tuning_cold_start_compare_cancel_and_recall(self):
         shelf = ":home b18 S b26"
         _, portra, _, chrome = boot(

@@ -157,6 +157,31 @@ static void lab_rgb_row(u8 *out, int y, int over_lv)
         *out++ = (u8)(((px & 255) * alpha + b * (255 - alpha)) / 255);
     }
 }
+/* Exercise the shared scan filter, including its camera-facing outputs.
+ * A negative count adds a half-press halfway through the gesture. */
+static int lab_pulses, lab_long;
+static int lab_hold(u32 bit, int count)
+{
+    if (menu_is_open() || count < -200 || count > 200 || !count || !bit) return -1;
+    int chord = count < 0;
+    if (chord) count = -count;
+    lab_pulses = lab_long = 0;
+    u32 combo = cfg.open_combo == 2 ? K_FN1 : cfg.open_combo == 1 ? K_DISP : K_MENU;
+    for (int i = 0; i < count + 10; ++i) {
+        u32 raw = i < count ? bit : 0;
+        if (chord && i == count / 2) raw |= K_HALF;
+        u32 keys[] = {raw, raw};
+        int action = quick_scan(keys, combo, i == 0);
+        if (keys[0] != keys[1] || (raw & K_HALF) != (keys[0] & K_HALF)) return -1;
+        if (keys[0] & bit) ++lab_pulses;
+        if (action) {
+            if (i != count || lab_long) return -1;
+            lab_long = action;
+            quick_dispatch(action);
+        }
+    }
+    return 0;
+}
 #ifdef NOVA_LAB_ARM
 #include "arm_driver.inc"
 #else

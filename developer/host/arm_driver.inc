@@ -4,7 +4,7 @@
 extern volatile u32 cfg_stats[6];
 extern int cfg_load_result;
 u8 lab_rgb[SCR_W*SCR_H*3];
-u32 lab_state[59];
+u32 lab_state[61];
 u32 lab_lists[3][LIBRARY_STARS + 2], lab_focus[8];
 char lab_selector[64];
 static int mounted, zoom=18;
@@ -73,6 +73,7 @@ int lab_input(int action,int a,int b) {
     case 25: simulated_shutter = a; break;
     case 26: nm_mock_recording = a; break;
     case 27: grain_fault = a; break;
+    case 28: return lab_hold(a,b);
     default: return -1;
     }
     return 0;
@@ -135,5 +136,7 @@ void lab_report(void) {
     lab_state[56]=lumix_level;
     lab_state[57]=(u32)feat_status();
     lab_state[58]=feat_colour_paused();
+    lab_state[59]=lab_pulses;
+    lab_state[60]=lab_long;
     for(int i=0;i<roll_count();i++) lab_state[29+i]=(u32)arm_film(roll_at(i));
 }

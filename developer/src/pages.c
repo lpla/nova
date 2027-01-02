@@ -210,6 +210,8 @@ static const char *const S9BAR[] = {"Yellow (S9)", "Amber"};            /* S9 (b
 static const char *lang_choices[NOVA_LANG_MAX + 1];
 static void lang_changed(item *it) { (void)it; i18n_tick(); pages_lang_names(); }
 void pages_lang_names(void) { for (int i = 0; i <= NOVA_LANG_MAX && i < i18n_nlangs(); i++) lang_choices[i] = i18n_lang_name(i); }   /* native names the current fonts can draw */
+static const char *const HOLD_FN[] = {"Off", "Pause colour", "Film Simulation", "Live LUT", "Fine-tune", "Recall film tuning"};
+#define HOLD_ROW(i) {"Hold Fn" #i, IT_CHOICE, FL_EXP, IC_TOUCH_APP, &quick_fn[(i)-1], HOLD_FN, N(HOLD_FN), 0,0,0,0, 0, 0, "In live view hold for 0.55 s and release. Existing assignments win", 0}
 static item it_disp[] = {
  {"Language", IT_CHOICE, 0, IC_APPS, &cfg.lang, lang_choices, NOVA_LANG_MAX + 1, 0,0,0,0, lang_changed, 0, "Auto follows the camera's language. Translations come from NOVALANG.BIN on the card; without it NOVA stays in English", 0},
 #ifndef NOVA_NO_S9                                                          /* S9: */
@@ -228,7 +230,12 @@ static item it_disp[] = {
  {"Camera UI", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Camera menu theme", IT_CHOICE, FL_EXP, IC_PALETTE, &cfg.cam_accent, CAMACC, N(CAMACC), 0,0,0,0, camui_changed, 0, "Restyles the camera's own menus like recent Lumix bodies; each level adds one part", 0},
  {"Red frame while recording", IT_TOGGLE, FL_EXP, IC_VIDEOCAM, &cfg.rec_frame2, 0,0, 0,0,0,0, 0, 0, "As on recent Lumix bodies", 0},
+ {"Long presses", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
+ HOLD_ROW(1), HOLD_ROW(2), HOLD_ROW(3), HOLD_ROW(4),
+ {"Identify Fn3", IT_ACTION, FL_EXP, IC_TOUCH_APP, 0,0,0, 2,0,0,0, quick_identify, 0, "Required each start for this key", quick_status},
+ {"Identify Fn4", IT_ACTION, FL_EXP, IC_TOUCH_APP, 0,0,0, 3,0,0,0, quick_identify, 0, "Required each start for this key", quick_status},
 };
+#undef HOLD_ROW
 extern int ucam_hud_on, ucam_ui_on;   /* usbcam.c: NOVA.CFG webcam_hud; 1 while a stream runs (refreshed by ucam_poll) */
 static void act_webcam(item *it)       /* plain On/Off: On starts the basic stream (the PC app starts 1080p itself), Off stops any */
 {

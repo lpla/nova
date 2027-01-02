@@ -83,6 +83,10 @@ class Simulator:
             if token in SIMPLE: self.input(*SIMPLE[token])
             elif token in KEYS: self.input(2,KEYS[token]); self.input(0,6)
             elif token.startswith(":lens"): self.input(1,int(token[5:]))
+            elif token.startswith(":hold"):
+                bit, scans=token[5:].split(",")
+                self.input(28,int(bit,16),int(scans))
+            elif token.startswith("K"): self.input(2,int(token[1:],16)); self.input(0,6)
             elif token.startswith(":browse"):
                 kind,index=map(int,token[7:].split(","))
                 self.input(22,kind,index)
@@ -113,7 +117,7 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        layout = struct.Struct("<59i")
+        layout = struct.Struct("<61i")
         fields=layout.unpack(self.vm.mem_read(self.symbols["lab_state"],layout.size))
         data=dict(zip(ABI,fields))
         data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
@@ -123,6 +127,7 @@ class Simulator:
         data["grain_stage"],data["lumix_stage"]=fields[55:57]
         data["effect_status"]=self.text(fields[57])
         data["paused"]=fields[58]
+        data["pulses"],data["action"]=fields[59:61]
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])

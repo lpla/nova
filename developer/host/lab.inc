@@ -83,6 +83,7 @@ static void emit_state(void) {
     if(ok) for(unsigned j=0;j<sizeof tab;j++) sum=sum*31u+tab[j];
     printf(",\"preview\":%d,\"table_sum\":%u",feat_preview_active(),sum&0x7fffffffu);
     printf(",\"paused\":%d",feat_colour_paused());
+    printf(",\"pulses\":%d,\"action\":%d",lab_pulses,lab_long);
     printf(",\"original\":%d,\"opens\":%u",feat_preview_original(),lab_opens);
     extern int lab_pending(void);
     int pending=lab_pending();
@@ -111,6 +112,10 @@ static void emit_state(void) {
 static int lab_token(char *t) {
     if(t[0]!=':') return 0;
     if(!strcmp(t,":state")) emit_state();
+    else if(!strncmp(t,":hold",5)) {
+        unsigned int bit; int scans;
+        if(sscanf(t+5,"%x,%d",&bit,&scans)!=2 || lab_hold(bit,scans)<0) exit(3);
+    }
     else if(!strncmp(t,":lens",5)) change_lens(atoi(t+5));
     else if(!strncmp(t,":zoom",5)) zoom_mm=atoi(t+5);
     else if(!strcmp(t,":demo")) { roll_demo(); cfg.look_strength=80; cfg.grain=1;

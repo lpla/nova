@@ -20,6 +20,13 @@ void menu_init(const page *const *tabs, int ntabs);
 void menu_open(void); void menu_close(void); int menu_is_open(void);
 void menu_open_classic(void);                          /* S9 (build 3): NOVA's own menu even when the S9 style is on (held MENU) */
 void menu_key(u32 pressed_mask, u32 held_mask);        /* newly pressed keys / all held keys (for repeat) */
+enum { QUICK_OFF, QUICK_COLOUR, QUICK_FILM, QUICK_LUT, QUICK_TUNE, QUICK_RECALL };
+extern int quick_fn[4];
+void quick_reset(void);
+int quick_scan(u32 *keys, u32 combo, int may_start);
+void quick_dispatch(int action);
+void quick_identify(item *it);
+const char *quick_status(item *it);
 void menu_tick(u32 now_ms);                            /* once per frame */
 int  menu_animating(void);
 void menu_draw(void);                                  /* renders the current band; call once per band */

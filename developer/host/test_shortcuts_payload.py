@@ -1,0 +1,87 @@
+"""Run key_after in the linked GX80 image with synthetic key and UI pages."""
+from pathlib import Path
+import sys
+import unittest
+
+from payload_vm import HEADER, StubImage
+
+MENU, FN1, FN2, AFAE = 0x1000, 0x80000, 0x80, 0x400
+APP, SCREEN = 0x01D6DBD4, 0x01D6DBA0
+
+
+class Keys(unittest.TestCase):
+    def setUp(self):
+        self.d = d = StubImage(IMAGE, local=("q_head", "q_keys", "nova_S"))
+        self.s = d.symbols
+        d.page(HEADER)
+        d.page(APP)
+        d.word(APP, 1)
+        d.word(SCREEN, 0x1001)
+        d.word(self.s["nova_boot"] + 4, 4)
+        d.word(self.s["quick_fn"], 1)
+        d.word(self.s["quick_fn"] + 4, 2)
+        self.native = self.recording = 0
+        d.stub("s9_native_active", lambda *_: self.native)
+        d.stub("p_recording", lambda *_: self.recording)
+        d.stub("feat_webcam_running", lambda *_: 0)
+
+    def scan(self, key):
+        d = self.d
+        d.word(self.s["nova_S"] + 28, 0)  # GUI heartbeat
+        d.word(HEADER, key)
+        d.word(HEADER + 4, key)
+        d.call("key_after", HEADER)
+        self.assertEqual(d.read(HEADER), d.read(HEADER + 4))
+        return d.read(HEADER)
+
+    def events(self):
+        return [self.d.read(self.s["q_keys"] + 4 * i)
+                for i in range(self.d.read(self.s["q_head"]))]
+
+    def test_release_and_native_keys(self):
+        self.assertEqual(self.scan(AFAE), AFAE)
+        self.scan(0)
+        self.assertEqual([self.scan(FN2) for _ in range(54)], [0] * 54)
+        self.assertEqual([self.scan(0) for _ in range(9)], [FN2] * 8 + [0])
+        self.assertEqual([self.scan(FN1) for _ in range(88)], [0] * 88)
+        self.assertEqual(self.events(), [])
+        self.assertEqual([self.scan(0) for _ in range(9)], [0] * 9)
+        self.assertEqual(self.events(), [0x80000011])
+
+    def test_interrupted_gestures_do_not_replay(self):
+        self.assertEqual(self.scan(FN1), 0)
+        self.assertEqual(self.scan(FN1 | 3), 3)
+        self.assertEqual(self.scan(0), 0)
+        self.assertEqual(self.scan(FN2), 0)
+        self.native = 1
+        self.assertEqual(self.scan(MENU), MENU)
+        self.native = 0
+        self.assertEqual(self.scan(0), 0)
+        self.recording = 1
+        self.assertEqual(self.scan(FN1), FN1)
+        self.recording = 0
+        self.assertEqual(self.scan(FN1), FN1)
+        self.assertEqual(self.scan(0), 0)
+        self.assertEqual(self.events(), [])
+
+    def test_s9_set_in_submenu_and_on_plain_screen(self):
+        self.d.word(self.s["s9_enabled"], 1)
+        self.d.word(SCREEN, 0x1010)
+        self.assertEqual(self.scan(MENU), 0)
+        self.assertEqual([self.scan(0) for _ in range(9)], [MENU] * 8 + [0])
+        self.assertEqual(self.events(), [])
+        self.d.word(SCREEN, 0x1001)
+        self.scan(MENU)
+        self.scan(0)
+        self.assertEqual(self.events(), [0x80000000])
+
+    def test_s9_held_menu_still_opens_classic(self):
+        self.d.word(self.s["s9_enabled"], 1)
+        for _ in range(55):
+            self.scan(MENU)
+        self.assertEqual(self.events(), [0x80000001])
+
+
+if __name__ == "__main__":
+    IMAGE = Path(sys.argv.pop(1))
+    unittest.main(verbosity=2)

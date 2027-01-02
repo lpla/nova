@@ -216,6 +216,8 @@ On the classic home screen, **Fn1** temporarily suspends the NOVA look, LUT, ton
 
 In Fine-tune, **Save film tuning** stores up to 16 explicit per-film presets. **Recall film tuning** discards temporary edits. Selecting a saved film or previewing it with DISP uses the stored strength, variant, film WB, shifts and contrast. Grain and Live LUT remain separate. Use [film_tuning.py](developer/tools/film_tuning.py) on copies of ordinary CFG files to transfer presets without overwriting existing files.
 
+**Interface → Long presses** offers four opt-in Fn shortcuts. Hold for 55 scans and release in plain live view. A tap is replayed for eight scans on release. The menu combo and existing NOVA Fn A/B assignments take priority. Fn1/Fn2 use known key masks. Identify Fn3/Fn4 twice and confirm with SET each boot. Their emulator signals are synthetic. Short MENU in S9 is now restricted to plain shooting. Try normal Panasonic SET in a submenu and check AF/AE before relying on any assignment.
+
 ## What goes into this fork
 
 The target is practical GX80 still photography. Keep `main` aligned with [NOVA](https://github.com/frxncyyy/nova). Test features in `lab/gx80` and keep independent fixes small enough to review upstream. For each change, record the source or report, reproduce it, and check the existing behavior on both simulators. Features that affect a physical camera need a separate on-camera result before a release.

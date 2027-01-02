@@ -186,15 +186,17 @@ volatile u32 nova_block_flip;
 void p_key_inject(u32 m) { inject_mask = m; }
 static const u32 COMBO_KEY[3] = { K_MENU, K_DISP, K_FN1 };
 #define HOLD_SCANS 55                      /* about 0.55 s */
+#define QUICK_EVENT 0x80000010u
 void key_after(u32 *ks)
 {
     u32 raw = ks[0]; S.scans++; S.raw_keys = raw; S.keys_seen |= raw;
     if (nova_boot.stage < NB_RUNNING || nova_boot.stage >= NB_SKIPPED) return;   /* slim: not up yet (or skipped): stay out of the way */
     if (++S.heartbeat > 150) { S.open = 0; wait_release = 0; hold_scans = 0; replay_scans = 0; nova_block_flip = 0; inject_mask = 0;   /* our task is not running: stay out of the way */
-        disp_task_dead(); hud_suspend(1); return; }                                        /* night 4: the GUI task gives the screen back at its next swap; the HUD erases our pixels */
+        quick_reset(); disp_task_dead(); hud_suspend(1); return; }                          /* night 4: give the screen back */
     g9_fnx_key_filter(ks, g9_fn_hold_mask); raw = ks[0];   /* G9P: map/g9-ports.md §0.1 (operation lock, key pulses, hold release) */
     u32 ck = COMBO_KEY[cfg.open_combo > 2 ? 0 : cfg.open_combo];
     if (S.open) {
+        quick_reset();
         u32 pressed = raw & ~prev_raw;
         if (pressed) { q_push(pressed); rep_scans = 0; }
         else if (raw & (K_UP | K_DOWN | K_LEFT | K_RIGHT)) { if (++rep_scans > 40 && (rep_scans % 9) == 0) q_push(raw & (K_UP | K_DOWN | K_LEFT | K_RIGHT)); }
@@ -213,20 +215,22 @@ void key_after(u32 *ks)
      * logic below used to hide MENU/SET while held and replay it for 8 scans after release; the rest of that replay survived
      * the return to the S9 menu (the S.open path never counted it down) and was injected into the NEXT firmware screen
      * ~100-160 ms after it opened, confirming it (map/natmenu-fix.md §8). */
-    if (s9_native_active()) { hold_scans = 0; combo_fired = 0; replay_scans = 0; if (inject_mask) { ks[0] |= inject_mask; ks[1] |= inject_mask; } prev_raw = raw; return; }
+    if (s9_native_active()) { quick_reset(); hold_scans = 0; combo_fired = 0; replay_scans = 0; if (inject_mask) { ks[0] |= inject_mask; ks[1] |= inject_mask; } prev_raw = raw; return; }
+    int action = quick_scan(ks, ck, !prev_raw && !replay_scans && !inject_mask && raw == S.raw_keys);
+    if (action) q_push(QUICK_EVENT | (u32)action);
     /* S9: with the S9 menu on, a press of MENU on the recording screen (app 1; playback app id not mapped yet) opens NOVA's S9 menu instead of the
      * camera's (the firmware never sees the press); not during a hand-over to a firmware screen (MENU/SET is its SET) */
     /* build 3: when the open combo is "Hold MENU", MENU is decided on release instead: short = S9 menu, held = NOVA's own
      * (M-Film) menu as before (0x80000001); with another combo key a MENU press opens the S9 menu at once */
-    if (s9_enabled && ck != K_MENU && !s9_native_active() && (raw & ~prev_raw & K_MENU)) { int app = st_ui_app();
-        if (app == 1) { S.open = 1; q_push(0x80000000u); wait_release = 1; prev_raw = raw; ks[0] = 0; ks[1] = 0; return; } }
+    if (s9_enabled && ck != K_MENU && (raw & ~prev_raw & K_MENU) && p_plain_shooting()) {
+        S.open = 1; q_push(0x80000000u); wait_release = 1; prev_raw = raw; ks[0] = 0; ks[1] = 0; return; }
     /* hold the combo key to open; a short press is replayed to the camera afterwards */
     if (raw & ck) {
         if (!combo_fired) { hold_scans++; ks[0] &= ~ck; ks[1] &= ~ck;
             if (hold_scans >= HOLD_SCANS) { combo_fired = 1; hold_scans = 0; S.open = 1; q_push(s9_enabled && ck == K_MENU ? 0x80000001u : 0x80000000u); wait_release = 1; ks[0] = 0; ks[1] = 0; } }   /* S9: held MENU = NOVA's own menu */
         else { ks[0] &= ~ck; ks[1] &= ~ck; }
     } else {
-        if (hold_scans && !combo_fired && s9_enabled && ck == K_MENU && !s9_native_active() && st_ui_app() == 1) { hold_scans = 0; S.open = 1; q_push(0x80000000u); prev_raw = raw; return; }   /* S9: short MENU on the recording screen = S9 menu */
+        if (hold_scans && !combo_fired && s9_enabled && ck == K_MENU && p_plain_shooting()) { hold_scans = 0; S.open = 1; q_push(0x80000000u); prev_raw = raw; return; }   /* S9: short MENU on the plain recording screen */
         if (hold_scans && !combo_fired) { replay_bits = ck; replay_scans = 8; }
         hold_scans = 0; combo_fired = 0;
     }
@@ -500,6 +504,14 @@ static void nova_task(u32 exinf)
             u32 k = q_keys[q_tail % QN]; q_tail++;
             if (k == 0x80000000u) { menu_open(); dirty = 1; continue; }
             if (k == 0x80000001u) { menu_open_classic(); dirty = 1; continue; }   /* S9: held MENU while the S9 style is on */
+            if ((k & ~7u) == QUICK_EVENT) {
+                if (!S.open && !s9_native_active()) {
+                    quick_dispatch(k & 7);
+                    if (menu_is_open()) S.open = 1;
+                    dirty = 1;
+                }
+                continue;
+            }
             if (k & 0x40000000u) { menu_touch((int)((k >> 12) & 0xfff), (int)(k & 0xfff), (int)((k >> 24) & 3)); dirty = 1; continue; }
             menu_key(k, S.raw_keys); dirty = 1;
         }

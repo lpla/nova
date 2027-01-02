@@ -506,6 +506,7 @@ static void open_section(int i)
     if (i < 0 || i >= nsects) return;
     if (sects[i].kind == SK_SHELF) push(SC_SHELF, i, 0); else if (sects[i].kind == SK_LUT) push(SC_LUT, i, 0); else push(SC_PAGE, i, 0);
 }
+#include "shortcuts.inc"
 /* S9: */
 const page *const *menu_pages(int *n) { *n = g_ntabs; return g_tabs; }
 void menu_delegate(int what, const page *pg, void (*ret)(int))
