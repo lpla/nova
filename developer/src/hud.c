@@ -56,7 +56,8 @@ static void lock_rel(void) { DMB(); hlock = 0; DMB(); }
 static u32 surf_rec(void)
 {
     u32 s = p_peek32(SCRTAB + 0x2c);
-    if (s < 0x03c00000u || s >= 0x03e14000u || (s & 3)) return 0;
+    if (s < 0x03c00000u || s > 0x03e14000u - 24 || (s & 3)) return 0;
+    if (p_peek16(s + 0xe) > 1) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
     return s;
@@ -64,6 +65,22 @@ static u32 surf_rec(void)
 static u32 osd_front(void) { u32 s = surf_rec(); if (!s) return 0; return (p_peek16(s + 0xe) == 1 ? p_peek32(s + 0x10) : p_peek32(s + 0x14)) & ~0x10000000u; }
 static u32 osd_back(void)  { u32 s = surf_rec(); if (!s) return 0; return (p_peek16(s + 0xe) == 1 ? p_peek32(s + 0x14) : p_peek32(s + 0x10)) & ~0x10000000u; }
 static int bufidx(u32 fb) { return fb == OSD1; }
+#if NOVA_FW == 13
+int finder_scale;
+int hud_has_extended(u32 fb)
+{
+    int b = bufidx(fb);
+    for (int i = 0; i < n_elem; i++) {
+        hud_elem *e = &E[i];
+        if (e->bw[b] && (e->bx[b] + e->bw[b] > SCR_W || e->by[b] + e->bh[b] > SCR_H)) return 1;
+    }
+    return 0;
+}
+#endif
+static int current_view(const hud_elem *e)
+{
+    return !e->framing || e->framing == 1 + hud_view();
+}
 
 #define HASH0 0x811c9dc5u
 /* hash + 'all transparent' test of a rect in an OSD buffer (cache lines cleaned+invalidated first) */
@@ -132,7 +149,7 @@ static void erase_in(hud_elem *e, u32 fb, int b)
 /* hook path: whole element in one go (GPU idle, buffer not displayed) */
 static void compose_in(hud_elem *e, u32 fb, int b, u32 now)
 {
-    int show = e->want && e->placed && (int)(now - e->yield_until) >= 0;
+    int show = e->want && e->placed && current_view(e) && (int)(now - e->yield_until) >= 0;
     if (e->bw[b] && (!show || e->bx[b] != e->x || e->by[b] != e->y || e->bw[b] != e->w || e->bh[b] != e->h)) erase_in(e, fb, b);
     if (!show) return;
     int o = owner(e, fb, b, e->x, e->y, e->w, e->h);
@@ -162,6 +179,9 @@ void hud_swap_begin(u32 fb)
     if (!gui_got) ST.skipped_nolock++;
     hook_busy = 1; swaps++; DMB();
     if (!fb || (fb != OSD0 && fb != OSD1)) return;
+#if NOVA_FW == 13
+    if (!gui_got || fb != osd_back()) return;
+#endif
     ST.swaps++;
     int b = bufidx(fb); ST.last_back = fb;
     if (!any_shown(b)) return;                                           /* nothing of ours: leave the frame alone, no GPU wait */
@@ -224,7 +244,7 @@ static void task_write(hud_elem *e, u32 now)
     u32 fb = osd_front(); if (!fb) return;
     if ((p_peek32(SHADOW_D) & ~0x10000000u) != fb) { ST.front_mismatch++; return; }   /* scan-out is not where we think: write nothing */
     int b = bufidx(fb);
-    int show = e->want && e->placed && !hidden_reason_now() && (int)(now - e->yield_until) >= 0;
+    int show = e->want && e->placed && current_view(e) && !hidden_reason_now() && (int)(now - e->yield_until) >= 0;
     u32 s0 = swaps;
     if (hook_busy) return;                                               /* the hook will (re)compose this frame */
     /* 1. erase a stale rect of ours in the front buffer (moved / hidden) */
@@ -244,7 +264,8 @@ static void task_write(hud_elem *e, u32 now)
     for (int r = 0; r < e->h; r += CHUNK_ROWS) {
         int r1 = r + CHUNK_ROWS < e->h ? r + CHUNK_ROWS : e->h;
         u32 irq; if (!task_lock(&irq)) { if (r) cut(e, b); return; }
-        int ok = swaps == s0 && osd_front() == fb;
+        int ok = swaps == s0 && osd_front() == fb && current_view(e) &&
+                 (p_peek32(SHADOW_D) & ~0x10000000u) == fb;
         if (ok) hs = rows_write(fb, e->x, e->y, e->w, r, r1, e->solid ? 0 : s, hs, &any, e->solid);
         lock_rel(); irq_restore(irq);
         if (!ok) { if (r) cut(e, b); return; }   /* buffer became the back buffer mid-element: 'ours, hash unknown'; the next hook rewrites it */
@@ -262,6 +283,36 @@ static void task_write(hud_elem *e, u32 now)
 /* ---------------- layout (map/native-overlays.md §3) ---------------- */
 #define S_BASE   0x01f600c8u       /* settings working copy S */
 #define S2_BASE  0x01f5d0c8u       /* UI/camera working struct S2 */
+#if NOVA_FW == 13
+int hud_finder(void)
+{
+    u8 active = p_peek8(S2_BASE + 0x24);
+    return active <= 1 ? active : -1;
+}
+#endif
+/* The menu fits both styles. Only the monitor style has a full-height picture.
+ * The reduced live rectangle and movie crops still need their own calibration. */
+int hud_view(void)
+{
+#if NOVA_FW == 13
+    if (finder_scale) {
+        int finder = hud_finder();
+        if (finder < 0 || (int)p_peek32(TVSCREEN) != -1) return -1;
+        if (finder) {
+            if (p_peek8(S_BASE + 0x1c1) != 1 || (hud_style() & (HUD_ST_MOVIE | HUD_ST_REC)))
+                return HUD_REDUCED;
+            switch (p_peek16(S2_BASE + 0x67c)) {
+            case 0x100: return HUD_43;
+            case 0x200: return HUD_32;
+            case 0x300: return HUD_169;
+            case 0x400: return HUD_SQUARE;
+            default: return HUD_REDUCED;
+            }
+        }
+    }
+#endif
+    return HUD_LCD;
+}
 /* DISP. mode S+0x197: 1 info, 3 info+hist, 0 none, 12/13 info+gauge(+hist), 11 gauge, 10 black */
 #define IMG_TAB  0x03dfc1acu       /* image rects {y0,y1,x0,x1} logical, LCD monitor style; 0x9f4888 */
 typedef struct { short x, y, w, h; } box;
@@ -416,7 +467,18 @@ hud_elem *hud_add(int id, int slot, int w, int h, u32 *spr0, u32 *spr1, hud_draw
 }
 void hud_show(hud_elem *e, int on) { if (e) { e->want = on ? 1 : 0; e->dirty = 1; } }
 void hud_invalidate(hud_elem *e) { if (e) e->dirty = 1; }
-void hud_place(hud_elem *e, int x, int y) { if (e) { e->x = x & ~(HUD_ALIGN - 1); e->y = y; e->placed = e->x >= 0 && e->y >= 0 && e->x + e->w <= SCR_W && e->y + e->h <= SCR_H; } }
+void hud_place(hud_elem *e, int x, int y)
+{
+    if (!e) return;
+    int w = SCR_W, h = SCR_H;
+#if NOVA_FW == 13
+    if (e->framing > 1 && e->framing <= 1 + HUD_REDUCED) { w = FINDER_W; h = FINDER_H; }
+#endif
+    e->x = x & ~(HUD_ALIGN - 1); e->y = y;
+    e->placed = e->w > 0 && e->h > 0 && e->w <= w && e->h <= h &&
+                !(e->w % HUD_ALIGN) && e->w * e->h <= HUD_MAX_AREA &&
+                e->x >= 0 && y >= 0 && e->x <= w - e->w && y <= h - e->h;
+}
 void hud_set_sync(int on) { sync_on = on ? 1 : 0; }
 const hud_stats *hud_get_stats(void) { ST.last_front = osd_front(); ST.style = (u32)(cur_style < 0 ? 0 : cur_style); return &ST; }
 void hud_suspend(int on) { suspended = on ? 1u : 0u; DMB(); }

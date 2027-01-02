@@ -8,6 +8,9 @@
 #include "g9menu.h"   /* G9P */
 #include "i18n.h"
 #include "ui.h"
+#if NOVA_FW == 13
+#include "hud.h"
+#endif
 #define N(a) (int)(sizeof(a) / sizeof(a[0]))
 #ifndef NOVA_VERSION
 #define NOVA_VERSION "slim 1"
@@ -251,6 +254,9 @@ static item it_disp[] = {
  {"Compact colour chip", IT_TOGGLE, 0, IC_VISIBILITY, &compact_chip, 0,0, 0,0,0,0, 0, 0, "With status chip on, show film, LUT and battery bars", 0},
 #if NOVA_FW == 13 || defined(CUBE_HOST)
  {"High quality playback", IT_TOGGLE, FL_EXP, IC_MONITOR, &playback_hq, 0,0, 0,0,0,0, playback_change, 0, "Use main JPEG at 1x until power off. May open more slowly", 0},
+#endif
+#if NOVA_FW == 13
+ {"Scale finder", IT_TOGGLE, FL_EXP, IC_MONITOR, &finder_scale, 0,0, 0,0,0,0, 0, 0, "Centre NOVA in the finder until power off. Test on LCD first", 0},
 #endif
 };
 #undef HOLD_ROW

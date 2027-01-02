@@ -104,7 +104,8 @@ static int same4(u32 a, const u8 *b) { for (int i = 0; i < 4; i++) if (p_peek8(a
 static u32 rec_of(u32 scr)
 {
     u32 s = p_peek32(scr + 0x2c);
-    if (s < 0x03c00000u || s >= 0x03e14000u || (s & 3)) return 0;
+    if (s < 0x03c00000u || s > 0x03e14000u - 24 || (s & 3)) return 0;
+    if (p_peek16(s + 0xe) > 1) return 0;
     u32 a = p_peek32(s + 0x10) & ~0x10000000u, b = p_peek32(s + 0x14) & ~0x10000000u;
     if (!((a == OSD0 && b == OSD1) || (a == OSD1 && b == OSD0))) return 0;
     return s;
@@ -113,6 +114,41 @@ static u32 front_of(u32 rec, u32 idx) { return (idx == 1 ? p_peek32(rec + 0x10) 
 static u32 back_of(u32 rec, u32 idx)  { return (idx == 1 ? p_peek32(rec + 0x14) : p_peek32(rec + 0x10)) & ~0x10000000u; }
 static u32 lcd_front(void) { u32 r = rec_of(SCR_LCD); return r ? front_of(r, p_peek16(r + 0xe)) : 0; }
 static int tv_on(void) { return (int)p_peek32(TVSCREEN) != -1; }
+#if NOVA_FW == 13
+_Static_assert(FINDER_W * sizeof(u32) == OSD_STRIDE && FINDER_H * OSD_STRIDE == OSD1 - OSD0,
+               "Finder must fit exactly one OSD allocation");
+/* Remember what we actually touched, even after an eye switch or an aborted render. */
+static volatile u32 wide_front;
+static int current_surface(u32 f)
+{
+    return (f == OSD0 || f == OSD1) && lcd_front() == f &&
+           (p_peek32(SHADOW_D) & ~0x10000000u) == f;
+}
+int disp_menu_target(u32 f)
+{
+    if (!f || F != f || state != DISP_OWN || rel_req || dead || !current_surface(f)) return -1;
+    if (!finder_scale || tv_on()) return 0;
+    return hud_finder();
+}
+int disp_prepare_menu(u32 f, int target)
+{
+    if (target < 0 || target > 1 || disp_menu_target(f) != target) return 0;
+    if (target) { wide_front = f; DMB(); }
+    else if (wide_front == f) {
+        /* Remove the old finder footprint outside the LCD. The next ten bands
+         * replace its intersection. Never draw into the other GPU buffer. */
+        for (int y = 0; y < FINDER_H; y++) {
+            if (!(y % 16) && disp_menu_target(f) != 0) return 0;
+            u32 x = y < SCR_H ? SCR_W : 0;
+            void *p = (void *)(f + (u32)y * OSD_STRIDE + x * 4);
+            p_memset(p, 0, OSD_STRIDE - x * 4);
+            dcache_clean(p, OSD_STRIDE - x * 4);
+        }
+        DSB(); wide_front = 0;
+    }
+    return 1;
+}
+#endif
 static int site_of(u32 lr)
 {
     switch (lr & ~1u) {
@@ -139,7 +175,11 @@ static int policy_active(void) { return state == DISP_OWN || state == DISP_FREEZ
 /* copy the visible part of buffer src over buffer dst (GUI task, GPU idle; or task fallback) */
 static void buf_copy(u32 dst, u32 src)
 {
-    int rows = tv_on() ? 720 : SCR_H, words = tv_on() ? 1280 : SCR_W;
+    int full = tv_on();
+#if NOVA_FW == 13
+    full |= wide_front == dst || hud_has_extended(src);
+#endif
+    int rows = full ? 720 : SCR_H, words = full ? 1280 : SCR_W;
     for (int y = 0; y < rows; y++) {
         const u32 *s = (const u32 *)(src + (u32)y * OSD_STRIDE); u32 *d = (u32 *)(dst + (u32)y * OSD_STRIDE);
         DC_CLEAN_INV((void *)s, (u32)words * 4);                         /* the GPU wrote src: no stale CPU lines */
@@ -188,14 +228,20 @@ void disp_swap_post(u32 eglsurf, u32 *idxp, u32 caller)
     int si = site_of(caller); DS.real[si]++;
     u32 rl = rec_of(SCR_LCD);
     int lcd = rl && p_peek32(rl + 4) == eglsurf;
-    u32 nf = lcd ? front_of(rl, *idxp) : 0;                              /* 0x972e5a stores *idxp after we return */
+    u32 nf = lcd && *idxp <= 1 ? front_of(rl, *idxp) : 0;                 /* 0x972e5a stores *idxp after we return */
     if (state == DISP_OWN) viol(&DS.v_swap);                              /* (FREEZING may legally start while a swap runs: the task waits for gui_in) */
     if (state == DISP_RELEASING) {
         /* the scan-out may stay on F until the next vsync latches the new address: writing F before that could show a
          * NOVA/firmware split for one refresh. Sleep (GUI task, UI lock held; only the GUI and the screenshot use it). */
         if (disp_release_wait_ms) dly_tsk(disp_release_wait_ms);
         u32 t0 = p_ticks();
-        if (nf && nf != F) { buf_copy(F, nf); hud_buffer_copied(F, nf); }  /* F becomes the back buffer: give it the frame */
+        u32 old = F;
+        if ((old == OSD0 && nf == OSD1) || (old == OSD1 && nf == OSD0)) {
+            buf_copy(old, nf); hud_buffer_copied(old, nf);
+        }
+#if NOVA_FW == 13
+        wide_front = 0;
+#endif
         DS.copy_us_last = (p_ticks() - t0) * 1000u;
         F = 0; rel_req = DISP_REL_NONE; DMB(); state = DISP_STOCK; DMB();
         vis_reapply_all();                                                /* the firmware's own mask, exactly */
@@ -265,6 +311,9 @@ int disp_own(void)
     if (!f) { state = DISP_STOCK; DMB(); DS.open_aborts++; return 0; }
     u32 sh = p_peek32(SHADOW_D) & ~0x10000000u;
     if (sh != f) DS.open_mismatch++;                                      /* model violated: diagnostics (hardware check H1) */
+#if NOVA_FW == 13
+    wide_front = hud_has_extended(f) ? f : 0;
+#endif
     F = f; DS.front = f; hud_buffer_lost(f);
     state = DISP_OWN; DMB();
     vis_reapply_all();                                                    /* planes A/B/C off, UI plane on, before NOVA draws */
@@ -275,6 +324,23 @@ void disp_release(int kind, int app0)
 {
     if (state != DISP_OWN || rel_req) return;
     rel_app0 = (u32)app0; rel_t0 = p_ticks(); DMB(); rel_req = (u32)kind; DMB();
+}
+/* No GPU sync from this task. Remove only the footprint of the held surface. */
+static void clear_frame(u32 f)
+{
+    if (f != OSD0 && f != OSD1) return;
+    int rows = SCR_H;
+    u32 bytes = SCR_W * 4;
+#if NOVA_FW == 13
+    if (gui_in || !current_surface(f)) return;
+    if (wide_front == f) { rows = FINDER_H; bytes = OSD_STRIDE; }
+#endif
+    for (int y = 0; y < rows; y++) {
+        void *p = (void *)(f + (u32)y * OSD_STRIDE);
+        p_memset(p, 0, bytes);
+        dcache_clean(p, bytes);
+    }
+    DSB();
 }
 void disp_poll(u32 now)
 {
@@ -290,7 +356,7 @@ void disp_poll(u32 now)
              * for it (disp_swap_post: F = 0). Nothing of ours is left on screen then; clearing "the buffer at 0" would zero
              * 480 rows from address 0 upwards, through the firmware's code. Same guard as disp_reset. */
             if (f) {
-                for (int y = 0; y < SCR_H; y++) { p_memset((void *)(f + (u32)y * OSD_STRIDE), 0, SCR_W * 4); dcache_clean((void *)(f + (u32)y * OSD_STRIDE), SCR_W * 4); }
+                clear_frame(f);
                 hud_buffer_lost(f);
                 DS.release_timeouts++; DS.releases++;
             }
@@ -309,8 +375,7 @@ void disp_reset(void)
     if (state == DISP_STOCK) return;
     state = DISP_RELEASING; DMB(); wait_gui();
     u32 f = F;
-    if (f && lcd_front() == f)                                            /* still the same surface: remove NOVA's frame (transparent) */
-        for (int y = 0; y < SCR_H; y++) { p_memset((void *)(f + (u32)y * OSD_STRIDE), 0, SCR_W * 4); dcache_clean((void *)(f + (u32)y * OSD_STRIDE), SCR_W * 4); }
+    if (f && lcd_front() == f) clear_frame(f);
     F = 0; rel_req = DISP_REL_NONE; DMB(); state = DISP_STOCK; DMB();
     if (installed) vis_reapply_all();
 }

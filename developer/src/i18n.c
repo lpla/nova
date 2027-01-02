@@ -74,6 +74,11 @@ const char *tr(const char *en)
             {"Remove the saved note from CFG", "Quita la nota guardada del CFG"},
             {"Need live view and ordinary CFG", "Usa directo y CFG normal con el color activo"},
             {"High quality playback", "Reproducción de alta calidad"},
+#if NOVA_FW == 13
+            {"Scale finder", "Escala del visor"},
+            {"Centre NOVA in the finder until power off. Test on LCD first",
+             "Centra NOVA en el visor hasta apagar. Prueba primero en el LCD"},
+#endif
             {"Playback unchanged", "No se pudo cambiar la reproducción"},
             {"Use main JPEG at 1x until power off. May open more slowly",
              "Muestra el JPEG principal a 1x hasta apagar. Puede tardar más en abrir"},

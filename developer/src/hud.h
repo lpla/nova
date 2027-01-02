@@ -63,6 +63,7 @@ struct hud_elem {
     u32 bhash[2], bseq[2];                /* hash of the written pixels, sprite seq written */
     u8  bunk[2];                          /* 1 = a task write into that buffer was cut by a swap: rect holds a mix of
                                              our own pixels (hash unknown); the next write/erase there is forced */
+    u8  framing;                          /* 0 independent, otherwise 1 + the view used for placement (in padding) */
     u32 yield_until;                      /* a native element covers the rect: do not draw before this tick */
     u32 n_yield;                          /* statistics */
     u32 solid;                            /* build 2: != 0 = the element is this one colour (no sprite read) */
@@ -82,6 +83,13 @@ enum { HUD_ST_LIVE = 1, HUD_ST_MOVIE = 2, HUD_ST_REC = 4, HUD_ST_INFO_OFF = 8, H
        HUD_ST_VF_STYLE = 64, HUD_ST_LVF = 128 };
 /* image (live-view picture) rect of the current aspect and display style, LCD px (firmware table 0x3dfc1ac) */
 void hud_image_rect(int *x0, int *y0, int *x1, int *y1);
+enum { HUD_LCD, HUD_43, HUD_32, HUD_169, HUD_SQUARE, HUD_REDUCED };
+int hud_view(void);
+#if NOVA_FW == 13
+extern int finder_scale;                /* session only, opt in on the rear LCD */
+int hud_finder(void);
+int hud_has_extended(u32 fb);
+#endif
 /* add a horizontal line made of segments (each its own element sharing one solid sprite of seg x thick px, which the
  * caller provides and fills): segments that would cover a native element yield individually, so the line shows gaps
  * exactly where native elements are. Returns the number of segments added. */

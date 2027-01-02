@@ -359,14 +359,63 @@ static u32 osd_front(void)
     return (f == OSD0 || f == OSD1) ? f : 0;
 }
 static u32 band_hash[SCR_H / BAND_H + 1], hash_front; static int hash_valid;
+#if NOVA_FW == 13
+enum { FINDER_BAND = BAND_H * 3 / 2, FINDER_SIDE = (FINDER_W - SCR_W * 3 / 2) / 2 };
+_Static_assert(!(SCR_W % 2) && !(BAND_H % 2) && !(SCR_H % BAND_H) &&
+               2 * FINDER_SIDE + SCR_W * 3 / 2 == FINDER_W && FINDER_SIDE >= 0 &&
+               SCR_H / BAND_H * FINDER_BAND == FINDER_H &&
+               OSD_STRIDE == FINDER_W * sizeof(u32), "Invalid finder raster");
+static int hash_target;
+/* The eye sensor can change without a key, a swap or a change to the menu.
+ * A temporarily invalid target must also force a full redraw on recovery. */
+static __attribute__((noinline)) int menu_surface_changed(void)
+{
+    u32 f = disp_front();
+    if (!f) return 0;
+    int target = disp_menu_target(f);
+    if (target < 0) { hash_valid = 0; return 0; }
+    return !hash_valid || target != hash_target || f != hash_front;
+}
+static inline u32 finder_pixel(u32 c)
+{
+    return (c >> 24) ? (c << 8) | (c >> 24) : 0;
+}
+/* 2x2 -> 3x3 nearest neighbour in the owned plane. Convert each source
+ * pixel once. Transparent side strips show live view without stretching. */
+static void finder_present(u32 front, int index)
+{
+    u32 *out = (u32 *)front + index * FINDER_BAND * FINDER_W;
+    const u32 *src = band;
+    for (int y = 0; y < BAND_H; y += 2, out += 3 * FINDER_W) {
+        for (int i = 0; i < 3; i++) {
+            u32 *row = out + i * FINDER_W;
+            for (int x = 0; x < FINDER_SIDE; x++) row[x] = row[FINDER_W - 1 - x] = 0;
+        }
+        u32 *p = out + FINDER_SIDE;
+        for (int x = 0; x < SCR_W; x += 2, p += 3, src += 2) {
+            u32 a = finder_pixel(src[0]), b = finder_pixel(src[1]);
+            p[0] = p[1] = p[FINDER_W] = p[FINDER_W + 1] = a;
+            p[2] = p[FINDER_W + 2] = b;
+            p[2 * FINDER_W] = p[2 * FINDER_W + 1] = finder_pixel(src[SCR_W]);
+            p[2 * FINDER_W + 2] = finder_pixel(src[SCR_W + 1]);
+        }
+        src += SCR_W;
+    }
+}
+#endif
 /* one menu frame, band by band (night 4). While NOVA owns the screen (disp_own) the swap funnel is frozen: the buffer F
  * on the scan-out is never a GPU target and never leaves the scan-out, so NOVA writes only F, only the bands that changed.
  * Without the display hooks (refused on this firmware) the old fallback: write both buffers every time. */
-static void render(void)
+static __attribute__((noinline)) void render(void)
 {
     u32 tr0 = sys_ticks();
     u32 front = disp_front(), t0, td = 0, tp = 0, tf = 0, sent = 0;
     if (!front && disp_installed()) return;                              /* not owned (open refused / being handed back): draw nothing */
+#if NOVA_FW == 13
+    int target = front ? disp_menu_target(front) : 0;
+    if (target != hash_target) hash_valid = 0;
+    if (front && !disp_prepare_menu(front, target)) { hash_valid = 0; return; }
+#endif
     ovl_band_claim();
     if (!front || front != hash_front) hash_valid = 0;
     for (int y0 = 0, i = 0; y0 < SCR_H; y0 += BAND_H, i++) {
@@ -374,14 +423,31 @@ static void render(void)
         g_band(band, y0, BAND_H);
         menu_draw();
         u32 hs = front ? g_band_hash() : 0; td += sys_ticks() - t0;
+#if NOVA_FW == 13
+        if (front && disp_menu_target(front) != target) { hash_valid = 0; return; }
+#endif
         if (front && hash_valid && band_hash[i] == hs) continue;
         if (front) { disp_alive(); if (disp_front() != front) { hash_valid = 0; return; } }   /* handed back meanwhile (dead-man / watchdog): stop writing at once */
         band_hash[i] = hs; sent++; t0 = sys_ticks();
+#if NOVA_FW == 13
+        if (target) {
+            finder_present(front, i);
+            tp += sys_ticks() - t0; t0 = sys_ticks();
+            for (int row = i * FINDER_BAND; row < (i + 1) * FINDER_BAND; row++)
+                dcache_clean((void *)(front + (u32)row * OSD_STRIDE), OSD_STRIDE);
+            tf += sys_ticks() - t0;
+            continue;
+        }
+#endif
         if (front) g_present((u32 *)front, 0, OSD_STRIDE, 0); else g_present((u32 *)OSD0, (u32 *)OSD1, OSD_STRIDE, 0);
         tp += sys_ticks() - t0; t0 = sys_ticks();
         if (front) osd_flush(front, y0, BAND_H); else { osd_flush(OSD0, y0, BAND_H); osd_flush(OSD1, y0, BAND_H); }
         tf += sys_ticks() - t0;
     }
+#if NOVA_FW == 13
+    if (front && disp_menu_target(front) != target) { hash_valid = 0; return; }
+    hash_target = target;
+#endif
     hash_front = front; hash_valid = front != 0;
     nova_diag.renders++; { u32 d = sys_ticks() - tr0; if (d > nova_diag.render_ms_max) nova_diag.render_ms_max = d; }
     S.frames++; S.t_draw = td; S.t_present = tp; S.t_flush = tf; S.bands_sent = sent; S.front = front;
@@ -549,6 +615,9 @@ static void nova_task(u32 exinf)
             static int first_done;
             if (!was_open) first_done = 0;
             if (disp_installed() && !disp_front() && disp_own()) { hash_valid = 0; dirty = 1; }   /* re-own (handed back by the dead-man / open refused) */
+#if NOVA_FW == 13
+            if (menu_surface_changed()) dirty = 1;
+#endif
             if (dirty || menu_animating() || now - last_draw >= 1000u) {
                 if (now - last_draw >= 1000u) hash_valid = 0;
                 { extern void step_max(int, u32); u32 tr = sys_ticks(); menu_tick(now); render(); step_max(0, tr); } last_draw = now; dirty = 0; S.last_draw_ms = sys_ticks() - now;

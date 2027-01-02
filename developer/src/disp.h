@@ -67,6 +67,11 @@ void disp_alive(void);                 /* heartbeat only (long operations in the
 int  disp_owned(void);                 /* 1 = NOVA owns the screen (OWN, FREEZING or release pending) */
 int  disp_state(void);
 u32  disp_front(void);                 /* while owned: NOVA's scan-out buffer (CPU address), else 0 */
+#if NOVA_FW == 13
+enum { FINDER_W = 1280, FINDER_H = 720 };
+int  disp_menu_target(u32 front);      /* -1 stop, 0 original raster, 1 internal finder */
+int  disp_prepare_menu(u32 front, int target);
+#endif
 void disp_task_dead(void);             /* key-task watchdog: NOVA's task is gone */
 void disp_reset(void);                 /* nova_entry (warm restart): give the screen back now */
 const disp_stats *disp_get_stats(void);
