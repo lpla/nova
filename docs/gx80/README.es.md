@@ -184,7 +184,7 @@ Unicorn ejecuta el simulador `out/arm-lab.bin`, con menús y periféricos simula
 5. Prueba **Otro fijo de 25 mm**. Si no tiene asociación se mantiene el color. Una Live LUT activa bloquea el cambio automático de película. Desactívala y recupera la receta para volver a probar.
 6. Selecciona una película a mano. Tu elección tiene prioridad y no sobrescribe la receta. Al cambiar de objetivo o reiniciar se puede recuperar de nuevo la asociación guardada.
 
-La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El perfil de diagnóstico incluye [Objetivo D13](lens.es.md) para contrastar la identidad de ambas ópticas y los códigos del dial en la cámara.
+La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El panel abierto de [Objetivo D13](lens.es.md) identificó las dos ópticas en siete comprobaciones físicas. En el nuevo diagnóstico pulsa **→** para ver la [última lectura con NOVA cerrado](lens.es.md#comprobar-el-segundo-plano). Esta segunda lectura solo se ha probado en ARM emulado.
 
 #### Al confirmar una LUT sobre una receta automática
 

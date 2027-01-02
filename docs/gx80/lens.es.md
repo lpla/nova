@@ -2,11 +2,31 @@
 
 [Guía del fork](README.es.md) · [English](lens.md) · [Perfil de diagnóstico](ram.es.md) · [Lector](../../developer/src/lensdiag.inc)
 
-**Siete de siete comprobaciones en una GX80 1.3.** El panel corregido distingue el zoom 12–32 mm del fijo de 25 mm incluso con el zoom en torno a 25 mm. El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13** junto con los monitores de memoria y grano. La compilación normal omite esta pantalla.
+**Panel abierto, 7/7 comprobaciones en una GX80 1.3. Detección en segundo plano, solo emulador.** El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13**. El nuevo lector observa el objetivo también con el menú cerrado. No aplica recetas ni filtros. La compilación normal omite ambas lecturas.
 
-![Ejemplo en el simulador ARM con un zoom ficticio y dial P](lens.png)
+| Panel en directo | → Última lectura con el menú cerrado |
+| --- | --- |
+| ![Objetivo D13 en el emulador](lens.png) | ![D13 Fondo con 33 muestras válidas, 16 pausas y cero errores simulados](lens-background.png) |
 
-La imagen procede del simulador. Los datos «SIM ZOOM», 12–32 mm y los códigos son un ejemplo. Usa la inscripción de tus objetivos para comprobar lo que dice la cámara.
+Ambas capturas proceden de Unicorn. Reproducen el nombre y el rango comunicados por la cámara con un disparador simulado. Los contadores son un ejemplo. La película de la barra superior ya estaba seleccionada.
+
+## Comprobar el segundo plano
+
+1. Con la batería cargada, el zoom 12–32 extendido, dial en P y disparo simple, enciende sin pulsar DISP. Deja el grano apagado, sin USB, Wi-Fi ni HDMI. Espera diez segundos en directo, sin abrir NOVA ni tocar el disparador.
+2. Mantén MENU/SET y suelta al abrir NOVA. Entra en **Herramientas → Objetivo D13** y pulsa **→**. En **D13 / Fondo** busca `Estable 4/4`, 30 bytes, 12–32 mm y 11/11/1/8. Anota también OK, Pausa y Error. Espera cinco segundos. Todo debe permanecer fijo. Con **←** vuelves al panel en directo, que empieza a contar de nuevo.
+3. Cierra con la ×, espera cinco segundos, mantén medio disparo un segundo y suelta. Espera al menos seis segundos sin tocar nada. Repite el paso 2. Esperamos 4/4, más muestras válidas y más pausas, sin nuevos errores. Usa la × para que el cierre no introduzca otro medio disparo.
+4. Si lo anterior funciona, haz una foto RAW+JPEG, espera al fin de la escritura y seis segundos más. Comprueba los contadores otra vez, el visor, la reproducción ampliada y que se mantiene el color. Para probar el fijo, apaga y espera al indicador antes del cambio. En A repite con el 25 mm. Debe mostrar 15 bytes, 25–25 mm y 16/16/1/8. Cada arranque parte de cero.
+
+Si aparece un aviso, hay pérdida de control, cambia el color o no se recupera 4/4, interrumpe la serie y anota la pantalla, el paso y los contadores. No provoques fallos de tarjeta ni retires el objetivo con la cámara encendida.
+
+| Indicador de Fondo | Interpretación desde el arranque |
+| --- | --- |
+| OK | Muestras válidas acumuladas. El 4/4 superior mide solo la racha actual. |
+| Pausa | Intentos omitidos por las condiciones de la cámara. Puede haber pausas al arrancar. |
+| Error | Lecturas descartadas, por ejemplo por ausencia de objetivo, cambio durante la lectura, referencia desconocida o datos incompletos. |
+| Sin muestras | Aún no se ha registrado ningún intento con el menú cerrado. |
+
+Son muestras, no fotos. Una pausa o un rechazo borra la identidad anterior. Abrir el menú congela el último resultado, aunque sea una pausa. Las teclas de navegación, incluido MENU, no lo sustituyen. Se conserva solo en RAM. La variación de los contadores tras disparar permite comprobar la recuperación, sin distinguir por sí sola el tiempo de escritura del tiempo de protección.
 
 ## Por qué aparecía «Invalid block 0/4»
 
@@ -18,7 +38,7 @@ La primera prueba ARM colocaba el modelo en `0x021A1000`, dentro de un intervalo
 
 ## Lecturas en la cámara con la corrección
 
-Con `230bef1` y el USB desconectado se observaron estas lecturas en la pantalla de la cámara. Las posiciones del anillo son aproximadas. El panel solo identifica el objetivo mientras está abierto. Las recetas automáticas siguen desactivadas.
+Con `230bef1` y el USB desconectado se observaron estas lecturas en la pantalla de la cámara. Las posiciones del anillo son aproximadas. Esa revisión solo leía con el panel abierto. Las recetas automáticas siguen desactivadas.
 
 | Pasos | Óptica y prueba | Resultado comunicado |
 | --- | --- | --- |
@@ -32,7 +52,7 @@ Con el cambio de P a A solo variaron los códigos de dial y modo. Esta serie cub
 
 El [ensayo de recetas en ARM](../../developer/host/test_recipes.py) utiliza [los dos nombres y rangos observados](../../developer/host/lens_samples.py) en una tarjeta virtual. Con el grano desactivado se recuperó Classic Chrome para el zoom y Portra 400 para el fijo tras reiniciar. Eliminar los dos espacios finales o alterar el rango del zoom dejó la óptica sin asignación. Estas pruebas de selección de película se realizaron solo en el simulador.
 
-## En la cámara
+## Repetir la serie del panel en directo
 
 Con el diagnóstico instalado, batería suficiente y sin USB, Wi-Fi ni HDMI, deja disparo simple, sin grabar. No necesitas hacer fotos, activar el grano ni cambiar la película. Espera al final de las escrituras. **Para cambiar de objetivo apaga la cámara y espera a que se apague el indicador.** No la enciendas sin objetivo para esta serie.
 
@@ -57,7 +77,8 @@ Ficha para cada fila, por ejemplo `1 · [SIM ZOOM] · 8 bytes · 12–32 mm · D
 - El rango corresponde a los extremos declarados del modelo. La focal instantánea se apunta a mano. Buscamos el mismo nombre y rango en 1, 2, 3 y 7, y otra pareja estable en 4, 5 y 6. Dos unidades del mismo modelo pueden ser indistinguibles.
 - **Dial** es el código del último evento y puede ir retrasado. **Modo** es el modo efectivo. La [cabecera de estado](../../developer/src/gx80_state.h) sugiere 11/11 en P y 16/16 en A. **Cámara** y **Disparo** son códigos de estado y avance. Un 4/4 con Dial y Modo distintos solo acredita que la discrepancia se repite. No permite identificar C1, C2 o C3.
 - **En pausa** indica que falla una condición de lectura, por ejemplo pantalla distinta del directo, grabación, señal de tarjeta ocupada, disparador, webcam o código de avance 13. El indicador de acceso a tarjeta es orientativo. **Sin objetivo**, **Ref. desconocida**, **Cambio detectado**, **Nombre no válido** o **Rango no válido** descartan la identidad anterior. Sal y vuelve al directo. Evita desmontar la óptica para forzar un cambio en el panel.
-- D13 funciona solo con su panel abierto. No cambia la película, la LUT, el enfoque, la exposición ni los ajustes guardados. No crea archivos ni publica la identidad por USB. Las [recetas por objetivo](README.es.md#recetas-por-objetivo) siguen en el simulador. El siguiente paso en 1.3 es comprobar la detección con el menú cerrado y su pausa durante el disparo o la escritura, sin aplicar ajustes.
+- D13 no cambia película, LUT, enfoque, exposición ni ajustes guardados. No crea archivos ni publica la identidad por USB. Las [recetas por objetivo](README.es.md#recetas-por-objetivo) siguen en el simulador.
+- **Fondo** exige directo, dial y modo coincidentes en P o A, tarjeta disponible y ausencia de grabación, webcam y prueba de RAM activa. Espera cuatro segundos desde la última pulsación de disparo observada, incluso si cae entre dos muestras. Con una tecla de navegación pulsada o durante la cesión al menú nativo S9, se conserva la última lectura.
 
 ## Cómo reproducir las pruebas
 
@@ -66,11 +87,13 @@ Desde `developer/`, prepara el [entorno de 1.3](README.es.md) y las compilacione
 ```sh
 make -j2 CC=clang ram-test ram-unicorn
 make -j2 CC=clang out/arm-lab.bin out/fixture.bin
-NOVA_TEST_ARM=1 python3 host/test_recipes.py Recipes.test_gx80_models_at_25_mm_after_restart
+NOVA_TEST_ARM=1 python3 host/test_recipes.py
 python3 host/test_lens_payload.py out/gx80-fw13/first
 python3 host/test_lens_payload.py out/gx80-fw13/ram-a
 ```
 
-El [monitor](../../developer/src/ramdiag.inc) toma como máximo una muestra cada 250 ms. Cuatro lecturas válidas e idénticas requieren al menos 750 ms. Una interrupción superior a 1,5 s o volver a entrar reinicia la cuenta. El lector comprueba la referencia antes de calcular las direcciones de los campos. Exige un nombre ASCII imprimible de 1 a 31 bytes con al menos un carácter distinto de espacio, terminador y rango ordenado de 1 a 2000 mm. Lee ambos extremos del mismo bloque y comprueba de nuevo presencia, referencia y estado. Estos filtros no garantizan la exactitud física del modelo.
+El [monitor](../../developer/src/ramdiag.inc) toma como máximo una muestra cada 250 ms. Cuatro lecturas válidas e idénticas requieren al menos 750 ms. En el panel, una interrupción superior a 1,5 s o volver a entrar reinicia la cuenta. En Fondo la racha se rompe al abrir el menú o tras más de 450 ms entre muestras. El lector comprueba la referencia antes de calcular las direcciones de los campos. Exige un nombre ASCII imprimible de 1 a 31 bytes con al menos un carácter distinto de espacio, terminador y rango ordenado de 1 a 2000 mm. Lee ambos extremos del mismo bloque y comprueba de nuevo presencia, referencia y estado. Estos filtros no garantizan la exactitud física del modelo.
 
 Las pruebas de menú nativa y ARM comprueban salida, controles, memoria y redibujado. La [prueba del componente enlazado](../../developer/host/test_lens_payload.py) ejecuta el ARM generado para 1.3 en Unicorn con páginas de cámara sintéticas de solo lectura. Reproduce el zoom observado, incluidos los espacios y el código de avance 8. Comprueba qué bytes se leen, el rechazo de las direcciones vecinas y de la ubicación ficticia anterior, la recuperación, cambios durante la lectura, datos incompletos, pausas y desbordamiento del reloj. No arranca el firmware de Panasonic.
+
+Con el menú cerrado se simulan las dos ópticas, un cambio de P a A, medio disparo y disparo completo entre muestras, tarjeta ocupada, cámara en otro modo y webcam activa. La prueba comprueba que las dos vistas son independientes y falla si D13 intenta llamar al selector de recetas, aplicar color, inyectar teclas o abrir archivos. La latencia de enfoque y disparo sigue pendiente de prueba física.

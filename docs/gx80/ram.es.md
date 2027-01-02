@@ -6,7 +6,7 @@
 
 El mismo perfil incluye **Herramientas → [Tiempos de grano](grain-timing.es.md)**. Se puede consultar al terminar la ráfaga, sin armar el Monitor de RAM ni conectar la webcam.
 
-**Herramientas → [Objetivo D13](lens.es.md)** comprueba modelo, rango y códigos de modo mientras su pantalla está abierta. Funciona sin USB.
+**Herramientas → [Objetivo D13](lens.es.md)** muestra modelo, rango y códigos de modo. Pulsa **→** para consultar la [última lectura con el menú cerrado](lens.es.md#comprobar-el-segundo-plano) y **←** para volver al panel en directo. Funciona sin USB ni aplicación automática de filtros.
 
 ## Qué mide la pantalla
 
