@@ -40,3 +40,13 @@ En **Interfaz → Pulsaciones largas** elige la función de cada tecla. Puedes p
 * En S9, con el combo predeterminado, MENU corto abre S9 en la pantalla de toma normal y MENU largo abre la portada clásica. En un submenú de Panasonic, SET corto vuelve al fabricante. El paso temporal de S9 a una pantalla nativa descarta cualquier repetición pendiente.
 
 El emulador prueba la frontera de 54/55 lecturas, la recuperación, los conflictos y el disparador. Las señales de Fn3/Fn4 son ficticias. En la GX80 comprueba primero las funciones cortas originales, luego una única asignación, MENU dentro y fuera de un submenú, AF/AE y una foto tras desactivar el atajo. Queda por medir el retardo real.
+
+## 28 · Indicador en pantalla y visor
+
+Activa el indicador de estado en directo y **Interfaz → Indicador compacto**. La película se muestra en el color de acento y la LUT en blanco. La separación se calcula con el ancho real de los textos. Los nombres largos se acortan por separado. A la derecha aparecen hasta tres barras de batería, un contorno naranja cuando está vacía y nada si la lectura es desconocida.
+
+![Portra 400, Bleach bypass y dos barras en el emulador ARM](compact-colour.png)
+
+El diseño reutiliza los 176 × 28 píxeles existentes. Respeta los mensajes temporales, Synchro Scan y el indicador de pausa. Con ajuste de tono activo o el límite de grabación desactivado se conserva la indicación clásica. El emulador verifica que cambiar el indicador mantiene la misma tabla de color y que desactivarlo también oculta la pausa persistente. El aviso transitorio de la acción se mantiene.
+
+En cámara falta comprobar la posición en LCD y visor. Alterna LVF con una película sola y con película más LUT. Repite con las guías, área segura y los dos modos de información de Panasonic. Comprueba los bordes, la batería y que no queden restos al abrir el menú, reproducir una foto o apagar el indicador.

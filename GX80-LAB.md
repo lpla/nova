@@ -218,6 +218,8 @@ In Fine-tune, **Save film tuning** stores up to 16 explicit per-film presets. **
 
 **Interface → Long presses** offers four opt-in Fn shortcuts. Hold for 55 scans and release in plain live view. A tap is replayed for eight scans on release. The menu combo and existing NOVA Fn A/B assignments take priority. Fn1/Fn2 use known key masks. Identify Fn3/Fn4 twice and confirm with SET each boot. Their emulator signals are synthetic. Short MENU in S9 is now restricted to plain shooting. Try normal Panasonic SET in a submenu and check AF/AE before relying on any assignment.
 
+**Interface → Compact colour chip** splits the existing status area between the shelf name and Live LUT, with the camera's battery bars. Enable the normal status chip first. Notes and Synchro Scan take priority. Active tone controls and the recording limit override retain the classic label. The [ARM preview](docs/gx80/compact-colour.png) uses a simulated background. Verify placement and cleanup on both the LCD and the viewfinder.
+
 ## What goes into this fork
 
 The target is practical GX80 still photography. Keep `main` aligned with [NOVA](https://github.com/frxncyyy/nova). Test features in `lab/gx80` and keep independent fixes small enough to review upstream. For each change, record the source or report, reproduce it, and check the existing behavior on both simulators. Features that affect a physical camera need a separate on-camera result before a release.

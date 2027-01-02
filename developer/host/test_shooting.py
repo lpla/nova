@@ -17,6 +17,24 @@ class Shooting(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_compact_chip_follows_colour_and_hud_without_changing_lut(self):
+        interface = ":home b18 =Interface S b20"
+        start, film, mixed, paused, restored = boot(
+            self.card, ":off :home b18 S b26 =Portra_400 S b25" + SAVE,
+            interface + " =Compact_colour_chip R" + SAVE, LUT + " =Bleach_bypass S b26" + SAVE,
+            ":home b18 K80000" + SAVE, ":home b18 K80000" + SAVE)
+        self.assertEqual((start["chip_kind"], film["chip_kind"]), (1, 4 | (3 << 8)))
+        self.assertEqual(film["chip"].strip(), PORTRA)
+        self.assertEqual(film["table_sum"], start["table_sum"])
+        self.assertEqual(mixed["chip"], PORTRA + " Bleach bypass")
+        self.assertEqual(paused["chip_kind"], 1)
+        self.assertNotIn(PORTRA, paused["chip"])
+        cold, off, hidden = boot(self.card, SAVE, interface + " =Status_chip_in_live_view L" + SAVE,
+                                 ":home b18 K80000" + SAVE)
+        for state in (restored, cold):
+            self.assertEqual((state["chip"], state["table_sum"]), (mixed["chip"], mixed["table_sum"]))
+        self.assertEqual((off["chip"], hidden["chip"], hidden["paused"]), ("", "", 1))
+
     def test_fn_release_short_long_chord_busy_and_existing_combo(self):
         interface = ":home b18 =Interface S b20"
         native, _, short, chord, held, restored, shelf = boot(

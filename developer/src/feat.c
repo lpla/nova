@@ -15,6 +15,8 @@
 #include "g9menu.h"   /* G9P */
 #include "boot.h"
 #include "i18n.h"
+#include "utf8.h"
+#include "can.h"
 #ifndef CUBE_HOST
 #include "gx80_state.h"
 #endif
@@ -1476,6 +1478,22 @@ int feat_boot_chip(int *kind, int *alpha)                  /* 0 = nothing; kind 
 }
 /* chip text: start-up message, then messages while the menu is closed, then the active look */
 int feat_sscan_text(char *b);
+int compact_chip;
+/* One cache key for both names and the measured battery bars. A separator
+ * lets the two labels clip independently, including user-supplied LUT names. */
+static int colour_labels(char *b)
+{
+    const char *film = cfg.look ? film_name(cfg.look) : "";
+    const char *lut = cfg.lut > 0 && cfg.lut <= n_luts ? lut_name[cfg.lut - 1] : "";
+    if (!*film && !*lut) return 0;
+    int n = utf8_copy(b, film, 39);
+    b[n] = '\n';
+    int len = n + 1 + utf8_copy(b + n + 1, lut, 39);
+    for (int i = 0; i < len; ++i)
+        if (i != n && (u8)b[i] < 32) b[i] = ' ';
+    int bars = p_battery_bars();
+    return 4 | ((bars >= 0 && bars <= 3 ? bars + 1 : 0) << 8);
+}
 int feat_chip_text(char *b)
 {
     u32 now = p_ticks(); b[0] = 0;
@@ -1485,8 +1503,13 @@ int feat_chip_text(char *b)
         return 6 | (a << 8); } }
     if (note_until && (int)(now - note_until) < 0) { s_cat(b, note_txt); return 3; }
     note_until = 0;
-    if (colour_paused) { s_cat(b, i18n_lang() == LANG_ES ? "Color en pausa" : "Colour paused"); return 1; }
-    if (cfg.hud && cfg.sscan) { feat_sscan_text(b); if (cfg.look) { s_cat(b, "  ·  "); s_cat(b, look_get(cfg.look)->name); } return 1; }   /* Synchro Scan first: the camera shows the standard Tv */
+    if (!cfg.hud) return 0;
+    if (cfg.sscan) { feat_sscan_text(b); if (cfg.look && !colour_paused) { s_cat(b, "  ·  "); s_cat(b, look_get(cfg.look)->name); } return 1; }
+    if (colour_paused) { s_cat(b, tr("Colour paused")); return 1; }
+    if (compact_chip && !cfg.rec_limit_off && !tone_active()) {
+        int k = colour_labels(b);
+        if (k) return k;
+    }
     if (cfg.hud && (cfg.look || (cfg.lut > 0 && cfg.lut <= n_luts) || tone_active() || cfg.rec_limit_off)) {
         s_cat(b, cfg.look ? look_get(cfg.look)->name : (tone_active() ? "Tone" : "")); if (cfg.look && tone_active()) s_cat(b, tr(" +tone"));
         if (cfg.lut > 0 && cfg.lut <= n_luts) { if (b[0]) s_cat(b, "  ·  "); s_cat(b, tr("LUT ")); s_cat(b, lut_name[cfg.lut - 1]); }
@@ -1526,6 +1549,39 @@ void feat_draw_chip(int w, int h, const char *b, int kind)
         g_line8((ox + 10) << 8, (y + 12) << 8, (ox + 13) << 8, (y + 15) << 8, 2 << 8, RGB(10,30,16)); g_line8((ox + 13) << 8, (y + 15) << 8, (ox + 18) << 8, (y + 9) << 8, 2 << 8, RGB(10,30,16));
         g_textb_fit(&F_SMALL, ox + 30, y + 18, b, T.text, 0, w - ox - 30 - 8);
         if (a < 255) chip_alpha(w, h, a);
+        g_noclip(); return;
+    }
+    if (k == 4) {
+        char film[39];
+        int n = 0;
+        while (b[n] && b[n] != '\n' && n < 38) { film[n] = b[n]; ++n; }
+        film[n] = 0;
+        const char *lut = b + n + (b[n] == '\n');
+        int bars = (kind >> 8) - 1, right = w - (bars < 0 ? 6 : 20);
+        int split = film[0] && *lut;
+        g_rrect(0, y, w, 24, 9, RGBA(16,16,19,214));
+        if (split) {
+            int space = right - 13;
+            int fw = g_textb_w(&F_XS, film, 0), lw = g_textb_w(&F_XS, lut, 0);
+            int track = fw + lw <= space ? 0 : -10;
+            if (track) {
+                fw = g_textb_w(&F_XS, film, track);
+                lw = g_textb_w(&F_XS, lut, track);
+            }
+            int left = fw < space / 2 ? fw : lw < space / 2 ? space - lw : space / 2;
+            if (left > fw) left = fw;
+            g_textb_fit(&F_XS, 6, y + 17, film, T.accent, track, left);
+            g_fill(9 + left, y + 6, 1, 12, T.dim);
+            g_textb_fit(&F_XS, 13 + left, y + 17, lut, T.text, track, space - left);
+        } else {
+            g_textb_fit(&F_XS, 7, y + 17, *film ? film : lut, *film ? T.accent : T.text, 0, right - 7);
+        }
+        if (bars == 0) {
+            g_rframe(w - 16, y + 7, 11, 10, 2, 1, T.warn);
+        } else if (bars > 0) {
+            for (int i = 0; i < 3; ++i)
+                g_fill(w - 16 + i * 4, y + 7, 3, 10, i < bars ? T.text : T.line);
+        }
         g_noclip(); return;
     }
     int tw = g_text_w(&F_SMALL, b) + 36; if (tw > w) tw = w;
@@ -1581,6 +1637,7 @@ void feat_screenshot(void)
 extern int og_uv; void og_uv_changed(void);
 /* settings that are not fields of cfg: {key, variable, min, max, default} */
 #define EXTRA_ITEMS(X) X(large_text, menu_large_text, 0, 1, 0) X(contrast_ui, menu_contrast, 0, 1, 0) \
+    X(compact_chip, compact_chip, 0, 1, 0) \
     X(hold_fn1, quick_fn[0], 0, QUICK_RECALL, 0) X(hold_fn2, quick_fn[1], 0, QUICK_RECALL, 0) \
     X(hold_fn3, quick_fn[2], 0, QUICK_RECALL, 0) X(hold_fn4, quick_fn[3], 0, QUICK_RECALL, 0) \
     X(touch_ctl, menu_touch_on, 0, 1, 1) X(og_uv, og_uv, 0, 1, 0) X(webcam_hud, ucam_hud_on, 0, 1, 0) \

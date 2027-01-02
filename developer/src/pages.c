@@ -234,6 +234,8 @@ static item it_disp[] = {
  HOLD_ROW(1), HOLD_ROW(2), HOLD_ROW(3), HOLD_ROW(4),
  {"Identify Fn3", IT_ACTION, FL_EXP, IC_TOUCH_APP, 0,0,0, 2,0,0,0, quick_identify, 0, "Required each start for this key", quick_status},
  {"Identify Fn4", IT_ACTION, FL_EXP, IC_TOUCH_APP, 0,0,0, 3,0,0,0, quick_identify, 0, "Required each start for this key", quick_status},
+ {"Live view", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
+ {"Compact colour chip", IT_TOGGLE, 0, IC_VISIBILITY, &compact_chip, 0,0, 0,0,0,0, 0, 0, "With status chip on, show film, LUT and battery bars", 0},
 };
 #undef HOLD_ROW
 extern int ucam_hud_on, ucam_ui_on;   /* usbcam.c: NOVA.CFG webcam_hud; 1 while a stream runs (refreshed by ucam_poll) */

@@ -84,6 +84,9 @@ static void emit_state(void) {
     printf(",\"preview\":%d,\"table_sum\":%u",feat_preview_active(),sum&0x7fffffffu);
     printf(",\"paused\":%d",feat_colour_paused());
     printf(",\"pulses\":%d,\"action\":%d",lab_pulses,lab_long);
+    char chip[80];
+    printf(",\"chip_kind\":%d,\"chip\":",feat_chip_text(chip));
+    json_text(chip);
     printf(",\"original\":%d,\"opens\":%u",feat_preview_original(),lab_opens);
     extern int lab_pending(void);
     int pending=lab_pending();
