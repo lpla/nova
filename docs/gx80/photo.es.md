@@ -2,7 +2,7 @@
 
 [Guía del fork](README.es.md) · [Pruebas de disparo](shooting.es.md) · [Lectura de objetivos](lens.es.md)
 
-Estas mejoras son de laboratorio. Las pruebas físicas de esta guía corresponden a una GX80 con firmware 1.3 y el [diagnóstico de fotografía de 629.408 bytes](README.es.md#compilación-con-los-cinco-controles-de-fotografía), anterior a la protección de Fn1. El operador comparó los JPEG en la cámara. Las pruebas de D13 en segundo plano usaron el diagnóstico anterior. Mantén una copia de la configuración antes de cambiar de versión.
+Estas mejoras son de laboratorio. Las pruebas físicas se hicieron en una GX80 con firmware 1.3. El operador comparó los JPEG en la cámara. La primera serie usó el [diagnóstico de fotografía de 629.408 bytes](README.es.md#compilación-con-los-cinco-controles-de-fotografía), anterior a la protección de Fn1. La repetición de la prueba de numeración usó el [diagnóstico de 629.536 bytes](https://github.com/lpla/nova/commit/0269469e2c9f7e187884bc36840041960a9003a1), que incorpora esa protección. Las pruebas de D13 en segundo plano usaron una versión anterior. Mantén una copia de la configuración antes de cambiar de versión.
 
 ## 13 · Pausa del color
 
@@ -138,7 +138,9 @@ La [prueba ARM del lector](../../developer/host/test_playback_payload.py) verifi
 
 **Comprueba el número de la foto en PLAY antes de guardar.** En el diagnóstico de fotografía anterior a [0269469](https://github.com/lpla/nova/commit/0269469e2c9f7e187884bc36840041960a9003a1), dos tomas RAW+JPEG sueltas en una GX80 1.3 dieron el número de la foto siguiente. No confirmes una receta con esa versión. Si ya guardaste una, contrasta el número con la escena original. Después de otro disparo puede existir un JPEG cuyo nombre coincida con la nota y que corresponda a otra foto. El exportador no puede detectar ese caso. La actualización conserva las notas anteriores y no las renumera.
 
-El contador observado antes del disparo ya indicaba el número que iba a recibir el JPEG. La corrección usa ese valor para la receta. El avance de una unidad después de disparar sirve para comprobar que solo hubo una toma. La [prueba del componente ARM](../../developer/host/test_photo_note_payload.py) reproduce las dos secuencias, comprueba la cancelación y verifica que no se sustituya una receta si el contador cambia antes de confirmar. Falta repetir la prueba con la corrección en la cámara.
+El contador observado antes del disparo ya indicaba el número que iba a recibir el JPEG. La corrección usa ese valor para la receta. El avance de una unidad después de disparar sirve para comprobar que solo hubo una toma. La [prueba del componente ARM](../../developer/host/test_photo_note_payload.py) reproduce las dos secuencias, comprueba la cancelación y verifica que no se sustituya una receta si el contador cambia antes de confirmar. En el primer disparo marcado con el diagnóstico corregido, el número de PLAY coincidió con el que mostraban ambas filas de NOVA.
+
+**Guardado y recuperación en la GX80.** Tras confirmar y cerrar el menú, el estado de ajustes mostró «Saved 16s ago». La fila «Keep photo recipe» volvió a Off. La fila «Clear photo recipe» mostraba el identificador de la receta guardada. Para consultarlo basta con leer ese valor. La receta se conservó al apagar, encender y cancelar la marca de otra toma.
 
 1. Deja el guardado normal en CFG y usa disparo simple con el color activo. La reproducción de alta calidad puede quedarse apagada. En **Herramientas → Receta de foto** pulsa **Marcar próxima foto**. Cierra, haz una sola foto en menos de un minuto y espera al fin de la escritura y al menos cuatro segundos. Para cancelar, pulsa otra vez **Marcar próxima foto**. Se comprobó la cancelación antes de disparar en la GX80.
 2. Compara el número de carpeta y archivo en reproducción con **Guardar receta de foto**. Por ejemplo, `101-0100` corresponde a `P1010100`. Ante cualquier diferencia, cancela la marca. Si coinciden y quieres guardar, pulsa SET en **Guardar receta de foto**, confirma y cierra NOVA. Espera a que termine el guardado. Solo se conserva una nota en `NOVA.CFG`. Guardar otra reemplaza la anterior. **Borrar receta de foto** la elimina.
@@ -149,4 +151,12 @@ El contador observado antes del disparo ya indicaba el número que iba a recibir
 python3 tools/photo_xmp.py NOVA.CFG P1010100.JPG
 ```
 
-Se crea `P1010100.JPG.xmp`, separado del posible `P1010100.XMP` del RAW. El programa comprueba nombre, firma JPEG y suma de control de la nota. No sobrescribe archivos. Incluye película, índice de variante desde cero, intensidad, LUT, opacidad, tipo y nivel solicitado de grano y si esperaba activación. La nota describe los controles en el disparo. No acredita el grano aplicado por el procesador. Las etiquetas de película y LUT también aparecen como palabras clave. El reconocimiento de este nombre de archivo y del espacio de nombres propio depende del programa de revelado.
+Se crea `P1010100.JPG.xmp`, separado del posible `P1010100.XMP` del RAW. El programa comprueba nombre, firma JPEG y suma de control de la nota. No sobrescribe archivos. Incluye película, índice de variante desde cero, intensidad, LUT, opacidad, tipo y nivel solicitado de grano y si esperaba activación. Las etiquetas de película y LUT también aparecen como palabras clave.
+
+**Cómo interpretar el XMP.** Si `LUT` está vacío, no hay una LUT activa aunque `Opacity` conserve un porcentaje. Si `GrainPending` vale `True`, NOVA aún no había activado el grano de foto en esa sesión. `GrainRequested` indica el nivel solicitado. Para evitar que se active después al cargar una película, selecciona **Ajuste fino → Grano (fotos) → Off**. La receta describe los controles al disparar y no contiene la tabla de color. La lectura de los campos y la aplicación de un aspecto equivalente dependen del programa de revelado.
+
+Para revisar las etiquetas en un ordenador con ExifTool, ejecuta la siguiente orden sobre la copia local.
+
+```sh
+exiftool -u -G1 -s -XMP:All P1010100.JPG.xmp
+```
