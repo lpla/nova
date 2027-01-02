@@ -5,7 +5,8 @@ import unittest
 
 from payload_vm import HEADER, StubImage
 
-MENU, FN1, FN2, AFAE = 0x1000, 0x80000, 0x80, 0x400
+HALF, MENU, FN1, FN2, AFAE = 0x01, 0x1000, 0x80000, 0x80, 0x400
+FILM_EVENT = 0x80000012  # QUICK_EVENT | QUICK_FILM
 APP, SCREEN = 0x01D6DBD4, 0x01D6DBA0
 
 
@@ -62,6 +63,36 @@ class Keys(unittest.TestCase):
         self.recording = 0
         self.assertEqual(self.scan(FN1), FN1)
         self.assertEqual(self.scan(0), 0)
+        self.assertEqual(self.events(), [])
+
+    def test_fn2_half_press_cancels_even_after_threshold_and_rearms(self):
+        # Film Simulation runs on release. Focusing must still cancel a long hold.
+        expected = []
+        for duration in (54, 55, 100):
+            for remaining in (HALF, FN2):
+                with self.subTest(duration=duration, remaining=remaining):
+                    for _ in range(duration):
+                        self.assertEqual(self.scan(FN2), 0)
+                    for _ in range(5):
+                        self.assertEqual(self.scan(FN2 | HALF), HALF)
+                    self.assertEqual(self.scan(remaining), remaining & HALF)
+                    self.assertEqual([self.scan(0) for _ in range(9)], [0] * 9)
+                    self.assertEqual(self.events(), expected)
+
+                    for _ in range(55):
+                        self.assertEqual(self.scan(FN2), 0)
+                    self.assertEqual(self.events(), expected)
+                    self.assertEqual([self.scan(0) for _ in range(9)], [0] * 9)
+                    expected.append(FILM_EVENT)
+                    self.assertEqual(self.events(), expected)
+
+    def test_fn2_short_replay_stops_on_entering_native_submenu(self):
+        self.assertEqual(self.scan(FN2), 0)
+        self.assertEqual(self.scan(0), FN2)
+        self.d.word(SCREEN, 0x1010)
+        self.assertEqual(self.scan(0), 0)
+        self.d.word(SCREEN, 0x1001)
+        self.assertEqual([self.scan(0) for _ in range(8)], [0] * 8)
         self.assertEqual(self.events(), [])
 
     def test_s9_set_in_submenu_and_on_plain_screen(self):
