@@ -54,6 +54,9 @@ for fn, t in texts.items():
     # patch tables: rows {addr, ...} of patch_t (expo.c) and wpatch (theme2 layout)
     if fn in ('expo.c',) or fn.endswith('_layout.inc'):
         for m in ROW.finditer(t): add(int(m.group(1), 16), fn + ':row')
+# Playback uses the checked dual-firmware table itself at run time, so
+# the call-site scanner above cannot recover its input when regenerating it.
+if 'playback.c' in texts: add(0x00eb95f0, 'playback.c:PB')
 # postboot ranges may not be loaded yet when the dispatcher runs at a cold boot: unhook.h restores a postboot site only
 # when it holds a branch/pointer into NOVA, so plain table rows there (layout words, engine-mode bytes) are left to the
 # journal of builds >= b18

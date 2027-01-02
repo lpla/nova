@@ -50,6 +50,8 @@ int  feat_vlog_companion(int look);           /* built-in LUT a V-Log film loads
 u32  feat_lut_key(int lut1);
 int  feat_prepare_lut(int lut1);            /* stage and validate the table without applying it */
 int  feat_photo_ready(void);
+extern int playback_hq;
+int playback_set(int on);
 int  feat_settings_fit(void);
 int  feat_colour_paused(void);
 const char *feat_colour_toggle(void);

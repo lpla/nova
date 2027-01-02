@@ -1,5 +1,6 @@
 """Offline guard tests. Run with python3 tools/port13/test_gx80_lab.py."""
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,22 @@ class PublicBuildTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.work = Path(tmp.name)
         self.enterContext(patch.object(lab, "OUT", self.work))
+
+    def test_playback_is_the_only_restoration_change(self):
+        table = (lab.DEV / lab.RESTORE).read_text()
+        self.assertEqual(lab.digest(table.encode()), lab.BASE[lab.RESTORE])
+        def drop(text, field, index, expect):
+            match = re.search(r"UNHOOK_" + field + r"\[.*?\] = \{(.*)\}", text)
+            entries = match[1].split(", ")
+            self.assertEqual(entries[index:index + len(expect)], expect)
+            del entries[index:index + len(expect)]
+            return text[:match.start(1)] + ", ".join(entries) + text[match.end(1):]
+        old = drop(table, "A3", 3 * 67, ["0xf8", "0xca", "0x75"])
+        old = drop(old, "O", 67, ["0xf86cf00c"])
+        old = drop(old, "D13", 67, ["0"])
+        old = old.replace("69 sites.", "68 sites.").replace("UNHOOK_N 69", "UNHOOK_N 68")
+        self.assertEqual(lab.digest(old.encode()),
+                         "2ba5ab61f915cedbedcbac7fa6cfbbf9ab2cb4753cd902f4637ce6f2d38605b2")
 
     def test_missing_and_modified_inputs(self):
         with self.assertRaisesRegex(ValueError, "Missing"):

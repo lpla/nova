@@ -38,7 +38,9 @@ BASE = {
     PORT / "manual_v13.tsv": "b78169ff40f6386fcb876890d49c6e5148d1b06aaeb1b0d8f7064afdf3788229",
     PORT / "addrmap_v12_v13.tsv": "3ca6813b5a2bc7f1f5657906aef010f82dd549f111c45be8658a0c78c8eb1855",
     PORT / "extract_addrs.py": "f36fa4ede103d1d8ad111d87d72050d705d9b1dada91f53bfc50d7678244a3a4",
-    Path("src/unhook_tab.inc"): "2ba5ab61f915cedbedcbac7fa6cfbbf9ab2cb4753cd902f4637ce6f2d38605b2",
+    # s3rcc/nova@faaebeeffaaf10e20524cb4e6ab16aa5bb259d4a (PR 51).
+    # All prior 68 entries are checked independently by test_gx80_lab.py.
+    Path("src/unhook_tab.inc"): "8881ffc2b7464721ee468e56804156a6cdc6599a28875a3a20509f448c9ee6bd",
 }
 CLASSIFIER = "9cb245883b361f3f8aa3b46fb23f8ec57775e65b4c8fd84fd61c1f08f1731844"
 REWRITES = "f28234c37e868f0542c70d0aa48ed8f815b15a76fbdfae89aa656498676f4216"

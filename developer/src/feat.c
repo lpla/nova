@@ -1993,6 +1993,7 @@ void feat_load(void)
 /* "Reset NOVA settings": everything back to the defaults and switched off, the file removed (the next change writes a new one) */
 void feat_reset_all(void)
 {
+    if (!playback_set(0)) { set_status("Check playback before reset"); return; }
     if (slots_remove()) { set_status("Could not remove settings slots"); return; }
     cfg_redundant = extra_len = as_failed = as_dirty = 0;
     p_file_remove(CFG_PATH); p_file_remove(NEW_PATH);

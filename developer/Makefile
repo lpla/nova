@@ -2,7 +2,7 @@
 CC ?= cc
 CFLAGS ?= -O2 -g
 PYTHON ?= python3
-SOURCES = host/sim.c host/nm_mock.c $(addprefix src/,gfx.c menu.c pages.c feat.c library.c rolls.c looks.c assets.c lut3d.c cube.c opengate.c ui.c can.c filmdb.c lutc.c g9menu.c s9menu.c i18n.c)
+SOURCES = host/sim.c host/nm_mock.c $(addprefix src/,gfx.c menu.c pages.c feat.c library.c rolls.c looks.c assets.c lut3d.c cube.c opengate.c ui.c can.c filmdb.c lutc.c g9menu.c s9menu.c i18n.c playback.c)
 HEADERS = $(wildcard src/*.h src/*.inc host/*.inc)
 COMMON = -std=gnu11 -DCUBE_HOST -Wno-pointer-to-int-cast -Wno-unused-parameter -Wno-comment -Wno-misleading-indentation
 .PHONY: all test check run sanitize clean arm-check arm-build arm-test
