@@ -1429,7 +1429,18 @@ static void draw_page(void)
     if (L.n) { g_clip(PV_X, PV_Y, PV_W, PV_H); preview_item(&vr[L.sel]); g_noclip(); }
     draw_list_rows(prow, page_scrub);
     const item *it = L.n ? vr[L.sel].it : 0;
-    if (!touch_mode) { hint h[] = { { "^v", "Select", K_DOWN }, { "<>", "Change", K_RIGHT }, { "SET", set_label(it), K_MENU }, { "Fn2", "Back", K_FN2 }, { "DISP", "Peek", K_DISP } }; ui_hints(h, 5); }
+    if (!touch_mode) {
+        hint h[5];
+        int n = 0;
+        h[n++] = (hint){ "^v", "Select", K_DOWN };
+        if (it && it->type != IT_INFO) {
+            h[n++] = (hint){ "<>", "Change", K_RIGHT };
+            h[n++] = (hint){ "SET", set_label(it), K_MENU };
+        }
+        h[n++] = (hint){ "Fn2", "Back", K_FN2 };
+        h[n++] = (hint){ "DISP", "Peek", K_DISP };
+        ui_hints(h, n);
+    }
     scrub_bubble();
 }
 /* ---------------------------------------------------------------- home */
