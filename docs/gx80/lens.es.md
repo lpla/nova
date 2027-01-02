@@ -2,7 +2,7 @@
 
 [Guía del fork](README.es.md) · [English](lens.md) · [Perfil de diagnóstico](ram.es.md) · [Lector](../../developer/src/lensdiag.inc)
 
-**Panel abierto, 7/7 comprobaciones en una GX80 1.3. Detección en segundo plano, solo emulador.** El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13**. El nuevo lector observa el objetivo también con el menú cerrado. No aplica recetas ni filtros. La compilación normal omite ambas lecturas.
+**Una GX80 1.3, dos objetivos, siete comprobaciones del panel y dos series con el menú cerrado.** El perfil de diagnóstico `--ram` incluye **Herramientas → Objetivo D13**. El lector de Fondo observa el objetivo con el menú cerrado. No aplica recetas ni filtros. La compilación normal omite ambas lecturas.
 
 | Panel en directo | → Última lectura con el menú cerrado |
 | --- | --- |
@@ -28,6 +28,21 @@ Si aparece un aviso, hay pérdida de control, cambia el color o no se recupera 4
 
 Son muestras, no fotos. Una pausa o un rechazo borra la identidad anterior. Abrir el menú congela el último resultado, aunque sea una pausa. Las teclas de navegación, incluido MENU, no lo sustituyen. Se conserva solo en RAM. La variación de los contadores tras disparar permite comprobar la recuperación, sin distinguir por sí sola el tiempo de escritura del tiempo de protección.
 
+## Resultados de Fondo en la GX80
+
+Lecturas comunicadas por el operador en una cámara con el [diagnóstico de Fondo](https://github.com/lpla/nova/commit/9fffd51), sin USB. Los contadores son acumulados desde cada encendido. Las dos fotos en ráfaga fueron accidentales y se registran aparte de la toma suelta.
+
+| Objetivo y modo | Momento | OK | Pausa | Error |
+| --- | --- | ---: | ---: | ---: |
+| 12–32 en P | Primer directo | 10 | 0 | 0 |
+| 12–32 en P | Tras medio disparo | 24 | 37 | 0 |
+| 12–32 en P | Tras dos fotos en ráfaga | 53 | 80 | 0 |
+| 12–32 en P | Tras revisar la serie y hacer una foto suelta | 101 | 184 | 0 |
+| Fijo de 25 en A | Nuevo arranque | 6 | 0 | 0 |
+| Fijo de 25 en A | Tras la toma suelta | 15 | 44 | 0 |
+
+Con el zoom el operador indicó que la revisión, el visor y la toma suelta fueron bien. Con el fijo confirmó al arrancar 4/4, `LUMIX G 25/F1.7`, 15 bytes, 25–25 mm y 16/16/1/8. Tras la foto hubo nueve muestras válidas más y cero rechazos. La última respuesta solo recogía contadores. Quedan sin confirmar la racha final de 4/4, el color y la revisión del fijo. Las pausas agrupan varias condiciones. No equivalen a fotogramas perdidos ni permiten cronometrar el enfoque. Las [cinco mejoras de fotografía](photo.es.md) son posteriores a este diagnóstico.
+
 ## Por qué aparecía «Invalid block 0/4»
 
 Con `f930887`, el panel indicaba objetivo presente pero rechazaba la referencia antes de leer el nombre. Mostraba `Invalid block 0/4`, `No identification` y los códigos 11/11/1/8. El contador mide lecturas válidas consecutivas. El aviso afecta a los datos del objetivo y no indica un problema con la SD.
@@ -48,7 +63,7 @@ Con `230bef1` y el USB desconectado se observaron estas lecturas en la pantalla 
 | 5 y 6 | Fijo de 25 mm, A, antes y después de reiniciar | **4/4** en ambos, mismo objetivo y 16/16/1/8 |
 | 7 | Vuelta al zoom, P | **4/4**, 30 bytes, 12–32 mm y 11/11/1/8 |
 
-Con el cambio de P a A solo variaron los códigos de dial y modo. Esta serie cubre un cuerpo y dos objetivos. No prueba otros modelos ni la detección en segundo plano durante una sesión de fotos.
+Con el cambio de P a A solo variaron los códigos de dial y modo. Esta serie del panel abierto cubre un cuerpo y dos objetivos. Los resultados con el menú cerrado se detallan por separado.
 
 El [ensayo de recetas en ARM](../../developer/host/test_recipes.py) utiliza [los dos nombres y rangos observados](../../developer/host/lens_samples.py) en una tarjeta virtual. Con el grano desactivado se recuperó Classic Chrome para el zoom y Portra 400 para el fijo tras reiniciar. Eliminar los dos espacios finales o alterar el rango del zoom dejó la óptica sin asignación. Estas pruebas de selección de película se realizaron solo en el simulador.
 

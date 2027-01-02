@@ -155,6 +155,14 @@ Ubuntu  e6e1aa4b71c0ec7aa8b441e1bef2f56b8095d5fe880069bcc6d7f956234ed5d1
 
 FAR has 1,904 bytes left. Treat these numbers as link and language budgets. The camera's dynamic pool, the largest available contiguous allocation and free stack depend on live usage. The simulator stubs the webcam and cannot measure those values. Compare [camera-side leases](../../developer/src/fw.c) with the [webcam source](../../developer/src/usbcam.c) before combining features. A webcam transport test should track new frames, gaps, startup and confirmed shutdown separately. The [webcam guide](../webcam.md#pauses-menus-and-battery) explains expected pauses during camera operations.
 
+### Five still photography controls
+
+The [generated PR 51 table](https://github.com/s3rcc/nova/blob/faaebeeffaaf10e20524cb4e6ab16aa5bb259d4a/developer/src/unhook_tab.inc) adds playback at index 67. The converter pins its full digest. [A guard test](../../developer/tools/port13/test_gx80_lab.py) independently removes just this record and checks the original 68-entry file hash. All 703 rewrites remain unchanged. The playback module uses the pinned dual-version record and checks the live instruction before enabling the option on 1.3. Byte comparisons avoid the unavailable `__aeabi_uread4` helper.
+
+The diagnostic build hit the 8 KiB initialized data limit when the photo recipe rows were added. [5ffe54d](https://github.com/lpla/nova/commit/5ffe54dba929f38ff18a348ad566cc6aeacf6e25) puts immutable menu descriptors in read-only memory. Dynamic headers, the group picker and the selected values remain writable. Size optimizations in the 1.3 interface and playback modules leave colour, grain and webcam processing at their original optimization levels. The original linker checks remain in force.
+
+On macOS with LLVM 23.1.8 both linked profiles used 760 of 8,192 initialized bytes. The regular payload measured 619,932 bytes. Two diagnostic builds matched across payload, symbols, report and conversion inventory. Their 629,408-byte payload had SHA-256 `3e5f2273f3f5f24897ea17ae0b6672d6311997e23f593927232a0419208eb1c1`. Room to the journal was 97,792 bytes for the payload and 49,664 bytes for `NOVA.BIN`. FAR had 1,904 bytes left. Measure dynamic memory separately on hardware.
+
 ## Optional pool monitor
 
 The [RAM profile](ram.md) adds an opt-in `--ram` build and an eight-phase Unicorn check. Both builds now produce a symbol map for the linked tests. Ordinary builds omit the monitor. `ram_diagnostics` in each report identifies the profile. Both profiles target the same firmware map and keep the same linker assertions. See the [Spanish operator guide](ram.es.md) for what the counters mean.

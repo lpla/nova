@@ -10,6 +10,7 @@ El trabajo de este fork está en [`lab/gx80`](https://github.com/lpla/nova/tree/
 | --- | --- | --- |
 | [Probar los menús](#simulador-de-escritorio) | Git, Python 3.12, Make y Clang | Favoritos, Recientes, navegación y recuperación de ajustes |
 | [Ensayar una sesión de fotos](shooting.es.md) | Simuladores y, en otra fase, una GX80 de pruebas | Disparador, guardado, precauciones con el grano y revisión de RAW+JPEG |
+| [Probar los controles de fotografía](photo.es.md) | Simulador nativo o ARM y copias locales | Pausa de color, ajustes por película, Fn, indicador, reproducción y XMP |
 | [Analizar una ráfaga](grain-timing.es.md) | Perfil de diagnóstico de 1.3 | Tiempo por pase, informe de ráfaga con referencia y cambios automáticos de Lumix a Rough |
 | [Identificar dos objetivos](lens.es.md) | Perfil de diagnóstico de 1.3 | Lectura del modelo, extremos, dial y modo sin aplicar ajustes |
 | [Probar la ejecución ARM](#simulador-arm) | LLVM, LLD y las dependencias de Unicorn | El mismo simulador ejecutado como código ARM, con objetivos y periféricos simulados |
@@ -120,6 +121,14 @@ Con la comparación A/B y la reutilización de la LUT en [4ef5d66](https://githu
 
 **Qué queda pendiente.** El conversor utiliza respuestas ya registradas y comprueba que la tabla de restauración sigue intacta. No vuelve a obtenerla a partir de las imágenes de Panasonic. Hace falta revisar por separado cualquier cambio que afecte a esas direcciones o añada nuevos puntos de modificación. La prueba de enlace tampoco confirma el arranque, el apagado ni la lectura de un objetivo real.
 
+#### Compilación con los cinco controles de fotografía
+
+La [PR 51](https://github.com/frxncyyy/nova/pull/51) aporta una [tabla de restauración generada para ambos firmwares](https://github.com/s3rcc/nova/blob/faaebeeffaaf10e20524cb4e6ab16aa5bb259d4a/developer/src/unhook_tab.inc). El conversor comprueba la huella de la tabla completa. Una prueba independiente quita la entrada de reproducción en memoria y exige recuperar exactamente la huella anterior de 68 entradas. El inventario de 703 conversiones se mantiene. El perfil 1.3 comprueba también la instrucción original antes de activar la reproducción. El comparador del segmento MPF usa bytes para evitar la dependencia externa de `__aeabi_uread4`.
+
+Al añadir la receta de foto, el perfil de diagnóstico excedió el tope de 8 KiB para datos inicializados. En [5ffe54d](https://github.com/lpla/nova/commit/5ffe54dba929f38ff18a348ad566cc6aeacf6e25) las definiciones fijas de las filas son constantes. Los valores, encabezados dinámicos y el selector de grupos siguen siendo editables. Se mantiene la comprobación del enlazador. Se usa `-Oz` en los módulos de menús, biblioteca, recetas y reproducción de 1.3, y `-Os` en varios módulos de interfaz. Los módulos de procesado de color, grano y webcam mantienen su nivel de optimización.
+
+Con LLVM 23.1.8 en macOS, `.data` ocupa **760 de 8.192 bytes** en ambos perfiles. La compilación normal produjo 619.932 bytes. Dos ejecuciones de diagnóstico coincidieron en componente, símbolos, informe e inventario. El componente mide 629.408 bytes y su SHA-256 es `3e5f2273f3f5f24897ea17ae0b6672d6311997e23f593927232a0419208eb1c1`. Quedan 97.792 bytes al diario en el componente y 49.664 en `NOVA.BIN`. El margen de FAR se mantiene en 1.904 bytes. Falta medir el consumo dinámico de esta versión en la cámara.
+
 #### Margen con las cuatro mejoras
 
 El primer intento con guardado doble rebasó el límite del diario de reinicio en caliente para `NOVA.BIN`. Ambos simuladores seguían funcionando. Conservamos la comprobación de `0x90a800`, eliminamos dos listas duplicadas de películas y LUT y redujimos los datos de cada fila de ajustes. Las pruebas abren ambos navegadores desde S9.
@@ -188,7 +197,7 @@ Consulta la [guía de fotografía](photo.es.md) para probar la pausa de color y 
 5. Prueba **Otro fijo de 25 mm**. Si no tiene asociación se mantiene el color. Una Live LUT activa bloquea el cambio automático de película. Desactívala y recupera la receta para volver a probar.
 6. Selecciona una película a mano. Tu elección tiene prioridad y no sobrescribe la receta. Al cambiar de objetivo o reiniciar se puede recuperar de nuevo la asociación guardada.
 
-La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El panel abierto de [Objetivo D13](lens.es.md) identificó las dos ópticas en siete comprobaciones físicas. En el nuevo diagnóstico pulsa **→** para ver la [última lectura con NOVA cerrado](lens.es.md#comprobar-el-segundo-plano). Esta segunda lectura solo se ha probado en ARM emulado.
+La detección simulada espera lecturas estables, modo P o A y menú cerrado. **El cambio automático de 1.3 permanece desactivado.** El panel abierto de [Objetivo D13](lens.es.md) identificó las dos ópticas en siete comprobaciones físicas. Pulsa **→** para ver la [última lectura con NOVA cerrado](lens.es.md#comprobar-el-segundo-plano). Las [dos series en cámara](lens.es.md#resultados-de-fondo-en-la-gx80) terminaron con 101 y 15 lecturas válidas y cero rechazos.
 
 #### Al confirmar una LUT sobre una receta automática
 

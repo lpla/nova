@@ -2,7 +2,7 @@
 
 [Lab guide](../../GX80-LAB.md) · [Español](lens.es.md) · [Diagnostic profile](ram.md) · [Reader](../../developer/src/lensdiag.inc)
 
-**Open panel, 7/7 checks on one GX80 running 1.3. Background detection, emulation only.** The optional `--ram` build includes **Tools → Lens D13**. The new reader also observes the lens with the menu closed. It never applies a recipe or filter. The ordinary build omits both readers.
+**One GX80 running 1.3, two lenses, seven open-panel checks and two closed-menu sessions.** The optional `--ram` build includes **Tools → Lens D13**. The reader also observes the lens with the menu closed. It never applies a recipe or filter. The ordinary build omits both readers.
 
 | Live panel | → Last reading with the menu closed |
 | --- | --- |
@@ -28,6 +28,21 @@ Stop on a warning, loss of control, unexpected colour change or failure to recov
 
 These are sample counts. A pause or rejection clears the previous identity. Opening the menu freezes the last result, including a pause. Navigation keys including MENU preserve it. It stays in RAM only. Counter changes after a shot help check recovery but cannot separate card write time from the shutter guard.
 
+## Background results on a GX80
+
+The operator reported these cumulative counters from the [background diagnostic](https://github.com/lpla/nova/commit/9fffd51) without USB. Totals restart at each boot. The two-frame burst was unplanned and is separate from the single exposure.
+
+| Lens and mode | Point in session | OK | Paused | Rejected |
+| --- | --- | ---: | ---: | ---: |
+| 12–32 in P | First live view | 10 | 0 | 0 |
+| 12–32 in P | After a half-press | 24 | 37 | 0 |
+| 12–32 in P | After two burst frames | 53 | 80 | 0 |
+| 12–32 in P | After review and a single shot | 101 | 184 | 0 |
+| 25 prime in A | New boot | 6 | 0 | 0 |
+| 25 prime in A | After the single shot | 15 | 44 | 0 |
+
+The operator reported successful zoom playback, viewfinder use and a single shot. On the prime they confirmed 4/4, `LUMIX G 25/F1.7`, 15 bytes, 25–25 mm and 16/16/1/8 at startup. The final report contained counters only. Nine more valid samples and zero rejections leave the final streak, colour and prime review unconfirmed. Pauses cover several conditions and cannot measure dropped frames or focus latency. These sessions predate the [new still photography controls](../../GX80-LAB.md#still-photography-controls).
+
 ## Why the panel showed “Invalid block 0/4”
 
 On `f930887`, the camera reported a lens attached but the panel rejected the reference before reading the name. It showed `Invalid block 0/4`, `No identification` and codes 11/11/1/8. The counter tracks consecutive valid readings. This message concerns lens data and does not indicate an SD card problem.
@@ -48,7 +63,7 @@ The operator reported the following readings on the camera display with `230bef1
 | 5 and 6 | 25 mm prime, A, before and after restart | **4/4** both times, same lens and 16/16/1/8 |
 | 7 | Back to the zoom, P | **4/4**, 30 bytes, 12–32 mm and 11/11/1/8 |
 
-Only the dial and mode codes changed from P to A. This series covers one body and two lenses. Other models and background detection during shooting remain untested.
+Only the dial and mode codes changed from P to A. This open-panel series covers one body and two lenses. The separate table above covers closed-menu operation.
 
 The [ARM recipe test](../../developer/host/test_recipes.py) uses [both observed names and ranges](../../developer/host/lens_samples.py) on a virtual card. With grain off, the simulator recalled Classic Chrome for the zoom and Portra 400 for the prime across restarts. Removing the two trailing spaces or changing the zoom range left the lens unassigned. Film selection was tested only in simulation.
 
