@@ -1,0 +1,227 @@
+"""Run NOVA's linked GX80 1.3 indicator with synthetic inputs in Unicorn.
+
+The camera's display controller and the physical EVF viewport are outside
+this test. All coordinates refer to NOVA's logical drawing surface.
+"""
+from pathlib import Path
+import struct
+import sys
+import unittest
+
+from payload_vm import HEADER, StubImage
+
+
+class CompactIndicator(unittest.TestCase):
+    WIDTH, HEIGHT = 176, 28
+    SIZE = 4 * WIDTH * HEIGHT
+    GUARD = b"\xa7" * 32
+    BATTERY = 0x01D78670
+    LOOK, HUD, LUT = 0, 10, 14  # word offsets in config (feat.h)
+
+    def setUp(self):
+        d = self.d = StubImage(IMAGE, local=("chip_txt", "chip_kind", "d_chip"))
+        self.s = d.symbols
+        d.stub("p_ticks", lambda *_: 40000)
+        d.page(self.BATTERY)
+        self.sprite = HEADER + len(self.GUARD)
+        end = self.sprite + self.SIZE
+        for address in range(HEADER, end + len(self.GUARD), 4096):
+            d.page(address)
+        d.vm.mem_write(HEADER, self.GUARD)
+        d.vm.mem_write(end, self.GUARD)
+        for i in range(1, d.read(self.s["n_looks"]) + 1):
+            name = d.call("film_name", i)
+            if bytes(d.vm.mem_read(name, 39)).split(b"\0")[0] == b"Classic Chrome":
+                self.config(self.LOOK, i)
+                break
+        else:
+            self.fail("Classic Chrome missing")
+        self.config(self.HUD, 1)
+        d.word(self.s["compact_chip"], 1)
+
+    def config(self, field, value):
+        self.d.word(self.s["cfg"] + 4 * field, value)
+
+    def colour(self, index):
+        # theme in menu.h is ARGB. The OSD sprite uses RGBA.
+        argb = self.d.read(self.s["T"] + 4 * index)
+        return ((argb << 8) | (argb >> 24)) & 0xFFFFFFFF
+
+    def render(self, code, bars, label):
+        d = self.d
+        d.vm.mem_write(self.BATTERY, bytes([code]))
+        kind = d.call("feat_chip_text", self.s["chip_txt"])
+        self.assertEqual(kind, 4 | ((bars + 1) << 8))
+        self.assertEqual(bytes(d.vm.mem_read(self.s["chip_txt"], 80)).split(b"\0")[0], label)
+        d.word(self.s["chip_kind"], kind)
+        d.call("d_chip", 0, self.sprite, self.WIDTH, self.HEIGHT)
+        self.assertEqual(d.vm.mem_read(HEADER, len(self.GUARD)), self.GUARD)
+        self.assertEqual(d.vm.mem_read(self.sprite + self.SIZE, len(self.GUARD)), self.GUARD)
+        raw = d.vm.mem_read(self.sprite, self.SIZE)
+        return list(struct.iter_unpack(f"<{self.WIDTH}I", raw))
+
+    def test_labels_and_battery_pixels(self):
+        text, accent, warn, line = map(self.colour, (4, 6, 8, 10))
+        for lut in (b"", b"Sepia", b"Bleach bypass"):
+            self.config(self.LUT, int(bool(lut)))
+            self.d.word(self.s["n_luts"], int(bool(lut)))
+            self.d.vm.mem_write(self.s["lut_name"], lut.ljust(20, b"\0"))
+            baseline = None
+            for code, bars in ((1, 3), (2, 2), (3, 1), (4, 0), (5, 0), (6, 0), (0, -1), (7, -1), (255, -1)):
+                with self.subTest(lut=lut, code=code):
+                    pixels = self.render(code, bars, b"Classic Chrome\n" + lut)
+                    labels = [row[:156] for row in pixels]
+                    self.assertTrue(any(accent in row for row in labels))
+                    self.assertEqual(any(text in row for row in labels), bool(lut))
+                    # An unknown battery gives extra room to the labels.
+                    if bars < 0:
+                        if not lut:
+                            self.assertEqual(pixels[13][160:171], (pixels[13][159],) * 11)
+                        continue
+                    if baseline is None:
+                        baseline = labels
+                    self.assertEqual(labels, baseline)
+                    if bars == 0:
+                        self.assertEqual((pixels[13][160], pixels[13][170]), (warn, warn))
+                        self.assertEqual(pixels[13][165], pixels[13][159])
+                    else:
+                        for i, x in enumerate((160, 164, 168)):
+                            for row in pixels[9:19]:
+                                self.assertEqual(row[x:x+3], (text if i < bars else line,) * 3)
+
+    def test_hide_and_restore(self):
+        before = self.render(1, 3, b"Classic Chrome\n")
+        self.config(self.HUD, 0)
+        self.assertEqual(self.d.call("feat_chip_text", self.s["chip_txt"]), 0)
+        self.assertEqual(self.d.vm.mem_read(self.s["chip_txt"], 1), b"\0")
+        self.config(self.HUD, 1)
+        self.assertEqual(self.render(1, 3, b"Classic Chrome\n"), before)
+
+
+class LiveView(unittest.TestCase):
+    APP, SCREEN, TV, DISPLAY = 0x01D6DBD4, 0x01D6DBA0, 0x03C0543C, 0x03DC3084
+    MIRROR, TOUCH, SURFACE = 0x03DFCE90, 0x03E035F0, 0x03C45000
+    SETTINGS, STATE = 0x01F600C8, 0x01F5D0C8
+    MODE, FINDER = SETTINGS + 0x197, STATE + 0x24
+
+    def setUp(self):
+        d = self.d = StubImage(IMAGE, local=("e_chip", "e_guide", "e_safe", "hidden_reason_now"))
+        for address in (self.APP, self.SCREEN, self.TV, self.DISPLAY, self.MIRROR,
+                        self.SURFACE, self.SETTINGS, self.STATE):
+            d.page(address)
+        for i in range(22):
+            d.page(self.TOUCH + i * 0x254)
+        d.word(self.APP, 1)
+        d.word(self.SCREEN, 0x1001)
+        d.word(self.TV, 0xFFFFFFFF)
+        d.word(self.DISPLAY, self.SURFACE)
+        d.word(self.MIRROR + 4, 0x10010000)
+        d.word(self.SURFACE + 16, 0x0564CD00)
+        d.word(self.SURFACE + 20, 0x059D0D00)
+
+        def clear(dst, value, size):
+            d.vm.mem_write(dst, bytes([value & 255]) * size)
+            return dst
+
+        d.stub("p_memset", clear)
+        d.stub("hud_installed", lambda *_: 1)  # Register elements without installing camera hooks.
+        self.assertEqual(d.call("ovl_init"), 1)
+        self.chip = d.read(d.symbols["e_chip"])
+        self.assertTrue(self.chip)
+        self.assertEqual((d.read(self.chip + 8), d.read(self.chip + 12)), (176, 28))
+
+    def byte(self, address, value):
+        self.d.vm.mem_write(address, bytes([value]))
+
+    def position(self):
+        self.d.call("hud_layout")
+        # hud_elem in hud.h has nine 32-bit fields before x, y and placed.
+        x, y, placed = struct.unpack("<3i", self.d.vm.mem_read(self.chip + 36, 12))
+        self.assertEqual(placed, 1)
+        self.assertTrue(0 <= x <= 720 - 176 and 0 <= y <= 480 - 28)
+        return x, y
+
+    def test_display_styles_and_native_obstruction(self):
+        for finder in (0, 1, 0):
+            self.byte(self.FINDER, finder)
+            for style in (0, 1):
+                # Give the inactive display the opposite style.
+                self.byte(self.SETTINGS + 0x1C1, style if finder else 1 - style)
+                self.byte(self.SETTINGS + 0x1C2, 1 - style if finder else style)
+                for mode in (0, 1):
+                    with self.subTest(finder=finder, style=style, mode=mode):
+                        self.byte(self.MODE, mode)
+                        flags = 1 | (finder << 7) | ((1 - style) << 6) | ((1 - mode) << 3)
+                        self.assertEqual(self.d.call("hud_style"), flags)
+                        self.assertEqual(self.d.call("hidden_reason_now"), 0)
+                        x, y = self.position()
+                        # A synthetic native touch region occupies the preferred slot.
+                        # Touch coordinates have half the resolution and inclusive endpoints.
+                        hit = struct.pack("<HHBx4H", 1, 0x102F, 1, x // 2, y // 2,
+                                          (x + 175) // 2, (y + 27) // 2)
+                        self.d.vm.mem_write(self.TOUCH, hit)
+                        bx, by = self.position()
+                        self.assertTrue(abs(bx - x) >= 176 or abs(by - y) >= 28)
+                        self.d.vm.mem_write(self.TOUCH, bytes(len(hit)))
+                        self.assertEqual(self.position(), (x, y))
+
+    def test_guide_cleanup_and_lcd_recovery(self):
+        d = self.d
+        # Inspect the requested segments before composition. No GPU or camera locks.
+        d.stub("p_ticks", lambda *_: 40000)
+        for fn in ("hud_lock", "hud_unlock", "hud_tick"):
+            d.stub(fn, lambda *_: 0)
+        self.byte(self.MODE, 1)
+        d.word(self.STATE + 0x67C, 0x100)  # 4:3 image
+
+        def segments(symbol, count):
+            boxes = []
+            for i in range(count):
+                elem = d.read(d.symbols[symbol] + 4 * i)
+                self.assertTrue(elem)
+                if d.read(elem + 56):  # hud_elem.want
+                    x, y, placed = struct.unpack("<3i", d.vm.mem_read(elem + 36, 12))
+                    self.assertTrue(placed)
+                    boxes.append((x, y, d.read(elem + 8), d.read(elem + 12)))
+            return boxes
+
+        def frame(finder, enabled):
+            self.byte(self.FINDER, finder)
+            for field in (39, 42):  # config.guides and config.safe: 2.39:1 and 90% action
+                d.word(d.symbols["cfg"] + 4 * field, enabled)
+            d.call("ovl_tick", 40000)
+            return segments("e_guide", 20), segments("e_safe", 18)
+
+        lcd = frame(0, 1)
+        self.assertEqual(tuple(map(len, lcd)), (20, 16))
+        # Upstream #55: matching LCD coordinates cannot certify alignment in the EVF.
+        frame(1, 1)
+        self.assertEqual(frame(1, 0), ([], []))
+        frame(1, 1)
+        self.assertEqual(frame(0, 1), lcd)
+        self.assertEqual(frame(0, 0), ([], []))
+
+    def test_leave_and_return_to_live_view(self):
+        d = self.d
+        for finder in (0, 1):
+            self.byte(self.FINDER, finder)
+            self.byte(self.MODE, 1)
+            self.assertEqual(d.call("hidden_reason_now"), 0)
+            for address, away, live, reason in (
+                (self.APP, 2, 1, 1),  # Another app, e.g. playback
+                (self.SCREEN, 0, 0x1001, 2),
+                (d.symbols["disp_state_v"], 2, 0, 8),  # NOVA owns the display
+            ):
+                d.word(address, away)
+                self.assertEqual(d.call("hidden_reason_now"), reason)
+                d.word(address, live)
+                self.assertEqual(d.call("hidden_reason_now"), 0)
+            self.byte(self.MODE, 10)  # Information only, no live image
+            self.assertEqual(d.call("hidden_reason_now"), 2)
+            self.byte(self.MODE, 1)
+            self.assertEqual(d.call("hidden_reason_now"), 0)
+
+
+if __name__ == "__main__":
+    IMAGE = Path(sys.argv.pop(1))
+    unittest.main(verbosity=2)
