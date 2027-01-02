@@ -38,7 +38,11 @@ done
 
 [Unicorn](../../developer/host/test_restart_payload.py) runs the linked ARM routines from NOVA. Memory, time, input curves, storage and Panasonic responses are synthetic. Cases include a still-running task, the journal limit, external changes, a modified file, custom mode, six optional slot blocks and rollback on a failed second validation. The boot test checks when a reload is requested. The emulator runs the restore job separately.
 
-## Pending on the camera
+## First check on a GX80
+
+With the [restart diagnostic](https://github.com/lpla/nova/commit/1331842c25923ffa617a0e76efe563ae02564987), the camera started, took the first RAW+JPEG before opening NOVA and allowed playback magnification. Classic Chrome stayed at 80% with LUT and grain off. The baseline showed no missing journal writes and no automatic reload requests. One save completed. Hardware confirmation of the #49 restore is still pending. This build predates the [release clock fix](finder.md).
+
+## Camera test procedure
 
 1. With a verified backup and the GX80 in P or A, note the initial colour, with LUT and grain off. Check the first JPEG before opening NOVA and record initial journal counters if available.
 2. Select the three films in the same order and repeat. Compare entry and overflow counts. A real body also logs other operations. The 289 entries apply only to this fixture. Return to the original colour. Changing films can reorder Recents.

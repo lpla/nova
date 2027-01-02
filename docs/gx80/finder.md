@@ -33,7 +33,7 @@ With the [632,928-byte diagnostic](https://github.com/lpla/nova/commit/4a83e91dd
 
 Presentation cost increased. Generating the content took less time in the second sample. Two short series on separate boots cannot establish a speedup. Stage medians are calculated independently.
 
-The actual surface record reported 1280 × 720 and a stride of 5,120 bytes in all 28 finder and 27 LCD samples. Every sample matched the active buffer. The isolated final release took 60 ms including 22 ms for the copy. Eleven acquisitions and eleven releases showed no address mismatch or dead-task recovery. **One of the first ten releases reached the 1,500 ms timeout** and used fallback cleanup. The maximum of 143 ms covers only normal releases. The measured version did not identify which output or event preceded the timeout.
+The actual surface record reported 1280 × 720 and a stride of 5,120 bytes in all 28 finder and 27 LCD samples. Every sample matched the active buffer. The isolated final release took 60 ms including 22 ms for the copy. Eleven acquisitions and eleven releases showed no address mismatch or dead-task recovery. **One of the first ten releases triggered fallback cleanup.** The counter recorded that event without measuring its duration. The maximum of 143 ms covers only normal releases. The measured version did not identify which output or event preceded the timeout.
 
 NOVA's own indicator could also interrupt a guide. In ARM, “Doc Chrome” and the left edge of the 90% safe area both started at x = 208. The [follow-up](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) moves the indicator away from active segments on guide changes, leaving colour settings and the native pixel guard intact. Future timeouts record the release number, eye flag, extended footprint, request type and elapsed time.
 
@@ -62,9 +62,13 @@ Two builds per profile at [4a83e91](https://github.com/lpla/nova/commit/4a83e91d
 
 ## Closing while switching from finder to LCD
 
+[Clock fix](https://github.com/lpla/nova/commit/99d221bea756a4d5544376a090b50c024ea96e0c). The task samples the clock at the start of the loop, processes keys and requests release with a fresh timestamp. It then checks the deadline with the first sample. When the request was just 1 ms newer, the unsigned difference was 4,294,967,295 ms. The previous code cleared the screen immediately. This reproduces on ARM for both ordinary close and hand-over to a native screen.
+
+The poll now ignores intervals of half the 32-bit clock range or more. The next poll checks again. This assumes a request completes within 24.9 days. The 1,500 ms deadline and buffer sizes are unchanged.
+
 On both linked 1.3 ARM profiles, a present at 1,499 ms completes a single release, even when the 32-bit clock wraps during the wait. With no present by 1,500 ms, NOVA clears the extended surface even though the sensor now reports LCD. A late present at 1,501 ms leaves the other buffer intact and does not count a second release. The emulator supplies these clock values.
 
-These cases cover recovery. The cause of the one timeout on the camera is still unknown. The threshold remains 1,500 ms. For follow-up, separate LCD, finder and finder-to-LCD closures. Compare × and half-press, with scaling on and off where applicable. Record releases, timeouts and the maximum normal release delay for each series.
+A stale tick could explain the camera fallback. That build lacked the elapsed-time field needed to confirm this. Hardware testing of the clock fix is pending. For follow-up, separate LCD, finder and finder-to-LCD closures. Compare × and half-press, with scaling on and off where applicable. Record releases, timeouts and the maximum normal release delay for each series.
 
 ## Reproducing the checks
 

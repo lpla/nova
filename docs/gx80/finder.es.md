@@ -33,7 +33,7 @@ Con el [diagnóstico de 632.928 bytes](https://github.com/lpla/nova/commit/4a83e
 
 El coste de presentar la imagen aumentó. El tiempo de generar el contenido fue menor en la segunda muestra. Dos series cortas en arranques distintos no demuestran una mejora de velocidad. Las medianas por etapa se calculan por separado.
 
-El registro real de la superficie comunicó 1280 × 720 y 5120 bytes por fila en las 28 muestras del visor y las 27 del LCD. Todas coincidieron con el búfer activo. El último cierre, observado por separado, tardó 60 ms, incluidos 22 ms de copia. Hubo 11 aperturas y 11 devoluciones, sin discrepancias de dirección ni activaciones del vigilante. **Una de las primeras diez devoluciones agotó la espera de 1.500 ms** y usó la recuperación. El valor máximo de 143 ms solo incluye la vía normal. La versión medida no identificaba la pantalla ni la causa de esa espera.
+El registro real de la superficie comunicó 1280 × 720 y 5120 bytes por fila en las 28 muestras del visor y las 27 del LCD. Todas coincidieron con el búfer activo. El último cierre, observado por separado, tardó 60 ms, incluidos 22 ms de copia. Hubo 11 aperturas y 11 devoluciones, sin discrepancias de dirección ni activaciones del vigilante. **Una de las primeras diez devoluciones activó la recuperación.** El contador registraba el evento, sin medir cuánto había durado. El valor máximo de 143 ms solo incluye la vía normal. La versión medida no identificaba la pantalla ni la causa de esa espera.
 
 El indicador de NOVA también podía cortar su propio marco. En ARM, «Doc Chrome» y el lado izquierdo del 90 % empezaban en x = 208. La [revisión posterior](https://github.com/lpla/nova/commit/75c89171cba6b1bf25a44d8cdc45c67097a7cceb) aparta el indicador de los segmentos activos al cambiar las guías, sin cambiar el ajuste de color. Conserva los huecos sobre datos de Panasonic. Ante otra espera agotada registra el número de cierre, el estado del visor, si quedaba dibujo ampliado, el tipo de solicitud y la duración.
 
@@ -62,9 +62,13 @@ Cada perfil se compiló dos veces desde [4a83e91](https://github.com/lpla/nova/c
 
 ## Cierre al cambiar del visor al LCD
 
+[Corrección del reloj](https://github.com/lpla/nova/commit/99d221bea756a4d5544376a090b50c024ea96e0c). La tarea toma la hora al empezar el bucle, procesa las teclas y solicita el cierre con una hora nueva. Después comprueba el plazo con la primera hora. Si la petición se produjo 1 ms después de esa primera lectura, la resta sin signo daba 4.294.967.295 ms. El código anterior iniciaba la limpieza inmediatamente. Se ha reproducido en ARM al cerrar y al ceder el control a una pantalla nativa.
+
+Ahora se descarta un intervalo de media vuelta del reloj de 32 bits o más. El siguiente sondeo vuelve a comprobar el plazo. Esta regla supone que una petición se resuelve en menos de 24,9 días. El límite de 1.500 ms y los búferes permanecen iguales.
+
 En los dos perfiles ARM de 1.3, una presentación a los 1.499 ms finaliza el cierre una sola vez, incluso si el reloj de 32 bits vuelve a cero en mitad de la espera. Si no llega a tiempo, a los 1.500 ms NOVA limpia la superficie ampliada aunque el sensor ya indique LCD. Una presentación a los 1.501 ms deja intacto el segundo búfer y no vuelve a contar el cierre. Los tiempos se inyectan en el emulador.
 
-Estos casos prueban la recuperación. Sigue pendiente explicar la espera observada en la cámara. El umbral continúa en 1.500 ms. Para buscar el desencadenante, separar cierres en LCD, en visor y al pasar de visor a LCD. Comparar × y medio disparo, con y sin escala donde sea posible. Registrar el número de cierres, las recuperaciones y el máximo de los cierres normales por serie.
+El desfase podría explicar la recuperación de la cámara. El registro antiguo carece del tiempo transcurrido para confirmarlo. Falta comprobar la corrección en el cuerpo. Para buscar el desencadenante, separar cierres en LCD, en visor y al pasar de visor a LCD. Comparar × y medio disparo, con y sin escala donde sea posible. Registrar el número de cierres, las recuperaciones y el máximo de los cierres normales por serie.
 
 ## Cómo repetir la prueba
 

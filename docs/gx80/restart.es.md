@@ -38,7 +38,11 @@ done
 
 [Unicorn](../../developer/host/test_restart_payload.py) ejecuta las funciones ARM enlazadas de NOVA. La memoria, el reloj, las curvas de entrada, el almacenamiento y las respuestas de Panasonic son simulados. Las pruebas incluyen tarea aún activa, límite del diario, cambios externos, archivo alterado, modo personalizado, inclusión opcional de seis bloques de memorias y reversión al fallar la segunda validación. La prueba de arranque comprueba cuándo se solicita una recarga. El emulador ejecuta aparte la operación de restauración.
 
-## Pendiente en la cámara
+## Prueba en una GX80
+
+Con el [diagnóstico de reinicio](https://github.com/lpla/nova/commit/1331842c25923ffa617a0e76efe563ae02564987), la cámara arrancó, tomó la primera RAW+JPEG antes de abrir NOVA y permitió ampliarla. Se conservaron Classic Chrome al 80 %, LUT y grano apagados. La lectura inicial mostró cero omisiones y ningún intento de recarga automática. Hubo un guardado. Sigue pendiente demostrar la restauración de #49 en la cámara. Esta versión precede a la [corrección del reloj al cerrar](finder.es.md).
+
+## Protocolo de comprobación
 
 1. Con una copia verificada y la GX80 en P o A, anotar el color inicial, sin LUT ni grano. Comprobar el primer JPEG antes de abrir NOVA y leer los contadores iniciales del diario si están disponibles.
 2. Probar los tres colores en el mismo orden y repetir. Comparar el número de entradas y las omisiones. El equipo real también registra otras operaciones. La cifra de 289 solo corresponde al ensayo. Volver al color inicial. Cambiar de película puede reordenar Recientes.
