@@ -21,7 +21,6 @@
 theme T = { RGBA(16,16,19,246), RGB(24,24,28), RGB(30,30,35), RGB(48,48,56), RGB(242,242,245), RGB(150,150,160),
             RGB(255,196,0), RGB(20,16,0), RGB(255,122,69), RGB(95,211,141), RGB(58,58,66) };
 int menu_smooth = 1, ui_lut_strength = 100;
-enum { LANG_ES = 5 }; /* 1-based LANGS index in i18n.c */
 int fmt_int(char *d, int v) { char t[12]; int n = 0, neg = v < 0; u32 u = neg ? (u32)-v : (u32)v; do { t[n++] = '0' + u % 10; u /= 10; } while (u); int k = 0; if (neg) d[k++] = '-'; while (n) d[k++] = t[--n]; d[k] = 0; return k; }
 int fmt_hex(char *d, u32 v, int digits) { for (int i = 0; i < digits; i++) { u32 x = (v >> (4 * (digits - 1 - i))) & 15; d[i] = x < 10 ? '0' + x : 'a' + x - 10; } d[digits] = 0; return digits; }
 char *s_cat(char *d, const char *s) { while (*d) d++; while ((*d = *s++)) d++; return d; }
@@ -489,6 +488,10 @@ static void enter(int fresh)
 }
 static void push(int scr, int sect, const page *pg)
 {
+    if (feat_colour_paused() && (scr == SC_SHELF || scr == SC_LUT || sect == SECT_FINETUNE)) {
+        menu_toast(i18n_lang() == LANG_ES ? "Inicio · Fn1 para restaurar" : "Home · Fn1 to restore", 1600);
+        return;
+    }
     if (sp + 1 >= 10) return;
     stk[sp].sel = L.sel; stk[sp].scroll = L.scroll_to; sp++;
     stk[sp].scr = scr; stk[sp].sect = sect; stk[sp].pg = pg; stk[sp].sel = 0; stk[sp].scroll = 0;
@@ -935,6 +938,10 @@ void menu_key(u32 k, u32 held)
     if (adj) { key_adjust(k); return; }
     if (picker) { key_picker(k); return; }
     if (compact) { key_peek(k); return; }
+    if (k == K_FN1 && stk[sp].scr == SC_HOME) {
+        menu_toast(feat_colour_toggle(), 1400);
+        return;
+    }
     if ((k & K_FN1) && (stk[sp].scr == SC_SHELF || stk[sp].scr == SC_LUT)) {
         toggle_star();
         return;
@@ -1268,6 +1275,7 @@ int menu_animating(void)
 static void pill_text(char *b)
 {
     b[0] = 0;
+    if (feat_colour_paused()) { s_cat(b, i18n_lang() == LANG_ES ? "Color en pausa" : "Colour paused"); return; }
     if (cfg.look > 0 && cfg.look <= look_count()) s_cat(b, film_name(cfg.look));
     if (cfg.lut > 0 && cfg.lut <= n_luts) s_cat(b, b[0] ? "  +  LUT" : "LUT");
 }
@@ -1461,7 +1469,7 @@ static void film_card(int focus_card, int focus_ft, int pid)
         g_textb_cfit(&F_SM, cx, HC_Y + 214, "Camera colour", C_TEXT3, 0, HC_W - 16);
         g_textb_cfit(&F_SM, cx, HC_Y + 236, "Tap to load a film", C_ACCENT2, 0, HC_W - 16);
     } else {
-        g_textb_c(&F_XS, cx, HC_Y + 24, "IN CAMERA", C_TEXT3, 48);
+        g_textb_c(&F_XS, cx, HC_Y + 24, feat_colour_paused() ? "PAUSE" : "IN CAMERA", C_TEXT3, 48);
         can_pose p = { cx * 256, HC_Y + 150, 150, home_spin.x, 256, 256, 0, 56 };
         can_shadow(cx, HC_Y + 150, can_width(150) * 6 / 10, 7 * 150 / 256 + 2, 150);
         can_draw(cfg.look, &p);
@@ -1485,7 +1493,13 @@ static void draw_home(void)
     int pid = pressed_id(), kf = !touch_mode;
     film_card(kf && !home_ft && L.sel == 0, kf && home_ft, pid);
     for (int i = 1; i < nsects; i++) home_tile(i, kf && !home_ft && L.sel == i, pid == HT(T_TILE, i));
-    if (!touch_mode) { hint h[] = { { "<>", "Move", K_RIGHT }, { "^v", "Move", K_DOWN }, { "SET", "Open", K_MENU }, { "Fn2", "Close", K_FN2 }, { "DISP", "Peek", K_DISP } }; ui_hints(h, 5); }
+    if (!touch_mode) {
+        const char *action = feat_colour_paused() ? (i18n_lang() == LANG_ES ? "Restaurar" : "Restore")
+                                                  : (i18n_lang() == LANG_ES ? "Pausar color" : "Pause colour");
+        hint h[] = { { "<>", "Move", K_RIGHT }, { "SET", "Open", K_MENU }, { "Fn1", action, K_FN1 },
+                     { "Fn2", "Close", K_FN2 }, { "DISP", "Peek", K_DISP } };
+        ui_hints(h, 5);
+    }
 }
 /* ---------------------------------------------------------------- Live LUT */
 static const char *lut_src(int i)

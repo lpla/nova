@@ -17,6 +17,34 @@ class Shooting(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.card = Path(tmp.name)
 
+    def test_home_pause_restores_output_without_committing_a_selection(self):
+        film = ":off " + SHELF + " =Portra_400 S b25"
+        mix = LUT + " =Sepia S b25 =Opacity L L" + SAVE
+        _, before, paused, still, after, again = boot(
+            self.card, film, mix, ":home b18 K80000 b18", "S b15 :close b145",
+            ":home b18 K80000 b18 :close b145", ":home b18 K80000 :close b145")
+        self.assertNotEqual(before["table_sum"], 0)
+        self.assertEqual(before["opacity"], 80)
+        for state in (paused, still, again):
+            self.assertEqual((state["paused"], state["table_sum"]), (1, 0))
+        cold, = boot(self.card, ":close b45")
+        for state in (after, cold):
+            self.assertEqual((state["paused"], state["table_sum"]), (0, before["table_sum"]))
+        for state in (paused, still, after, again, cold):
+            for key in ("film", "live_name", "strength", "variant", "opacity", "recent", "lut_recent"):
+                self.assertEqual(state[key], before[key], key)
+        self.assertEqual(again["writes"], before["writes"])
+
+    def test_colour_pause_interlocks_and_lens_change(self):
+        before, busy, rec, shutter, paused, changed, resumed = boot(
+            self.card, ":close :modeP :lens1 b145", ":home b18 :busy K80000",
+            ":free r1 K80000", "r0 :half K80000", ":up b145 K80000",
+            ":close :lens2 b145", ":home b18 K80000")
+        for state in (busy, rec, shutter, resumed):
+            self.assertEqual((state["paused"], state["table_sum"]), (0, before["table_sum"]))
+        for state in (paused, changed):
+            self.assertEqual((state["paused"], state["film"], state["table_sum"]), (1, CHROME, 0))
+
     def test_lumix_mono_curve_strength_colour_toggle_and_restart(self):
         mono, tone_only, again, zero, low, rich, full = boot(
             self.card, ":off " + SHELF + " =Monochrome S b35",

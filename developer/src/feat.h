@@ -48,6 +48,9 @@ int  feat_vlog_companion(int look);           /* built-in LUT a V-Log film loads
 /* Real Time LUT model: LUT + base + opacity (feat.c) */
 u32  feat_lut_key(int lut1);
 int  feat_prepare_lut(int lut1);            /* stage and validate the table without applying it */
+int  feat_photo_ready(void);
+int  feat_colour_paused(void);
+const char *feat_colour_toggle(void);
 int  feat_try_lut(int lut1);                /* explicit menu selection, preserve previous LUT on read failure */
 void feat_lut_select(int lut1);               /* 1-based, 0 = off; applies the base rules */
 int  feat_lut_base(int idx); int feat_lut_is_card(int idx);

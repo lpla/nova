@@ -113,7 +113,7 @@ class Simulator:
                 self.input(6)
             else: raise ValueError(token)
         self.call("lab_report")
-        layout = struct.Struct("<58i")
+        layout = struct.Struct("<59i")
         fields=layout.unpack(self.vm.mem_read(self.symbols["lab_state"],layout.size))
         data=dict(zip(ABI,fields))
         data.update(zip("contrast texture bound_strength differs slots save_issue".split(),fields[46:52]))
@@ -122,6 +122,7 @@ class Simulator:
         data["grain_type"],data["video_texture"]=data["texture"],fields[54]
         data["grain_stage"],data["lumix_stage"]=fields[55:57]
         data["effect_status"]=self.text(fields[57])
+        data["paused"]=fields[58]
         data["opacity"],data["overlay"],data["night"],data["live"]=fields[40:44]
         data["busy"],data["pending"],data["animating"]=fields[37:40]
         for k in ("film","name","bound","status"): data[k]=self.text(data[k])

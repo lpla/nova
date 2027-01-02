@@ -175,6 +175,10 @@ Unicorn ejecuta el simulador `out/arm-lab.bin`, con menús y periféricos simula
 
 ## Qué probar en ambos simuladores
 
+### Herramientas de fotografía
+
+Consulta la [guía de fotografía](photo.es.md) para probar la pausa de color y los nuevos controles de la GX80.
+
 ### Recetas por objetivo
 
 1. Empieza con una sesión temporal. El zoom 12–32 mm a 18 mm activa **Classic Chrome al 80 %**. Pulsa **Probar a 25 mm**. La película se mantiene.

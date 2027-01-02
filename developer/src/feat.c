@@ -15,7 +15,12 @@
 #include "g9menu.h"   /* G9P */
 #include "boot.h"
 #include "i18n.h"
+#ifndef CUBE_HOST
+#include "gx80_state.h"
+#endif
 config cfg;
+static int colour_paused;
+int feat_colour_paused(void) { return colour_paused; }
 const int nova_look_size = sizeof(look);       /* for the PC tools / emu.py */
 static char status[80];
 const char *feat_status(void) { return status; }
@@ -137,6 +142,12 @@ void feat_apply_look(void)
 {
     pstyle_restore_all_rows(); pstyle_restore_all_families();           /* always start from the factory data */
     look_on = 0;
+    if (colour_paused) {
+        feat_apply_engine();
+        grain_apply();
+        pstyle_refresh();
+        return;
+    }
     int have_look = cfg.look > 0 && cfg.look <= look_count(), vb = lut_vbase();
     if (vb) have_look = 0;
     const look *LK = have_look ? look_get(cfg.look) : 0;
@@ -182,7 +193,7 @@ int feat_grain_level(void)
 int feat_grain_pending(void) { return !grain_session && feat_grain_level() > 0; }
 static int grain_apply(void)
 {
-    int lv = feat_grain_level();
+    int lv = colour_paused ? 0 : feat_grain_level();
     if (!grain_session && lv) return 0;
     if (lv <= 0) { g9g_hook_off(); if (grain_state() & 0x100) grain_off(); return 0; }   /* G9G: Lumix hook out first */
     int lumix = cfg.grain_type == 0;                                    /* G9G: Lumix grain rides on the forced Rough path */
@@ -1293,6 +1304,7 @@ static void mono_curve_table(u8 *table)
 
 void feat_apply_engine(void)
 {
+    if (colour_paused) { cur_plan = 0; p_ip_hook(0); return; }
     int want_lut = cfg.lut > 0 && cfg.lut <= n_luts, have_look = cfg.look > 0 && cfg.look <= look_count();
     int want_tone = cfg.live && (have_look || tone_active()), want_sat = cfg.live && cfg.look_sat, want_tex = cfg.texture > 0 && cfg.texture <= 3;
     if (want_lut && !lut_load(cfg.lut - 1)) { want_lut = 0; cfg.lut = 0; set_status("Could not read that LUT (file missing or not a 3D .cube)"); }
@@ -1324,6 +1336,35 @@ void feat_apply_engine(void)
     cur_plan = p;                                                         /* single-word publish */
     if (!p_ip_hook(1)) { cur_plan = 0; set_status("Image-engine hook site not as expected: live features off"); }
 }
+int feat_photo_ready(void)
+{
+    extern int nova_fs_ok(void);
+    if (feat_preview_active() || feat_webcam_running() || p_recording() ||
+        (nova_raw_keys() & 3) || !p_plain_shooting() || !nova_fs_ok()) return 0;
+#ifdef CUBE_HOST
+    return sim_ready;
+#else
+    return !st_card_busy() && st_drive_raw() != 13;
+#endif
+}
+
+/* Suspend output, never the selection. Neither the autosave image nor the
+ * film/LUT caches and V-Log companion state need a second copy. */
+const char *feat_colour_toggle(void)
+{
+    int es = i18n_lang() == LANG_ES;
+    if (!feat_photo_ready()) return es ? "Cámara ocupada" : "Camera busy";
+    if (!colour_paused && !cfg.look && !cfg.lut)
+        return es ? "Sin película ni LUT" : "No film or LUT";
+    if (colour_paused && (!feat_prepare_lut(cfg.lut) ||
+        (cfg.look && !feat_prepare_film(cfg.look, cfg.film_var)) || !feat_photo_ready()))
+        return es ? "No se pudo restaurar" : "Cannot restore colour";
+    colour_paused = !colour_paused;
+    feat_apply_look();
+    if (colour_paused) return es ? "Color en pausa" : "Colour paused";
+    return es ? "Color restaurado" : "Colour restored";
+}
+
 /* the table the camera gets now (film + Live LUT composed), for previews and the tests; 1 = a table is active */
 int feat_hw_table(u8 *dst)
 {
@@ -1439,6 +1480,7 @@ int feat_chip_text(char *b)
         return 6 | (a << 8); } }
     if (note_until && (int)(now - note_until) < 0) { s_cat(b, note_txt); return 3; }
     note_until = 0;
+    if (colour_paused) { s_cat(b, i18n_lang() == LANG_ES ? "Color en pausa" : "Colour paused"); return 1; }
     if (cfg.hud && cfg.sscan) { feat_sscan_text(b); if (cfg.look) { s_cat(b, "  ·  "); s_cat(b, look_get(cfg.look)->name); } return 1; }   /* Synchro Scan first: the camera shows the standard Tv */
     if (cfg.hud && (cfg.look || (cfg.lut > 0 && cfg.lut <= n_luts) || tone_active() || cfg.rec_limit_off)) {
         s_cat(b, cfg.look ? look_get(cfg.look)->name : (tone_active() ? "Tone" : "")); if (cfg.look && tone_active()) s_cat(b, tr(" +tone"));
@@ -1539,6 +1581,7 @@ extern int og_uv; void og_uv_changed(void);
 static config cfg_def;                                    /* the defaults, for out-of-range values */
 void feat_defaults(void)
 {
+    colour_paused = 0;
     p_memset(&cfg, 0, sizeof cfg);
     cfg.look_strength = 100; cfg.look_colour = 1; auto_look = auto_lut = 0; stash_on = 0; cfg.opacity = 100; cfg.guide_color = 0; cfg.guide_dim = 2; cfg.hud = 1; cfg.splash = 3; cfg.sscan_hz = 5000;
     cfg.touch = 1;    /* touch pass (night 4): the touch hook is installed by default (not stored in NOVA.CFG); Interface > Touch control (menu_touch_on) only makes the menus ignore taps, the hook stays so nothing leaks to the camera */
@@ -1949,7 +1992,7 @@ void feat_tick(u32 now, int open)
     static u32 slow; if (now - slow >= 150) { slow = now; c24_poll();
         if (roll_auto) {
             extern int nova_fs_ok(void);
-            roll_poll(now, nova_running() && !open && !nova_raw_keys() && nova_fs_ok()
+            roll_poll(now, !colour_paused && nova_running() && !open && !nova_raw_keys() && nova_fs_ok()
                      && p_plain_shooting() && cfg_write_safe_now(open));
         }
         if (!c24_state_get() && cfg.c24) {             /* [video-fix] say why it was undone */

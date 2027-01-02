@@ -210,6 +210,10 @@ For the optional browser check, install `playwright` in the simulator virtual en
 
 When updating these instructions, run `python3 tools/check_gx80_docs.py` in `developer/`. CI checks the local links, shell syntax and agreement between the English and Spanish commands. Try the steps in a new clone before changing the reference results.
 
+## Still photography controls
+
+On the classic home screen, **Fn1** temporarily suspends the NOVA look, LUT, tone, mixer, grain and texture. Press it again to restore the selection. Favorites on the shelves and the saved configuration are unchanged. Restarting clears the pause. See the [Spanish field guide](docs/gx80/photo.es.md) for the procedure and test limits.
+
 ## What goes into this fork
 
 The target is practical GX80 still photography. Keep `main` aligned with [NOVA](https://github.com/frxncyyy/nova). Test features in `lab/gx80` and keep independent fixes small enough to review upstream. For each change, record the source or report, reproduce it, and check the existing behavior on both simulators. Features that affect a physical camera need a separate on-camera result before a release.

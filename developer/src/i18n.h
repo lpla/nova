@@ -1,5 +1,6 @@
 /* i18n.h -- NOVA's languages (phase 4, i18n.c). tr(english) returns the text in the current language, or the English text. */
 #pragma once
+enum { LANG_ES = 5 }; /* 1-based LANGS index in i18n.c */
 #include "plat.h"
 #include "assets.h"
 #define NOVA_LANG_MAX 19                 /* cfg.lang: 0 = follow the camera, 1.. = i18n.c LANGS[] (1 English) */
