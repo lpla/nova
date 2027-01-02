@@ -105,7 +105,7 @@ class LiveView(unittest.TestCase):
     MODE, FINDER = SETTINGS + 0x197, STATE + 0x24
 
     def setUp(self):
-        d = self.d = StubImage(IMAGE, local=("e_chip", "e_guide", "e_safe", "hidden_reason_now"))
+        d = self.d = StubImage(IMAGE, local=("e_chip", "e_guide", "e_safe", "e_dim", "e_rec", "hidden_reason_now"))
         for address in (self.APP, self.SCREEN, self.TV, self.DISPLAY, self.MIRROR,
                         self.SURFACE, self.SETTINGS, self.STATE):
             d.page(address)
@@ -230,6 +230,31 @@ class LiveView(unittest.TestCase):
                 self.assertEqual(frame(1, 1), second)
                 self.assertEqual(frame(0, 1), ([], safe))
                 self.assertEqual(frame(0, 1, safe=0), ([], []))
+
+        # Opt-in projection. Full-height monitor style only. The first LVF
+        # style shows a reduced picture of unknown size, so omit the marks.
+        d.word(d.symbols["finder_scale"], 1)
+        for aspect, bounds in (
+            (0x100, (208, 36, 1072, 684)), (0x200, (156, 36, 1124, 684)),
+            (0x300, (64, 36, 1216, 684)), (0x400, (316, 36, 964, 684)),
+        ):
+            with self.subTest(scaled=aspect):
+                d.word(self.STATE + 0x67C, aspect)
+                rear = frame(0, 1)
+                self.assertEqual(extent(frame(1, 1)[1]), bounds)
+                self.assertEqual(frame(1, 0, guides=1), ([], []))
+                self.assertEqual(extent(frame(1, 1)[1]), bounds)
+                self.assertEqual(frame(0, 1), rear)
+                self.assertEqual(frame(1, 1, safe=0), ([], []))
+        d.word(self.STATE + 0x67C, 0x100)
+        self.assertEqual(extent(frame(1, 1, guides=1)[0]), (160, 159, 1120, 560))
+        self.assertEqual(extent(frame(1, 1, guides=6)[0]), (280, 0, 1000, 720))
+        d.word(self.STATE + 0x67C, 0x999)
+        self.assertEqual(frame(1, 1, guides=1), ([], []))
+        self.assertEqual(frame(2, 1, guides=1), ([], []))
+        d.word(d.symbols["finder_scale"], 0)
+        d.word(self.STATE + 0x67C, 0x100)
+        self.assertEqual(frame(1, 1, guides=1), lcd)
 
     def test_leave_and_return_to_live_view(self):
         d = self.d

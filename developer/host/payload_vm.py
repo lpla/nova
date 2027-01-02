@@ -44,14 +44,14 @@ class ArmImage:
     def word(self, address, value):
         self.vm.mem_write(address, struct.pack("<I", value))
 
-    def call(self, name, *args):
+    def call(self, name, *args, count=500000, timeout=2_000_000):
         m = self.vm
         for i, value in enumerate(args):
             m.reg_write(arm.UC_ARM_REG_R0 + i, value)
         m.reg_write(arm.UC_ARM_REG_SP, STACK)
         m.reg_write(arm.UC_ARM_REG_LR, RETURN | 1)
         try:
-            m.emu_start(self.symbols[name] | 1, RETURN, timeout=2_000_000, count=500000)
+            m.emu_start(self.symbols[name] | 1, RETURN, timeout=timeout, count=count)
         except Exception as exc:
             raise RuntimeError(f"Unmodelled operation in {name}") from exc
         if m.reg_read(arm.UC_ARM_REG_PC) != RETURN or m.reg_read(arm.UC_ARM_REG_SP) != STACK:
