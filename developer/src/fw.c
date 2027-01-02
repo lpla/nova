@@ -412,6 +412,7 @@ static __attribute__((noinline)) void render(void)
     u32 front = disp_front(), t0, td = 0, tp = 0, tf = 0, sent = 0;
     if (!front && disp_installed()) return;                              /* not owned (open refused / being handed back): draw nothing */
 #if NOVA_FW == 13
+    if (!front && finder_scale) { hash_valid = 0; return; }
     int target = front ? disp_menu_target(front) : 0;
     if (target != hash_target) hash_valid = 0;
     if (front && !disp_prepare_menu(front, target)) { hash_valid = 0; return; }

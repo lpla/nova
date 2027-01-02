@@ -1,4 +1,4 @@
-/* NOVA display ownership (night 4). See disp.h and map/display-ownership.md. GX80 firmware v1.2 only.
+/* NOVA display ownership (night 4). See disp.h and map/display-ownership.md. The 1.3 build relocates the 1.2 sites.
  * Freestanding C, Thumb-2, no unaligned accesses, small stacks in the hook paths (GUI task 163 has 5 KiB). */
 #include "disp.h"
 #include "hud.h"
@@ -130,6 +130,14 @@ int disp_menu_target(u32 f)
     if (!finder_scale || tv_on()) return 0;
     return hud_finder();
 }
+static void clear_wide_row(u32 f, int y, u32 x)
+{
+    u32 *row = (u32 *)(f + (u32)y * OSD_STRIDE);
+    for (u32 i = x; i < FINDER_W; i += 4) {
+        row[i] = 0; row[i + 1] = 0; row[i + 2] = 0; row[i + 3] = 0;
+    }
+    dcache_clean(row + x, OSD_STRIDE - x * 4);
+}
 int disp_prepare_menu(u32 f, int target)
 {
     if (target < 0 || target > 1 || disp_menu_target(f) != target) return 0;
@@ -139,10 +147,7 @@ int disp_prepare_menu(u32 f, int target)
          * replace its intersection. Never draw into the other GPU buffer. */
         for (int y = 0; y < FINDER_H; y++) {
             if (!(y % 16) && disp_menu_target(f) != 0) return 0;
-            u32 x = y < SCR_H ? SCR_W : 0;
-            void *p = (void *)(f + (u32)y * OSD_STRIDE + x * 4);
-            p_memset(p, 0, OSD_STRIDE - x * 4);
-            dcache_clean(p, OSD_STRIDE - x * 4);
+            clear_wide_row(f, y, y < SCR_H ? SCR_W : 0);
         }
         DSB(); wide_front = 0;
     }
@@ -196,7 +201,7 @@ int disp_swap_pre(u32 eglsurf, u32 *idxp, u32 caller)
     int si = site_of(caller); DS.calls[si]++;
     u32 rl = rec_of(SCR_LCD), rt = p_peek32(SCR_TV + 0x2c);
     int lcd = rl && p_peek32(rl + 4) == eglsurf;
-    int tv = !lcd && rt && (rt & 3) == 0 && rt >= 0x03c00000u && rt < 0x03e14000u && p_peek32(rt + 4) == eglsurf;
+    int tv = !lcd && rt && (rt & 3) == 0 && rt >= 0x03c00000u && rt <= 0x03e14000u - 24 && p_peek32(rt + 4) == eglsurf;
     u32 now = p_ticks();
     if (state != DISP_STOCK) {
         u32 age = now - hb; if (age > DS.hb_age_max) DS.hb_age_max = age;
@@ -209,7 +214,7 @@ int disp_swap_pre(u32 eglsurf, u32 *idxp, u32 caller)
         }
         if (!go) {                                                        /* frozen: no buffer exchange, index unchanged */
             u32 r = lcd ? rl : (tv ? rt : 0);
-            if (!r) { u32 s = p_peek32(SCR_LCD + 0x2c); if (s >= 0x03c00000u && s < 0x03e14000u && !(s & 3) && p_peek32(s + 4) == eglsurf) r = s; }   /* review: never store a made-up index 0 */
+            if (!r) { u32 s = p_peek32(SCR_LCD + 0x2c); if (s >= 0x03c00000u && s <= 0x03e14000u - 24 && !(s & 3) && p_peek32(s + 4) == eglsurf) r = s; }   /* review: never store a made-up index 0 */
             *idxp = r ? p_peek16(r + 0xe) : 0;
             if (disp_sync_on) ((u32 (*)(void))EGL_WAIT_CLIENT)();       /* flush the GPU queue as the swap would have */
             DS.suppressed[si]++;
@@ -236,7 +241,8 @@ void disp_swap_post(u32 eglsurf, u32 *idxp, u32 caller)
         if (disp_release_wait_ms) dly_tsk(disp_release_wait_ms);
         u32 t0 = p_ticks();
         u32 old = F;
-        if ((old == OSD0 && nf == OSD1) || (old == OSD1 && nf == OSD0)) {
+        if (((old == OSD0 && nf == OSD1) || (old == OSD1 && nf == OSD0)) &&
+            rec_of(SCR_LCD) == rl && *idxp <= 1 && front_of(rl, *idxp) == nf) {
             buf_copy(old, nf); hud_buffer_copied(old, nf);
         }
 #if NOVA_FW == 13
@@ -249,7 +255,7 @@ void disp_swap_post(u32 eglsurf, u32 *idxp, u32 caller)
     }
     /* review: 0x972e5a stores the new index (strh at 0x972e70) only AFTER we return; store the same value now, before
      * gui_in drops, so disp_own()/hud task_write never read the pre-swap index (F would be the new GPU back buffer) */
-    if (lcd && (si == DSC_BEGIN_LCD || si == DSC_PRESENT_LCD || si == DSC_RESYNC_LCD || ((si == DSC_BEGIN_TV || si == DSC_PRESENT_TV || si == DSC_RESYNC_TV) && p_peek32(SCR_TV + 0x2c) == rl)))
+    if (nf && rec_of(SCR_LCD) == rl && (si == DSC_BEGIN_LCD || si == DSC_PRESENT_LCD || si == DSC_RESYNC_LCD || ((si == DSC_BEGIN_TV || si == DSC_PRESENT_TV || si == DSC_RESYNC_TV) && p_peek32(SCR_TV + 0x2c) == rl)))
         *(volatile u16 *)(rl + 0xe) = (u16)*idxp;
     hud_swap_end(nf);
     DMB(); gui_in = 0; DMB();
@@ -329,16 +335,18 @@ void disp_release(int kind, int app0)
 static void clear_frame(u32 f)
 {
     if (f != OSD0 && f != OSD1) return;
-    int rows = SCR_H;
-    u32 bytes = SCR_W * 4;
 #if NOVA_FW == 13
     if (gui_in || !current_surface(f)) return;
-    if (wide_front == f) { rows = FINDER_H; bytes = OSD_STRIDE; }
+    if (wide_front == f) {
+        for (int y = 0; y < FINDER_H; y++) clear_wide_row(f, y, 0);
+        DSB(); wide_front = 0;
+        return;
+    }
 #endif
-    for (int y = 0; y < rows; y++) {
+    for (int y = 0; y < SCR_H; y++) {
         void *p = (void *)(f + (u32)y * OSD_STRIDE);
-        p_memset(p, 0, bytes);
-        dcache_clean(p, bytes);
+        p_memset(p, 0, SCR_W * 4);
+        dcache_clean(p, SCR_W * 4);
     }
     DSB();
 }
@@ -371,6 +379,9 @@ u32 disp_front(void) { return state == DISP_OWN ? F : 0; }
 void disp_task_dead(void) { if (state != DISP_STOCK) dead = 1; }
 void disp_reset(void)
 {
+#if NOVA_FW == 13
+    finder_scale = 0;      /* A warm restart can retain BSS even with no menu open. */
+#endif
     dead = 0;
     if (state == DISP_STOCK) return;
     state = DISP_RELEASING; DMB(); wait_gui();

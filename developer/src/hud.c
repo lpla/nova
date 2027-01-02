@@ -1,4 +1,4 @@
-/* NOVA HUD: native-like live-view overlay elements (GX80 firmware v1.2 only). See hud.h and map/native-overlays.md.
+/* NOVA HUD: native-like live-view overlay elements (GX80 v1.2 sites, relocated for v1.3). See hud.h and map/native-overlays.md.
  * Freestanding C, Thumb-2, no libc, no unaligned accesses. Uses plat.h (p_peek*, p_code_patch, p_ticks) and the
  * loader SDK (gx80.h: irq_lock/irq_restore, dcache_clean). Pass dayHUD, 19 Nov 2026. */
 #include "hud.h"
@@ -250,7 +250,7 @@ static void task_write(hud_elem *e, u32 now)
     /* 1. erase a stale rect of ours in the front buffer (moved / hidden) */
     if (e->bw[b] && (!show || e->bx[b] != e->x || e->by[b] != e->y || e->bw[b] != e->w || e->bh[b] != e->h)) {
         u32 irq; if (!task_lock(&irq)) return;
-        if (swaps == s0 && osd_front() == fb) erase_in(e, fb, b);
+        if (swaps == s0 && osd_front() == fb && (p_peek32(SHADOW_D) & ~0x10000000u) == fb) erase_in(e, fb, b);
         lock_rel(); irq_restore(irq);
     }
     if (!show) return;

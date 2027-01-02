@@ -1,5 +1,5 @@
 /* NOVA HUD: live-view overlay elements that behave like native elements of the shooting screen.
- * GX80 firmware v1.2 ONLY (every patch checks the original bytes). Pass dayHUD, 19 Nov 2026; integrated into NOVA the same
+ * GX80 v1.2 sites, relocated for v1.3 (every patch checks the original bytes). Pass dayHUD, 19 Nov 2026; integrated into NOVA the same
  * day (menu frame mode, suspend, lock, sync show: marked 'integration').
  * Analysis, evidence and experiments: map/native-overlays.md.
  *
@@ -51,7 +51,7 @@ struct hud_elem {
     int id, slot, w, h, nbuf;             /* nbuf 1 or 2 sprite buffers (2 = never torn) */
     u32 *spr[2];                          /* NOVA-owned sprite memory, each w*h words */
     hud_draw_fn draw; void *user;
-    /* placement (hud_layout), LCD 720x480 coordinates */
+    /* placement (hud_layout), LCD coordinates unless projected for the finder */
     int x, y, placed;
     /* state */
     volatile u32 pub;                     /* index of the sprite buffer the compositor copies (0/1) */

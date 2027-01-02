@@ -1,5 +1,5 @@
 /* NOVA display ownership (night 4, pass "disp"): who may reach the LCD/EVF/HDMI output, decided at the lowest level.
- * GX80 firmware v1.2 ONLY (every patch checks the original bytes). Evidence: map/display-ownership.md.
+ * GX80 firmware v1.2 sites, relocated for v1.3 (every patch checks the original bytes). Evidence: map/display-ownership.md.
  *
  * Model (map/display-ownership.md §1-2):
  *   - The UI is ONE OpenVG window surface, two buffers OSD0/OSD1 (0x0564cd00 / 0x059d0d00). The GPU only ever renders
