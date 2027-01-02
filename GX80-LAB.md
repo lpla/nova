@@ -238,7 +238,11 @@ On one GX80 running 1.3, the operator saw Classic Chrome in yellow and three bat
 
 After enabling the option again, the operator took a single RAW+JPEG shot and checked playback at 1×, 4× and back at 1×. The camera powered down with the setting enabled. It was off again at the next boot.
 
-**Tools → Tag next photo** arms one still for one minute. Wait at least four seconds after a single shot. Compare the number in playback before confirming **Keep photo recipe**. A confirmed note replaces one record in the ordinary CFG. Use [photo_xmp.py](developer/tools/photo_xmp.py) with copies of that CFG and the corresponding JPEG. It creates a separate `.JPG.xmp` file and rejects mismatched names or existing output. The note records the requested grain settings. The file counter, actual output and timing still need GX80 tests.
+**Photo recipe warning for builds before [0269469](https://github.com/lpla/nova/commit/0269469e2c9f7e187884bc36840041960a9003a1).** On a GX80 running 1.3, both single RAW+JPEG shots showed the next file number in NOVA. Avoid saving notes on those builds. Check any existing note against the actual scene. A later shot could match the wrong name and pass the exporter's file check. Existing notes are never renumbered automatically.
+
+**Tools → Tag next photo** arms one still for one minute. Press it again to cancel. Wait at least four seconds after a single shot and let the camera finish writing. Check that the folder and file in playback match **Keep photo recipe** before confirming. For example, `101-0100` should show as `P1010100`. The [updated ARM test](developer/host/test_photo_note_payload.py) checks the number observed before capture and requires exactly one advance. A repeat on the camera is pending.
+
+A confirmed note replaces one record in the ordinary CFG. Use [photo_xmp.py](developer/tools/photo_xmp.py) with copies of that CFG and the corresponding JPEG. It creates a separate `.JPG.xmp` file and rejects mismatched names or existing output. The note records the requested grain settings.
 
 ## What goes into this fork
 
